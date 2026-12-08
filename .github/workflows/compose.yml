@@ -1,0 +1,65 @@
+# Proves the Docker Compose path in deploy/ actually boots and serves.
+# One job, no secrets, nothing published, nothing stored: it starts the stack
+# the same way an operator would (deploy/start.sh), posts one real transaction
+# through the API, checks the database has it, and tears everything down.
+name: Compose Smoke Test
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'deploy/**'
+      - 'docs/supabase-schema.sql'
+      - 'tests/e2e/compose-smoke.sh'
+      - '.github/workflows/compose.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: compose-smoke
+  cancel-in-progress: true
+
+jobs:
+  compose:
+    name: boot the stack and post one transaction
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Docker and Compose versions
+        run: |
+          docker version --format '{{.Server.Version}}'
+          docker compose version
+
+      - name: ./start.sh — build, start, wait for health
+        working-directory: deploy
+        timeout-minutes: 14
+        run: ./start.sh
+
+      - name: Auth and REST answer through Caddy
+        run: |
+          set -eu
+          for i in $(seq 1 60); do
+            auth=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/auth/v1/health || true)
+            rest=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/rest/v1/ || true)
+            echo "attempt $i: auth=$auth rest=$rest"
+            if [ "$auth" = "200" ] && [ "$rest" != "000" ] && [ "$rest" -lt 500 ]; then exit 0; fi
+            sleep 2
+          done
+          echo "auth/rest never became healthy behind Caddy" >&2
+          exit 1
+
+      - name: One transaction through the API, asserted in the database
+        run: sh tests/e2e/compose-smoke.sh http://localhost:8080
+
+      - name: Container logs (only when something failed)
+        if: failure()
+        working-directory: deploy
+        run: docker compose logs --no-color --tail=300 || true
+
+      - name: Tear down
+        if: always()
+        working-directory: deploy
+        run: docker compose down -v --remove-orphans || true

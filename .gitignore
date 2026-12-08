@@ -2,6 +2,11 @@ node_modules
 dist
 coverage
 *.local
+
+# real deployment secrets — deploy/start.sh writes deploy/.env
+.env
+deploy/.env
+deploy/backups/
 .DS_Store
 
 # Tauri
