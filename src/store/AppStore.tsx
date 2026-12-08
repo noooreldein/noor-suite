@@ -125,7 +125,11 @@ export function AppStoreProvider({ children, seedFn }: { children: React.ReactNo
       backend.saveSettings(merged).then(ok => { if (!ok) toast('تعذر حفظ الإعدادات سحابيًا — سيُعاد تلقائيًا', 'err'); });
   }, [commit, data]);
 
-  const ingest = useCallback((remote: db.DBData) => { setData(remote); }, []);
+  const ingest = useCallback((remote: db.DBData) => {
+    // normalize() re-applies the structural rows (chart of accounts, main
+    // branch) that every company needs, whatever the server sent
+    setData(db.normalize(remote));
+  }, []);
 
   const enterCloud = useCallback(() => { backend.setMode('cloud'); setCloud(true); }, []);
 

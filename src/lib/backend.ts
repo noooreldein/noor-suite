@@ -3,6 +3,7 @@
 import { createClient } from '@supabase/supabase-js';
 import type { Settings } from '../types/core';
 import type { DBData } from './db';
+import { DEFAULT_COA } from './accounting';
 
 // Self-hosting: set VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY (see README);
 // the defaults below keep the hosted deployment working.
@@ -148,6 +149,47 @@ export async function saveSettings(s: Settings | null): Promise<boolean> {
   return !error;
 }
 
+/** Writes the standard chart of accounts for a brand-new company. */
+async function seedChartOfAccounts(orgId: string): Promise<boolean> {
+  const now = new Date().toISOString();
+  // ids are unique per company: the chart's fixed ids (acc_1101 …) are shared
+  // by every company and ns_accounts has a global primary key, so a second
+  // company's insert would collide with the first one's rows
+  const rows = DEFAULT_COA.map(a => {
+    const id = `${orgId}_${a.id}`;
+    return { id, org_id: orgId, data: { ...a, id, createdAt: now } };
+  });
+  const { error } = await sb.from('ns_accounts').insert(rows);
+  if (!error) return true;
+  // fall back to the retry queue (per-row) if the bulk insert was refused
+  let ok = true;
+  for (const r of rows) if (!(await upsert('accounts', { ...r.data, orgId }))) ok = false;
+  return ok;
+}
+
+/** Every company needs a chart of accounts and a main branch. A brand-new
+ * cloud workspace starts completely empty, which leaves the trial balance,
+ * income statement and balance sheet blank and the account pickers with
+ * nothing to pick — the postings are right but the books are unreadable.
+ * Seed them once, on the first load of a workspace that has none. */
+export async function ensureStructure(data: DBData): Promise<DBData> {
+  if (data.accounts?.length) return data;
+  const now = new Date().toISOString();
+  const orgId = activeOrg ?? 'org';
+  const accounts = DEFAULT_COA.map(a => {
+    const id = `${orgId}_${a.id}`;
+    return { ...a, id, createdAt: now };
+  });
+  for (const a of accounts) await upsert('accounts', a);
+  let branches = data.branches ?? [];
+  if (!branches.length) {
+    const main = { id: 'main', name: 'الفرع الرئيسي', createdAt: now };
+    branches = [main];
+    await upsert('branches', main);
+  }
+  return { ...data, accounts, branches };
+}
+
 // ===== cloud backups (ns_backups) =====
 const BK_MAX = 7;
 
@@ -270,6 +312,9 @@ export async function ensureOrg(preferredName: string): Promise<OrgInfo | null> 
     org_id: id, user_id: user.id, role: 'owner',
   });
   if (e2) return null;
+  // a company is born with its books: without a chart of accounts the trial
+  // balance, income statement and balance sheet have nothing to show
+  await seedChartOfAccounts(id);
   return { id, name, role: 'owner' };
 }
 

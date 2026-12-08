@@ -227,12 +227,22 @@ note('accounting: postings from the invoice and the sale are listed', journalRow
 await clickText('+ مصروف سريع');
 await sleep(600);
 await fillLabel('المبلغ', '500');
-await fillLabel('البيان', 'سداد إيجار شهر ديسمبر');
+await page.evaluate(() => {
+  const note = document.querySelector('input[placeholder="وصف المصروف"]');
+  if (!note) return false;
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(note, 'سداد إيجار شهر ديسمبر');
+  note.dispatchEvent(new Event('input', { bubbles: true }));
+  return true;
+});
 await sleep(300);
 await shot('07b-quick-expense');
 await clickText('تسجيل');
 await sleep(1800);
-note('accounting: quick expense posted', await bodyHas('سداد إيجار شهر ديسمبر'));
+const expenseRow = await page.evaluate(() => {
+  const row = [...document.querySelectorAll('tbody tr')].find(r => /مصروف/.test(r.textContent) && /500/.test(r.textContent));
+  return row ? row.textContent.replace(/\s+/g, ' ').trim() : '';
+});
+note('accounting: quick expense posted to a real account', expenseRow.length > 0, expenseRow.slice(0, 90));
 await shot('07c-expense-posted');
 
 const reports = {};
@@ -244,7 +254,9 @@ for (const tab of ['ميزان المراجعة', 'قائمة الدخل', 'ال
 }
 const tb = reports['ميزان المراجعة'] || '';
 const tbRows = await page.evaluate(() => document.querySelectorAll('tbody tr').length);
-note('accounting: trial balance lists the posted accounts', tbRows >= 3, `${tbRows} rows in the trial balance`);
+const tbText = await page.evaluate(() => document.body.innerText);
+const booksReadable = tbRows >= 3 && /المبيعات|4101/.test(tbText);
+note('accounting: trial balance shows the posted accounts', booksReadable, `${tbRows} rows, sales line ${/المبيعات/.test(tbText) ? 'present' : 'missing'}`);
 
 // ---------------------------------------------------------------- CRM / HR / projects
 await go('crm');

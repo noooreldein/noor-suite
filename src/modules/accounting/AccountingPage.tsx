@@ -1,6 +1,6 @@
 /** Professional accounting — chart of accounts, general journal,
  * trial balance, income statement, balance sheet, closing entries. */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useStore } from '../../store/AppStore';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
@@ -47,14 +47,23 @@ export function AccountingPage() {
   const [acctForm, setAcctForm] = useState<Partial<Account> | null>(null);
   const [closeForm, setCloseForm] = useState(false);
   const [expenseForm, setExpenseForm] = useState(false);
-  const [expAcct, setExpAcct] = useState(CODES.OTHER_EXPENSE);
+  const [expAcct, setExpAcct] = useState('');
   const [expAmount, setExpAmount] = useState('');
   const [expNote, setExpNote] = useState('');
 
   const accounts = data.accounts as Account[];
+  // the accounts a quick expense may post to: real (non-group) expense accounts
+  const expenseAccounts = useMemo(
+    () => accounts.filter(a => !a.isGroup && a.type === 'expense'),
+    [accounts]
+  );
   const journals = useMemo(
     () => [...(data.journals as Journal[])].sort((a, b) => (a.date < b.date ? 1 : a.date === b.date ? (a.createdAt ?? '') < (b.createdAt ?? '') ? 1 : -1 : 1)).slice(0, 400),
     [data.journals]);
+
+  useEffect(() => {
+    if (!expenseAccounts.some(a => a.code === expAcct)) setExpAcct(expenseAccounts[0]?.code ?? '');
+  }, [expenseAccounts, expAcct]);
 
   const tb = useMemo(() => trialBalance(accounts, data.journals, from, to), [accounts, data.journals, from, to]);
   const pl = useMemo(() => incomeStatement(accounts, data.journals, from, to), [accounts, data.journals, from, to]);
@@ -94,11 +103,13 @@ export function AccountingPage() {
   const submitExpense = () => {
     const amount = Number(expAmount);
     if (!amount || amount <= 0) return toast('أدخل مبلغ صحيح', 'err');
-    // never post to an account the chart of accounts does not contain: an entry
-    // with an empty code still balances arithmetically but vanishes from the
-    // trial balance and throws the balance sheet out by that amount
-    if (!accounts.some(a => a.code === expAcct)) return toast('اختر حساب المصروف أولاً', 'err');
-    add('journals', { date: today(), note: expNote || `مصروف — ${acctName(expAcct)}`, source: 'expense', lines: expenseLines(expAcct, amount) });
+    // resolve the account object, never just the code: an entry posted to a
+    // code that is not in the chart (or to a group row) still balances
+    // arithmetically but vanishes from the trial balance and throws the
+    // balance sheet out by its amount
+    const acct = expenseAccounts.find(a => a.code === expAcct) ?? expenseAccounts[0];
+    if (!acct) return toast('لا يوجد دليل حسابات — أعد تحميل الصفحة', 'err');
+    add('journals', { date: today(), note: expNote || `مصروف — ${acct.name}`, source: 'expense', lines: expenseLines(acct.code, amount) });
     toast('تم تسجيل المصروف (مدين مصروف / دائن صندوق) ✓');
     setExpenseForm(false); setExpAmount(''); setExpNote('');
   };
@@ -132,12 +143,7 @@ export function AccountingPage() {
           <input type="date" value={from} onChange={e => setFrom(e.target.value)} title="من تاريخ" />
           <input type="date" value={to} onChange={e => setTo(e.target.value)} title="إلى تاريخ" />
           {tab === 'journal' && <>
-            <Button variant="outline" size="sm" onClick={() => {
-              if (!accounts.some(a => a.code === expAcct)) {
-                setExpAcct(accounts.find(a => !a.isGroup && a.type === 'expense')?.code ?? CODES.OTHER_EXPENSE);
-              }
-              setExpenseForm(true);
-            }}>+ مصروف سريع</Button>
+            <Button variant="outline" size="sm" onClick={() => setExpenseForm(true)}>+ مصروف سريع</Button>
             <Button variant="outline" size="sm" onClick={openJournal}>+ قيد يومية</Button>
           </>}
           {tab === 'accounts' && <Button variant="outline" size="sm" onClick={() => setAcctForm({ code: '', name: '', type: 'expense' })}>+ حساب جديد</Button>}

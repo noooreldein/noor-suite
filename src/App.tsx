@@ -74,9 +74,12 @@ function Gate() {
           // multi-tenant: make sure the workspace context is loaded
           // (creates the personal org on first login), then attach org_id
           // to any legacy rows so teammates can see them
-          const remote = await backend.loadAll();
+          const loaded = await backend.loadAll();
+          if (loaded) await refreshOrg();
+          // seed the chart of accounts after the org context exists, so the
+          // rows belong to the company rather than to a legacy null org
+          const remote = loaded ? await backend.ensureStructure(loaded) : null;
           if (remote) {
-            await refreshOrg();
             await backend.migrateOrgIds(remote);
             // device-sync conflict detection: rows whose server copy changed after our last local edit
             const AR_COLL: Record<string, string> = { products: 'المنتجات', partners: 'الجهات', invoices: 'الفواتير', leads: 'الفرص', employees: 'الموظفين', attendance: 'الحضور', tasks: 'المهام', ledger: 'دفتر الحسابات', purchaseOrders: 'أوامر الشراء', notifications: 'التنبيهات', stockMoves: 'حركات المخزون', shifts: 'الورديات', accounts: 'الحسابات', journals: 'القيود', branches: 'الفروع' };
