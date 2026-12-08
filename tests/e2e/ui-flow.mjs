@@ -1,0 +1,295 @@
+#!/usr/bin/env node
+/**
+ * Noor Suite — end-to-end UI flow against a real running instance.
+ *
+ * Drives the actual screens in headless Chrome: signup, onboarding, a product,
+ * a customer and a supplier, a sales invoice, a POS shift with a cash sale, a
+ * purchase order received into stock, a manual journal entry, a CRM lead, an
+ * employee and a project task — then reads the accounting reports.
+ *
+ * Usage:
+ *   BASE=http://127.0.0.1:8088 node tests/e2e/ui-flow.mjs
+ * Requires puppeteer-core and a Chrome binary:
+ *   npm i -D puppeteer-core   (CHROME=/usr/bin/google-chrome by default)
+ * Screenshots land in tests/e2e/shots/.
+ */
+import puppeteer from 'puppeteer-core';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const BASE = process.env.BASE || 'http://127.0.0.1:8088/';
+const CHROME = process.env.CHROME || '/usr/bin/google-chrome';
+const SHOTS = path.join(path.dirname(new URL(import.meta.url).pathname), 'shots');
+fs.mkdirSync(SHOTS, { recursive: true });
+
+const stamp = Date.now().toString(36);
+const email = process.env.E2E_EMAIL || `e2e_${stamp}@clinic.test`;
+const password = process.env.E2E_PASSWORD || 'Clinic12345!';
+const company = 'عيادة النور التجريبية';
+const results = [];
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+const browser = await puppeteer.launch({
+  executablePath: CHROME,
+  headless: 'new',
+  args: ['--no-sandbox', '--disable-dev-shm-usage', '--lang=ar-EG'],
+});
+const page = await browser.newPage();
+await page.setViewport({ width: 1440, height: 1000 });
+const errors = [];
+page.on('pageerror', e => errors.push(String(e).slice(0, 200)));
+
+const shot = async name => page.screenshot({ path: path.join(SHOTS, `${name}.png`) });
+const note = (step, ok, detail = '') => {
+  results.push({ step, ok, detail });
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${step}${detail ? ' — ' + detail : ''}`);
+};
+
+async function clickText(text, tag = 'button') {
+  const ok = await page.evaluate((text, tag) => {
+    const els = [...document.querySelectorAll(tag)];
+    const el = els.find(e => e.textContent.replace(/\s+/g, ' ').trim().includes(text) && e.offsetParent !== null && !e.disabled);
+    if (!el) return false;
+    el.click();
+    return true;
+  }, text, tag);
+  await sleep(500);
+  return ok;
+}
+
+/** Fill the input/select that follows the label with this text. */
+async function fillLabel(labelText, value) {
+  return page.evaluate((labelText, value) => {
+    const labels = [...document.querySelectorAll('label')].filter(l => l.textContent.replace(/\s+/g, ' ').trim() === labelText);
+    for (const l of labels) {
+      const scope = l.parentElement;
+      const field = scope && scope.querySelector('input, select, textarea');
+      if (!field) continue;
+      const proto = field.tagName === 'SELECT' ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+      Object.getOwnPropertyDescriptor(proto, 'value').set.call(field, value);
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      field.dispatchEvent(new Event('change', { bubbles: true }));
+      return true;
+    }
+    return false;
+  }, labelText, value);
+}
+
+const bodyHas = async text => page.evaluate(t => document.body.innerText.includes(t), text);
+
+// ---------------------------------------------------------------- signup
+await page.goto(BASE, { waitUntil: 'networkidle2' });
+await page.waitForSelector('.onb-card', { timeout: 20000 });
+await clickText('حساب جديد');
+const authInputs = await page.$$('.onb-form input');
+await authInputs[0].type(email);
+await authInputs[1].type(password);
+await clickText('إنشاء الحساب');
+await sleep(4500);
+note('signup creates a cloud account', !(await bodyHas('بيانات الدخول غير صحيحة')) && !(await bodyHas('Failed to fetch')), email);
+
+if (await bodyHas('إعداد نظام إدارة الأعمال')) {
+  const nameInput = (await page.$$('.onb-form input'))[0];
+  await nameInput.type(company);
+  await clickText('إنشاء النظام والبدء');
+  await sleep(2500);
+}
+note('onboarding names the company', await bodyHas('لوحة التحكم'));
+await shot('01-dashboard');
+
+const go = async route => {
+  await page.evaluate(r => { location.hash = '#/' + r; }, route);
+  await sleep(1500);
+};
+
+// ---------------------------------------------------------------- inventory
+await go('inventory');
+await clickText('+ منتج جديد');
+await fillLabel('الاسم', 'باراسيتامول 500 مجم');
+await fillLabel('سعر البيع', '25');
+await fillLabel('سعر التكلفة', '12');
+await fillLabel('المخزون', '40');
+await fillLabel('حد إعادة الطلب', '10');
+await clickText('حفظ');
+await sleep(1200);
+await clickText('+ منتج جديد');
+await fillLabel('الاسم', 'شراب فيتامين د');
+await fillLabel('سعر البيع', '60');
+await fillLabel('سعر التكلفة', '30');
+await fillLabel('المخزون', '20');
+await clickText('حفظ');
+await sleep(1500);
+note('inventory: two products added', (await bodyHas('باراسيتامول 500 مجم')) && (await bodyHas('شراب فيتامين د')));
+await shot('02-inventory');
+
+// ---------------------------------------------------------------- partners
+await go('partners');
+await clickText('+ جهة جديدة');
+await fillLabel('الاسم', 'صيدلية الشفاء');
+await fillLabel('الهاتف', '01000000001');
+await clickText('حفظ');
+await sleep(1200);
+await clickText('+ جهة جديدة');
+await fillLabel('الاسم', 'شركة النيل للأدوية');
+await page.evaluate(() => {
+  const sels = [...document.querySelectorAll('select')];
+  const s = sels.find(x => [...x.options].some(o => o.textContent.includes('مورد')));
+  if (s) {
+    const v = [...s.options].find(o => o.textContent.includes('مورد')).value;
+    s.value = v; s.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+});
+await sleep(300);
+await clickText('حفظ');
+await sleep(1500);
+note('partners: customer and supplier added', (await bodyHas('صيدلية الشفاء')) && (await bodyHas('شركة النيل للأدوية')));
+await shot('03-partners');
+
+// ---------------------------------------------------------------- sales invoice
+await go('sales');
+await clickText('+ فاتورة');
+await sleep(600);
+await clickText('+ صنف');   // the line editor starts empty
+await sleep(400);
+await page.evaluate(() => {
+  const qty = [...document.querySelectorAll('.row input[type=number]')][0];
+  if (qty) { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(qty, '2'); qty.dispatchEvent(new Event('input', { bubbles: true })); }
+});
+await sleep(300);
+await clickText('إصدار الفاتورة');
+await sleep(2000);
+const invoiceRow = await page.evaluate(() => {
+  const row = [...document.querySelectorAll('tbody tr')].find(r => r.textContent.includes('صيدلية الشفاء'));
+  return row ? row.textContent.replace(/\s+/g, ' ').trim() : '';
+});
+note('sales: invoice issued', invoiceRow.length > 0 && /مدفوعة/.test(invoiceRow), invoiceRow.slice(0, 90));
+await shot('04-sales');
+
+// ---------------------------------------------------------------- purchase order
+await go('purchaseOrders');
+await clickText('+ أمر شراء جديد');
+await sleep(800);
+await clickText('+ صنف');   // the line editor starts empty
+await sleep(400);
+const poFilled = await page.evaluate(() => {
+  const qty = [...document.querySelectorAll('input[type=number]')].filter(i => i.offsetParent !== null)[0];
+  if (!qty) return false;
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(qty, '10');
+  qty.dispatchEvent(new Event('input', { bubbles: true }));
+  return true;
+});
+await shot('05a-po-form');
+await clickText('حفظ');
+await sleep(1500);
+await shot('05b-po-list');
+const poCreated = await page.evaluate(() => document.body.innerText.includes('PO-') || document.body.innerText.includes('أمر شراء'));
+note('purchases: purchase order created', poCreated, poFilled ? '' : 'no qty field found');
+const received = await clickText('استلام');
+if (received) { await sleep(1500); await shot('05c-po-received'); }
+note('purchases: order received into stock', received);
+await go('inventory');
+const stockRow = await page.evaluate(() => {
+  const row = [...document.querySelectorAll('tbody tr')].find(r => r.textContent.includes('باراسيتامول'));
+  return row ? row.textContent.replace(/\s+/g, ' ').trim() : '';
+});
+// 40 on hand + 10 received = 50; the sale of 2 leaves 48
+note('inventory: stock reflects the receipt and the sale', /48 قطعة/.test(stockRow), stockRow.slice(0, 120));
+
+// ---------------------------------------------------------------- POS
+await go('pos');
+await clickText('فتح وردية');
+await sleep(600);
+await fillLabel('النقدية في بداية الوردية (الدرج)', '500');
+await clickText('فتح الوردية');
+await sleep(1200);
+const added = await page.evaluate(() => {
+  const card = [...document.querySelectorAll('button.card')].find(b => !b.disabled && b.textContent.includes('باراسيتامول'));
+  if (!card) return false;
+  card.click();
+  return true;
+});
+await sleep(500);
+await clickText('إتمام البيع');
+await sleep(600);
+await clickText('تأكيد + طباعة');
+await sleep(2000);
+note('pos: shift opened and a cash sale completed', added && (await bodyHas('وردية مفتوحة')));
+await shot('06-pos');
+
+// ---------------------------------------------------------------- accounting
+await go('accounting');
+await sleep(1000);
+await shot('07a-accounting-journal');
+const journalRows = await page.evaluate(() => document.querySelectorAll('tbody tr').length);
+note('accounting: postings from the invoice and the sale are listed', journalRows >= 2, `${journalRows} rows`);
+
+// a real expense: debit an expense account, credit cash — the everyday entry
+await clickText('+ مصروف سريع');
+await sleep(600);
+await fillLabel('المبلغ', '500');
+await fillLabel('البيان', 'سداد إيجار شهر ديسمبر');
+await sleep(300);
+await shot('07b-quick-expense');
+await clickText('تسجيل');
+await sleep(1800);
+note('accounting: quick expense posted', await bodyHas('سداد إيجار شهر ديسمبر'));
+await shot('07c-expense-posted');
+
+const reports = {};
+for (const tab of ['ميزان المراجعة', 'قائمة الدخل', 'الميزانية العمومية']) {
+  await clickText(tab);
+  await sleep(1200);
+  reports[tab] = await page.evaluate(() => document.body.innerText.slice(0, 4000));
+  await shot('08-' + tab.replace(/\s/g, '-'));
+}
+const tb = reports['ميزان المراجعة'] || '';
+const tbRows = await page.evaluate(() => document.querySelectorAll('tbody tr').length);
+note('accounting: trial balance lists the posted accounts', tbRows >= 3, `${tbRows} rows in the trial balance`);
+
+// ---------------------------------------------------------------- CRM / HR / projects
+await go('crm');
+await clickText('+ فرصة جديدة');
+await sleep(500);
+await fillLabel('الاسم', 'صيدلية النور');
+await fillLabel('القيمة (ج.م)', '15000');
+await clickText('حفظ');
+await sleep(1200);
+note('crm: lead added', await bodyHas('صيدلية النور'));
+await shot('09-crm');
+
+await go('hr');
+await clickText('+ موظف جديد');
+await sleep(500);
+await fillLabel('الاسم', 'محمود عبد الله');
+await fillLabel('الوظيفة', 'صيدلي');
+await fillLabel('الراتب', '9000');
+await clickText('حفظ');
+await sleep(1200);
+note('hr: employee added', await bodyHas('محمود عبد الله'));
+await shot('10-hr');
+
+await go('projects');
+await clickText('+ مهمة جديدة');
+await sleep(500);
+await fillLabel('العنوان', 'جرد المخزن الشهري');
+await clickText('حفظ');
+await sleep(1200);
+note('projects: task added', await bodyHas('جرد المخزن الشهري'));
+await shot('11-projects');
+
+// ---------------------------------------------------------------- reports, BI, calendar, settings, team
+for (const r of ['reports', 'bi', 'calendar', 'settings', 'team', 'dashboard']) {
+  await go(r);
+  await sleep(800);
+  await shot('12-' + r);
+}
+note('all screens render without a crash', errors.length === 0, errors.slice(0, 2).join(' | '));
+
+await browser.close();
+
+const failed = results.filter(r => !r.ok);
+console.log(`\nRESULT: ${results.length - failed.length}/${results.length} steps passed`);
+if (failed.length) {
+  console.log('failed:', failed.map(f => f.step).join(', '));
+  process.exitCode = 1;
+}

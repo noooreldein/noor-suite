@@ -94,6 +94,10 @@ export function AccountingPage() {
   const submitExpense = () => {
     const amount = Number(expAmount);
     if (!amount || amount <= 0) return toast('أدخل مبلغ صحيح', 'err');
+    // never post to an account the chart of accounts does not contain: an entry
+    // with an empty code still balances arithmetically but vanishes from the
+    // trial balance and throws the balance sheet out by that amount
+    if (!accounts.some(a => a.code === expAcct)) return toast('اختر حساب المصروف أولاً', 'err');
     add('journals', { date: today(), note: expNote || `مصروف — ${acctName(expAcct)}`, source: 'expense', lines: expenseLines(expAcct, amount) });
     toast('تم تسجيل المصروف (مدين مصروف / دائن صندوق) ✓');
     setExpenseForm(false); setExpAmount(''); setExpNote('');
@@ -128,7 +132,12 @@ export function AccountingPage() {
           <input type="date" value={from} onChange={e => setFrom(e.target.value)} title="من تاريخ" />
           <input type="date" value={to} onChange={e => setTo(e.target.value)} title="إلى تاريخ" />
           {tab === 'journal' && <>
-            <Button variant="outline" size="sm" onClick={() => { setExpenseForm(true); }}>+ مصروف سريع</Button>
+            <Button variant="outline" size="sm" onClick={() => {
+              if (!accounts.some(a => a.code === expAcct)) {
+                setExpAcct(accounts.find(a => !a.isGroup && a.type === 'expense')?.code ?? CODES.OTHER_EXPENSE);
+              }
+              setExpenseForm(true);
+            }}>+ مصروف سريع</Button>
             <Button variant="outline" size="sm" onClick={openJournal}>+ قيد يومية</Button>
           </>}
           {tab === 'accounts' && <Button variant="outline" size="sm" onClick={() => setAcctForm({ code: '', name: '', type: 'expense' })}>+ حساب جديد</Button>}
