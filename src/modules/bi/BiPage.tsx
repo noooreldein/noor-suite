@@ -6,9 +6,8 @@ import { Badge } from '../../components/ui/Badge';
 import { BarChart } from '../../components/charts/BarChart';
 import { LineChart } from '../../components/charts/LineChart';
 import { num } from '../../lib/format';
-import { lastMonths, monthKey, monthName } from '../../lib/dates';
+import { lastMonths, monthKey, monthName, today } from '../../lib/dates';
 
-const today = () => new Date().toISOString().slice(0, 10);
 const daysBetween = (a: string, b: string) => Math.round((new Date(b).getTime() - new Date(a).getTime()) / 86400000);
 
 export function BiPage() {

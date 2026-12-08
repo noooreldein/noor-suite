@@ -8,7 +8,9 @@ export function today(): string {
 export function addDays(iso: string, days: number): string {
   const d = new Date(iso + 'T00:00:00');
   d.setDate(d.getDate() + days);
-  return d.toISOString().slice(0, 10);
+  // format from local parts: toISOString() would shift the date for any
+  // timezone east of UTC (Cairo midnight is still the previous day in UTC)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 export function monthKey(iso: string): string {

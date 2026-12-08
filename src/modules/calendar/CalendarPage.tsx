@@ -2,6 +2,7 @@
 import { useMemo, useState } from 'react';
 import { useStore } from '../../store/AppStore';
 import { Badge } from '../../components/ui/Badge';
+import { today } from '../../lib/dates';
 
 export function CalendarPage() {
   const { data } = useStore();
@@ -52,7 +53,7 @@ export function CalendarPage() {
             if (day === null) return <div key={i} style={{ minHeight: 74, background: 'var(--bg)' }} />;
             const dateStr = `${cursor.y}-${String(cursor.m + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
             const dayEvents = events.get(dateStr) ?? [];
-            const isToday = dateStr === new Date().toISOString().slice(0, 10);
+            const isToday = dateStr === today();
             return (
               <div key={i} style={{ minHeight: 74, padding: 6, borderInlineStart: '1px solid var(--line)', borderTop: '1px solid var(--line)' }}>
                 <div style={{ fontSize: 12, fontWeight: isToday ? 800 : 500, color: isToday ? 'var(--primary)' : 'var(--soft)' }}>{day}</div>

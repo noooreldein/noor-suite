@@ -2,13 +2,14 @@ import { useState } from 'react';
 import { useStore } from '../../store/AppStore';
 import { Modal } from '../../components/ui/Modal';
 import { Button } from '../../components/ui/Button';
+import { today } from '../../lib/dates';
 
 export function EmployeeFormModal({ id, onClose }: { id: string | null; onClose: () => void }) {
   const { data, add, update, toast } = useStore();
   const e = id ? data.employees.find(x => x.id === id) : undefined;
   const [form, setForm] = useState({
     name: e?.name ?? '', role: e?.role ?? '', department: e?.department ?? '',
-    phone: e?.phone ?? '', salary: e?.salary ?? 0, hiredAt: e?.hiredAt ?? new Date().toISOString().slice(0, 10),
+    phone: e?.phone ?? '', salary: e?.salary ?? 0, hiredAt: e?.hiredAt ?? today(),
   });
   const set = (k: string, v: any) => setForm(f => ({ ...f, [k]: v }));
 

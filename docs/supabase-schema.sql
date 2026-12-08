@@ -49,6 +49,11 @@ BEGIN
     EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t);
   END LOOP;
 
+  -- cloud snapshots: the app stores the payload size for its backup list
+  -- (src/lib/backend.ts createBackup/listBackups select `size`); without this
+  -- column every backup insert fails with 400 and the feature is silently dead.
+  EXECUTE 'ALTER TABLE public.ns_backups ADD COLUMN IF NOT EXISTS size bigint';
+
   -- settings are strictly per-user (never org-scoped)
   EXECUTE 'CREATE TABLE IF NOT EXISTS public.ns_settings (
     id text PRIMARY KEY,
@@ -478,5 +483,9 @@ GRANT EXECUTE ON FUNCTION public.ns_apply_op(jsonb) TO authenticated;
 -- =============================================================================
 -- 5) table grants for the API roles
 -- =============================================================================
+-- schema-level USAGE: a Supabase project grants this from its platform image,
+-- a plain PostgreSQL server does not, and without it every request fails with
+-- "permission denied for schema public" before RLS is even consulted.
+GRANT USAGE ON SCHEMA public TO anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO authenticated;
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO anon;

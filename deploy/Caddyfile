@@ -1,0 +1,28 @@
+# Noor Suite — one origin for the app, the auth API and the database API.
+# The browser talks to a single host, so there is no CORS setup and no second
+# certificate: / goes to the built app, /auth/v1/* to Supabase Auth and
+# /rest/v1/* to PostgREST (exactly the paths the Supabase client expects).
+{
+	admin off
+	auto_https off
+}
+
+{$SITE_ADDRESS::8080} {
+	encode gzip
+	root * {$APP_ROOT:/srv}
+
+	handle /auth/v1/* {
+		uri strip_prefix /auth/v1
+		reverse_proxy {$AUTH_UPSTREAM:auth:9999}
+	}
+
+	handle /rest/v1/* {
+		uri strip_prefix /rest/v1
+		reverse_proxy {$REST_UPSTREAM:rest:3000}
+	}
+
+	handle {
+		try_files {path} /index.html
+		file_server
+	}
+}

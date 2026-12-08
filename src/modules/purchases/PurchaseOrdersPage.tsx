@@ -1,4 +1,5 @@
 import { stockAfter } from '../../lib/branches';
+import { today } from '../../lib/dates';
 /** Procurement — purchase orders + supplier price comparison. */
 import { useMemo, useState } from 'react';
 import { useStore } from '../../store/AppStore';
@@ -11,7 +12,6 @@ import { Table } from '../../components/ui/Table';
 import { num } from '../../lib/format';
 import { PurchaseOrder } from '../../types/entities';
 
-const today = () => new Date().toISOString().slice(0, 10);
 import { purchaseLines } from '../../lib/accounting';
 
 const STATUS: Record<string, { label: string; tone: 'gray' | 'blue' | 'green' | 'red' }> = {

@@ -4,8 +4,8 @@ import { Badge } from '../../components/ui/Badge';
 import { Modal } from '../../components/ui/Modal';
 import { num } from '../../lib/format';
 import { Partner } from '../../types/entities';
+import { today } from '../../lib/dates';
 
-const today = () => new Date().toISOString().slice(0, 10);
 
 export function Client360Modal({ id, onClose }: { id: string; onClose: () => void }) {
   const { data } = useStore();

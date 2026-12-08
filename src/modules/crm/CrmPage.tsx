@@ -6,10 +6,10 @@ import { Badge } from '../../components/ui/Badge';
 import { StatCard } from '../../components/ui/StatCard';
 import { num } from '../../lib/format';
 import { LeadFormModal } from './LeadFormModal';
+import { today } from '../../lib/dates';
 import { Lead } from '../../types/entities';
 import { useStore as _us } from '../../store/AppStore';
 
-const today = () => new Date().toISOString().slice(0, 10);
 const waLink = (phone: string, text: string) =>
   `https://wa.me/${phone.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(text)}`;
 
