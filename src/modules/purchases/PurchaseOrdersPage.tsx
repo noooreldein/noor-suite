@@ -22,7 +22,7 @@ const STATUS: Record<string, { label: string; tone: 'gray' | 'blue' | 'green' | 
 };
 
 export function PurchaseOrdersPage() {
-  const { data, add, update, remove, toast, branch, runOperation } = useStore();
+  const { data, add, update, remove, toast, branch, runOperation, cashBlocked } = useStore();
   const [tab, setTab] = useState('orders');
   const [editing, setEditing] = useState<string | null>(null);
   const [cmpProduct, setCmpProduct] = useState('');
@@ -32,6 +32,7 @@ export function PurchaseOrdersPage() {
   const orders = [...data.purchaseOrders].sort((a, b) => (a.date < b.date ? 1 : -1));
 
   const receive = (po: any) => {
+    if (cashBlocked(purchaseLines(po.total, 0))) return;
     runOperation(() => {
       const rcvId = add('invoices', {
       kind: 'purchase', partnerId: po.supplierId, date: today(),

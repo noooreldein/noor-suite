@@ -7,6 +7,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import * as db from '../lib/db';
 import * as backend from '../lib/backend';
 import { branchDeltas } from '../lib/branches';
+import { cashIssue, type Acct, type JLine, type Journal } from '../lib/accounting';
 import { uid } from '../lib/id';
 import { Collection, Settings } from '../types/core';
 
@@ -17,6 +18,8 @@ interface StoreCtx {
   settings: Settings;
   setSettings: (patch: Partial<Settings>) => void;
   add: (col: Collection, rec: any) => string;
+  /** Blocks an entry that would take cash (1101) or bank (1102) below zero. */
+  cashBlocked: (lines: JLine[]) => boolean;
   update: (col: Collection, id: string, patch: any) => void;
   remove: (col: Collection, id: string) => void;
   toasts: Toast[];
@@ -92,10 +95,12 @@ export function AppStoreProvider({ children, seedFn }: { children: React.ReactNo
   }, [commit, data]);
 
   const remove = useCallback((col: Collection, id: string) => {
+    // rows are stored under a per-company row id; the entity keeps that id
+    const rowId = (data as any)[col]?.find((r: any) => r.id === id)?.rowId as string | undefined;
     commit(d => ({ ...d, [col]: (d as any)[col].filter((r: any) => r.id !== id) }));
-    if (opBatch.current) { opBatch.current.deletes.push({ c: col as any, id }); return; }
+    if (opBatch.current) { opBatch.current.deletes.push({ c: col as any, id: rowId ?? id }); return; }
     if (backend.getMode() === 'cloud')
-      backend.remove(col as any, id).then(ok => { if (!ok) toast('تعذر الحذف السحابي — سيُعاد تلقائيًا عند الاتصال', 'err'); });
+      backend.remove(col as any, id, rowId).then(ok => { if (!ok) toast('تعذر الحذف السحابي — سيُعاد تلقائيًا عند الاتصال', 'err'); });
   }, [commit]);
 
   /** Run a composite operation (sale, receive, transfer...) so that every
@@ -141,6 +146,16 @@ export function AppStoreProvider({ children, seedFn }: { children: React.ReactNo
     setTimeout(() => setToasts(t => t.filter(x => x.id !== id)), 2800);
   }, []);
 
+  /** Refuse a posting that would drive cash or bank negative. Callers run this
+   * BEFORE any other mutation in the same operation, so a blocked entry leaves
+   * no half-posted invoice or stock move behind. */
+  const cashBlocked = useCallback((lines: JLine[]) => {
+    const issue = cashIssue(data.accounts as Acct[], data.journals as Journal[], lines);
+    if (!issue) return false;
+    toast(`مرفوض: رصيد ${issue.name} (${issue.code}) لا يكفي — المتاح ${issue.available.toFixed(2)} والمطلوب ${issue.needed.toFixed(2)}. سجّل إيداعًا أو استخدم حسابًا آخر.`, 'err');
+    return true;
+  }, [data.accounts, data.journals, toast]);
+
   const reseed = useCallback(() => { setData(db.reset()); const fresh = seedFn(); setData(db.normalize(fresh)); }, [seedFn]);
 
   const exportAll = useCallback(() => JSON.stringify(data, null, 2), [data]);
@@ -153,9 +168,9 @@ export function AppStoreProvider({ children, seedFn }: { children: React.ReactNo
   }, []);
 
   const value = useMemo(() => ({
-    data, settings: data.settings, setSettings, add, update, remove,
+    data, settings: data.settings, setSettings, add, update, remove, cashBlocked,
     toasts, toast, reseed, exportAll, importAll, ingest, enterCloud, enterLocal, branch, setBranch, runOperation,
-  }), [data, setSettings, add, update, remove, toasts, toast, reseed, exportAll, importAll, ingest, enterCloud, enterLocal, branch, setBranch, runOperation]);
+  }), [data, setSettings, add, update, remove, cashBlocked, toasts, toast, reseed, exportAll, importAll, ingest, enterCloud, enterLocal, branch, setBranch, runOperation]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

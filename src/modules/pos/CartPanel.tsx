@@ -23,7 +23,7 @@ export function CartPanel({ cart, setQty, clear, shiftOpen, shiftId }: {
   shiftOpen: boolean;
   shiftId: string | null;
 }) {
-  const { data, add, update, toast, branch, runOperation } = useStore();
+  const { data, add, update, toast, branch, runOperation, cashBlocked } = useStore();
   const [checkout, setCheckout] = useState(false);
   const [partnerId, setPartnerId] = useState('');
   const [discount, setDiscount] = useState(0);
@@ -46,6 +46,12 @@ export function CartPanel({ cart, setQty, clear, shiftOpen, shiftId }: {
     const status = method === 'credit'
       ? (paidNow > 0 ? 'partial' : 'unpaid')
       : (paidNow >= net ? 'paid' : paidNow > 0 ? 'partial' : 'unpaid');
+    const cogs = lines.reduce((sum, l) => {
+      const p = data.products.find(x => x.id === l.pid);
+      return sum + l.qty * (p?.cost ?? 0);
+    }, 0);
+    const jl = saleLines(net, Math.min(paidNow, net), method, cogs);
+    if (cashBlocked(jl)) return;
     runOperation(() => {
       const invId = add('invoices', {
       kind: 'sale' as const,
@@ -59,16 +65,12 @@ export function CartPanel({ cart, setQty, clear, shiftOpen, shiftId }: {
       shiftId: shiftId,
       branchId: branch,
     });
-    const cogs = lines.reduce((sum, l) => {
-      const p = data.products.find(x => x.id === l.pid);
-      return sum + l.qty * (p?.cost ?? 0);
-    }, 0);
     lines.forEach(l => {
       const p = data.products.find(x => x.id === l.pid)!;
       update('products', l.pid, stockAfter(p, branch, -l.qty));
       add('stockMoves', { type: 'sale', productId: l.pid, name: l.name, delta: -l.qty, ref: invId, branch: branch });
     });
-    add('journals', { date: today(), note: `فاتورة نقطة بيع (${METHODS.find(m => m.key === method)?.label})`, ref: invId, source: 'pos', lines: saleLines(net, Math.min(paidNow, net), method, cogs) });
+    add('journals', { date: today(), note: `فاتورة نقطة بيع (${METHODS.find(m => m.key === method)?.label})`, ref: invId, source: 'pos', lines: jl });
     });
     setCheckout(false);
     clear();

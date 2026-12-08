@@ -223,6 +223,45 @@ await shot('07a-accounting-journal');
 const journalRows = await page.evaluate(() => document.querySelectorAll('tbody tr').length);
 note('accounting: postings from the invoice and the sale are listed', journalRows >= 2, `${journalRows} rows`);
 
+// ---- cash must never go below zero: an expense bigger than the cash in the
+// box is refused, and the message says what is actually available
+await clickText('+ مصروف سريع');
+await sleep(600);
+await fillLabel('المبلغ', '999999');
+await clickText('تسجيل');
+await sleep(1200);
+note('guard: an expense bigger than the cash balance is refused', await bodyHas('لا يكفي'), 'error toast with the available balance');
+await shot('07b0-cash-guard');
+await clickText('إلغاء');
+await sleep(400);
+
+// fund the cash box the way a real business does — capital paid in
+await clickText('+ قيد يومية');
+await sleep(700);
+const capitalPosted = await page.evaluate(() => {
+  const modal = document.querySelector('.modal');
+  if (!modal) return false;
+  const setSel = (el, v) => {
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(el, v);
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  const setNum = (el, v) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, v);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  const sels = [...modal.querySelectorAll('select')];
+  const rows = [...modal.querySelectorAll('tbody tr')];
+  if (sels.length < 2 || rows.length < 2) return false;
+  setSel(sels[0], '1101'); setNum(rows[0].querySelectorAll('input')[0], '5000');   // debit cash
+  setSel(sels[1], '3101'); setNum(rows[1].querySelectorAll('input')[1], '5000');   // credit capital
+  return true;
+});
+await sleep(400);
+await shot('07b1-capital-journal');
+await clickText('حفظ القيد');
+await sleep(1500);
+note('accounting: capital journal posted (cash 5000 / capital 5000)', capitalPosted && await bodyHas('تم تسجيل القيد'), '');
+
 // a real expense: debit an expense account, credit cash — the everyday entry
 await clickText('+ مصروف سريع');
 await sleep(600);

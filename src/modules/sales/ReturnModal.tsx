@@ -9,7 +9,7 @@ import { returnLines } from '../../lib/accounting';
 import { stockAfter, MAIN_BRANCH } from '../../lib/branches';
 
 export function ReturnModal({ invoiceId, onClose }: { invoiceId: string; onClose: () => void }) {
-  const { data, add, update, toast, runOperation } = useStore();
+  const { data, add, update, toast, runOperation, cashBlocked } = useStore();
   const inv = data.invoices.find((i: any) => i.id === invoiceId);
   const [qtys, setQtys] = useState<Record<string, number>>({});
   const [reason, setReason] = useState('');
@@ -28,6 +28,12 @@ export function ReturnModal({ invoiceId, onClose }: { invoiceId: string; onClose
   const submit = () => {
     const picked = lines.filter((l: any) => l.q > 0);
     if (!picked.length) return toast('حدد الكميات المرتجعة', 'err');
+    const cogs = picked.reduce((sum: number, l: any) => {
+      const prod = data.products.find((x: any) => x.id === l.productId);
+      return sum + l.q * (prod?.cost ?? 0);
+    }, 0);
+    const jl = returnLines(total, false, cogs);
+    if (cashBlocked(jl)) return;
     runOperation(() => {
       const retId = add('invoices', {
       kind: 'return', originalId: invoiceId, partnerId: inv.partnerId, date: today(),
@@ -39,11 +45,7 @@ export function ReturnModal({ invoiceId, onClose }: { invoiceId: string; onClose
       if (p) update('products', l.productId, stockAfter(p, inv.branchId || MAIN_BRANCH, l.q));
       add('stockMoves', { type: 'return', productId: l.productId, name: l.name, delta: l.q, ref: retId });
     });
-    const cogs = picked.reduce((sum: number, l: any) => {
-      const prod = data.products.find((x: any) => x.id === l.productId);
-      return sum + l.q * (prod?.cost ?? 0);
-    }, 0);
-    add('journals', { date: today(), note: 'مرتجع مبيعات', ref: retId, source: 'return', lines: returnLines(total, false, cogs) });
+    add('journals', { date: today(), note: 'مرتجع مبيعات', ref: retId, source: 'return', lines: jl });
     });
     toast(`تم تسجيل المرتجع (${num(total)} ج.م) والكميات رجعت للمخزون ✓`);
     onClose();

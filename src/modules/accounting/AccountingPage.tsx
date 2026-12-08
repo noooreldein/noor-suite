@@ -16,7 +16,7 @@ import { canDo, MANAGER_UP } from '../../lib/permissions';
 import type { Role } from '../../lib/permissions';
 import {
   Account, AccountType, Journal, JLine,
-  DEFAULT_COA, TYPE_LABEL, CODES,
+  DEFAULT_COA, TYPE_LABEL, CODES, CASH_CODES,
   trialBalance, incomeStatement, balanceSheet, closingEntry, isBalanced, expenseLines,
 } from '../../lib/accounting';
 
@@ -37,13 +37,15 @@ const SOURCE_LABEL: Record<string, string> = {
 };
 
 export function AccountingPage() {
-  const { data, add, update, remove, toast, settings } = useStore();
+  const { data, add, update, remove, toast, settings, cashBlocked } = useStore();
   const { org } = useOrg();
   const canDelete = canDo((org?.role ?? null) as Role | null, MANAGER_UP);
   const [tab, setTab] = useState<Tab>('journal');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [form, setForm] = useState<{ date: string; note: string; lines: JLine[] } | null>(null);
+  // explicit, visible override: only a manager may post cash/bank below zero
+  const [allowNeg, setAllowNeg] = useState(false);
   const [acctForm, setAcctForm] = useState<Partial<Account> | null>(null);
   const [closeForm, setCloseForm] = useState(false);
   const [expenseForm, setExpenseForm] = useState(false);
@@ -73,19 +75,23 @@ export function AccountingPage() {
   const cur = settings.currency ?? 'ج.م';
 
   // ---------- manual journal ----------
-  const openJournal = () => setForm({
-    date: today(), note: '',
-    lines: [
-      { code: '1101', debit: 0, credit: 0 },
-      { code: '5204', debit: 0, credit: 0 },
-    ],
-  });
+  const openJournal = () => {
+    setAllowNeg(false);
+    setForm({
+      date: today(), note: '',
+      lines: [
+        { code: '1101', debit: 0, credit: 0 },
+        { code: '5204', debit: 0, credit: 0 },
+      ],
+    });
+  };
 
   const submitJournal = () => {
     if (!form) return;
     const lines = form.lines.filter(l => l.code && (l.debit > 0 || l.credit > 0));
     if (lines.length < 2) return toast('أدخل طرفين على الأقل بمبالغ', 'err');
     if (!isBalanced(lines)) return toast('القيد غير متوازن — يجب أن يساوي إجمالي المدين إجمالي الدائن', 'err');
+    if (!allowNeg && cashBlocked(lines)) return;
     add('journals', { date: form.date, note: form.note || 'قيد يدوي', source: 'manual', lines });
     toast('تم تسجيل القيد ✓');
     setForm(null);
@@ -109,7 +115,9 @@ export function AccountingPage() {
     // balance sheet out by its amount
     const acct = expenseAccounts.find(a => a.code === expAcct) ?? expenseAccounts[0];
     if (!acct) return toast('لا يوجد دليل حسابات — أعد تحميل الصفحة', 'err');
-    add('journals', { date: today(), note: expNote || `مصروف — ${acct.name}`, source: 'expense', lines: expenseLines(acct.code, amount) });
+    const jl = expenseLines(acct.code, amount);
+    if (cashBlocked(jl)) return;
+    add('journals', { date: today(), note: expNote || `مصروف — ${acct.name}`, source: 'expense', lines: jl });
     toast('تم تسجيل المصروف (مدين مصروف / دائن صندوق) ✓');
     setExpenseForm(false); setExpAmount(''); setExpNote('');
   };
@@ -344,6 +352,12 @@ export function AccountingPage() {
               {isBalanced(form.lines.filter(l => l.debit > 0 || l.credit > 0)) && <span style={{ color: 'var(--green)' }}> ✓ متوازن</span>}
             </div>
           </div>
+          {form.lines.some(l => CASH_CODES.includes(l.code) && l.credit > 0) && (
+            <label className="row" style={{ gap: 8, marginTop: 10, fontSize: 13, color: 'var(--amber, #b45309)' }}>
+              <input type="checkbox" checked={allowNeg} onChange={e => setAllowNeg(e.target.checked)} />
+              السماح بتجاوز رصيد الصندوق/البنك — سيظهر الرصيد سالبًا في الميزانية
+            </label>
+          )}
           <div className="row" style={{ justifyContent: 'flex-end', marginTop: 14 }}>
             <Button variant="outline" onClick={() => setForm(null)}>إلغاء</Button>
             <Button onClick={submitJournal}>حفظ القيد</Button>

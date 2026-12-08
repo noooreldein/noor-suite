@@ -54,3 +54,24 @@ SELECT assets, liabilities, equity, revenue, expenses,
        revenue - expenses AS net_profit,
        assets - (liabilities + equity + (revenue - expenses)) AS balance_sheet_difference
 FROM x;
+
+\echo '== money accounts (cash 1101, bank 1102) must never go below zero =='
+SELECT l->>'code' AS code,
+       SUM((l->>'debit')::numeric) - SUM((l->>'credit')::numeric) AS balance
+FROM ns_journals j, jsonb_array_elements(j.data->'lines') l
+WHERE (:'org_id' = '' OR j.org_id = :'org_id') AND l->>'code' IN ('1101','1102')
+GROUP BY 1 ORDER BY 1;
+
+\echo '== entries that drove a money account negative (must be empty) =='
+WITH bal AS (
+  SELECT j.org_id, j.id, l->>'code' AS code,
+         SUM((l->>'debit')::numeric) - SUM((l->>'credit')::numeric) AS delta,
+         MIN(j.data->>'date') AS date
+  FROM ns_journals j, jsonb_array_elements(j.data->'lines') l
+  WHERE (:'org_id' = '' OR j.org_id = :'org_id') AND l->>'code' IN ('1101','1102')
+  GROUP BY 1, 2, 3
+), run AS (
+  SELECT org_id, code, date, SUM(delta) OVER (PARTITION BY org_id, code ORDER BY date, id) AS balance
+  FROM bal
+)
+SELECT * FROM run WHERE balance < -0.005;

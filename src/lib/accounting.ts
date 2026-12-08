@@ -72,6 +72,27 @@ export function balanceOf(acct: Acct, mv: Map<string, { debit: number; credit: n
   return (acct.opening ?? 0) + m.debit - m.credit;
 }
 
+/** Money accounts that must never go below zero: cash box (1101) and bank (1102).
+ * A business can owe money; it cannot hand out cash it does not hold. */
+export const CASH_CODES = ['1101', '1102'];
+
+export interface CashIssue { code: string; name: string; available: number; needed: number }
+
+/** Would these lines take cash or bank below zero? Returns the offending
+ * account with what is available and what the entry needs, or null when safe. */
+export function cashIssue(accounts: Acct[], journals: Journal[], lines: JLine[]): CashIssue | null {
+  const mv = movements(journals);
+  for (const code of CASH_CODES) {
+    const acct = accounts.find(a => a.code === code);
+    if (!acct) continue;
+    const delta = lines.filter(l => l.code === code).reduce((s, l) => s + (l.debit || 0) - (l.credit || 0), 0);
+    if (delta >= 0) continue;
+    const available = balanceOf(acct, mv);
+    if (available + delta < -0.005) return { code, name: acct.name, available, needed: -delta };
+  }
+  return null;
+}
+
 export interface TrialRow { code: string; name: string; type: AccountType; opening: number; debit: number; credit: number; closing: number }
 
 export function trialBalance(accounts: Acct[], journals: Journal[], from?: string, to?: string) {

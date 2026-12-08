@@ -46,7 +46,9 @@ export async function loadAll(): Promise<DBData | null> {
   for (const c of COLLS) {
     const { data, error } = await sb.from(tbl(c)).select('id, data, org_id, updated_at');
     if (error) throw new Error(error.message);
-    out[c] = (data ?? []).map((r: any) => ({ ...r.data, id: r.id, orgId: r.org_id ?? null }));
+    // the row id is unique per company (ns_branches has a global primary key),
+    // while the app's logical id stays stable in data.id — keep both
+    out[c] = (data ?? []).map((r: any) => ({ ...r.data, id: r.data?.id ?? r.id, rowId: r.id, orgId: r.org_id ?? null }));
       lastMeta[c] = Object.fromEntries((data ?? []).map((r: any) => [r.id, r.updated_at]));
   }
   const { data: st } = await sb.from('ns_settings').select('data').eq('id', `settings_${user.id}`).maybeSingle();
@@ -118,7 +120,8 @@ export async function applyOperation(op: Operation): Promise<ApplyOutcome> {
 
 async function rawUpsert(c: Coll, e: any): Promise<boolean> {
   const user = await getUser(); if (!user) return false;
-  const { error } = await sb.from(tbl(c)).upsert({ id: e.id, user_id: user.id, org_id: activeOrg, data: e });
+  const rowId = e.rowId ?? e.id;
+  const { error } = await sb.from(tbl(c)).upsert({ id: rowId, user_id: user.id, org_id: activeOrg, data: e });
   return !error;
 }
 async function rawDelete(c: Coll, id: string): Promise<boolean> {
@@ -134,8 +137,8 @@ export async function upsert(c: Coll, e: any): Promise<boolean> {
 }
 
 /** Delete a row. Returns true on confirmed delete; queued for retry on failure. */
-export async function remove(c: Coll, id: string): Promise<boolean> {
-  const ok = await rawDelete(c, id);
+export async function remove(c: Coll, id: string, rowId?: string): Promise<boolean> {
+  const ok = await rawDelete(c, rowId ?? id);
   if (!ok) { queue.push({ coll: c, kind: 'delete', id }); persistQueue(); }
   return ok;
 }
@@ -173,17 +176,19 @@ async function seedChartOfAccounts(orgId: string): Promise<boolean> {
  * nothing to pick — the postings are right but the books are unreadable.
  * Seed them once, on the first load of a workspace that has none. */
 export async function ensureStructure(data: DBData): Promise<DBData> {
-  if (data.accounts?.length) return data;
   const now = new Date().toISOString();
   const orgId = activeOrg ?? 'org';
-  const accounts = DEFAULT_COA.map(a => {
-    const id = `${orgId}_${a.id}`;
-    return { ...a, id, createdAt: now };
-  });
-  for (const a of accounts) await upsert('accounts', a);
+  let accounts = data.accounts ?? [];
+  if (!accounts.length) {
+    accounts = DEFAULT_COA.map(a => ({ ...a, id: `${orgId}_${a.id}`, createdAt: now }));
+    for (const a of accounts) await upsert('accounts', a);
+  }
   let branches = data.branches ?? [];
   if (!branches.length) {
-    const main = { id: 'main', name: 'الفرع الرئيسي', createdAt: now };
+    // the main branch's LOGICAL id is 'main' (products key their stock by it),
+    // but its row id must be unique per company — ns_branches has a global
+    // primary key, so a second company's 'main' row would collide
+    const main = { id: 'main', rowId: `${orgId}_main`, name: 'الفرع الرئيسي', createdAt: now };
     branches = [main];
     await upsert('branches', main);
   }
