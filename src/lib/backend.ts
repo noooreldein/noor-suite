@@ -101,7 +101,15 @@ async function rawApplyOp(op: Operation): Promise<ApplyOutcome> {
   op.opId = p_op.opId;
   let data: any = null, error: any = null;
   try { ({ data, error } = await sb.rpc('ns_apply_op', { p_op })); } catch { return { status: 'unreachable' }; }
-  if (error) return { status: 'unreachable' }; // transport/server down -> safe to retry (idempotent)
+  if (error) {
+    // A package limit is a decision, not a network problem: the gate answers
+    // 402 with the sentence to show. Retrying it would never succeed.
+    const msg = (error as any).message || '';
+    if ((error as any).code === 'P0001' || (error as any).hint === 'plan_limit') {
+      return { status: 'rejected', msg: msg || 'وصلت لحد الباقة' };
+    }
+    return { status: 'unreachable' }; // transport/server down -> safe to retry (idempotent)
+  }
   if (data && data.ok === false) return { status: 'rejected', msg: data.msg ?? 'تم رفض العملية' };
   return { status: 'applied' };
 }

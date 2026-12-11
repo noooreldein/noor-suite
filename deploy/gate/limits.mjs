@@ -158,6 +158,7 @@ export async function checkWrite({ base, headers, license, method, pathname, bod
 
     const verdict = decide(limit, cap, used, incoming);
     if (!verdict.ok) {
+      const message = refusalMessage(limit, cap, license && license.plan && license.plan.name_ar);
       return {
         status: 402,
         body: {
@@ -167,7 +168,13 @@ export async function checkWrite({ base, headers, license, method, pathname, bod
           cap,
           used,
           incoming,
-          message_ar: refusalMessage(limit, cap, license && license.plan && license.plan.name_ar),
+          message_ar: message,
+          // the shape PostgREST clients expect, so the app shows this sentence
+          // instead of treating the refusal as a failed sync and retrying it
+          code: 'P0001',
+          message,
+          details: null,
+          hint: 'plan_limit',
         },
       };
     }
