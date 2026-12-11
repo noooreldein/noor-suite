@@ -54,6 +54,54 @@ jobs:
       - name: One transaction through the API, asserted in the database
         run: sh tests/e2e/compose-smoke.sh http://localhost:8080
 
+      - name: Dump -> wipe -> restore brings back a real uploaded file
+        working-directory: deploy
+        timeout-minutes: 15
+        run: |
+          set -eu
+          set -a; . ./.env; set +a
+
+          echo "== a real file, uploaded to the bucket"
+          head -c 1048576 /dev/urandom > /tmp/real-file.bin
+          before=$(sha256sum /tmp/real-file.bin | cut -d' ' -f1)
+          echo "before: $before"
+          docker compose run --rm --no-deps -T -v /tmp:/tmp --entrypoint sh minio-init -c \
+            "mc alias set local http://minio:9000 \"\$MINIO_ROOT_USER\" \"\$MINIO_ROOT_PASSWORD\" >/dev/null && mc cp /tmp/real-file.bin local/noor-files/docs/real-file.bin" >/dev/null
+          docker compose run --rm --no-deps -T --entrypoint sh minio-init -c \
+            "mc alias set local http://minio:9000 \"\$MINIO_ROOT_USER\" \"\$MINIO_ROOT_PASSWORD\" >/dev/null && mc ls local/noor-files/docs" | tee /tmp/before-ls.txt
+          grep -q real-file.bin /tmp/before-ls.txt
+
+          echo "== a transaction, so the database has something to lose"
+          sh ../tests/e2e/compose-smoke.sh http://localhost:8080 >/dev/null
+          rows_before=$(docker compose exec -T db psql -U postgres -d "$POSTGRES_DB" -tAc "select count(*) from ns_invoices")
+          echo "invoices before: $rows_before"
+
+          echo "== backup (database + files)"
+          ./backup.sh
+          dump=$(ls -1t backups/*.dump | head -1)
+          files="${dump%.dump}-files.tar"
+          [ -s "$files" ] || { echo "no files archive next to $dump" >&2; exit 1; }
+          tar -tf "$files" | grep -q real-file.bin
+
+          echo "== wipe: containers and volumes gone"
+          docker compose down -v --remove-orphans
+          docker volume ls | grep -c noor-suite && { echo "a volume survived the wipe" >&2; exit 1; } || true
+
+          echo "== start clean, then restore"
+          ./start.sh
+          ./restore.sh "$dump"
+
+          echo "== the file and the transaction are back"
+          docker compose run --rm --no-deps -T -v /tmp:/tmp --entrypoint sh minio-init -c \
+            "mc alias set local http://minio:9000 \"\$MINIO_ROOT_USER\" \"\$MINIO_ROOT_PASSWORD\" >/dev/null && mc cat local/noor-files/docs/real-file.bin > /tmp/back.bin"
+          after=$(sha256sum /tmp/back.bin | cut -d' ' -f1)
+          echo "after:  $after"
+          [ "$before" = "$after" ] || { echo "the restored file differs from the uploaded one" >&2; exit 1; }
+          rows_after=$(docker compose exec -T db psql -U postgres -d "$POSTGRES_DB" -tAc "select count(*) from ns_invoices")
+          echo "invoices after: $rows_after"
+          [ "$rows_after" -ge "$rows_before" ] || { echo "the database lost rows in the restore" >&2; exit 1; }
+          echo "RESTORE PROOF OK: file $before, invoices $rows_before -> $rows_after"
+
       - name: Container logs (only when something failed)
         if: failure()
         working-directory: deploy

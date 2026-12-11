@@ -58,6 +58,8 @@ fi
 [ -n "$(get AUTHENTICATOR_PASSWORD)" ] || put AUTHENTICATOR_PASSWORD "$(openssl rand -hex 24)"
 [ -n "$(get AUTH_ADMIN_PASSWORD)" ]    || put AUTH_ADMIN_PASSWORD "$(openssl rand -hex 24)"
 [ -n "$(get JWT_SECRET)" ]             || put JWT_SECRET "$(openssl rand -hex 32)"
+[ -n "$(get MINIO_ROOT_USER)" ]        || put MINIO_ROOT_USER "noor-files"
+[ -n "$(get MINIO_ROOT_PASSWORD)" ]    || put MINIO_ROOT_PASSWORD "$(openssl rand -hex 24)"
 
 # the two API keys are derived from the JWT secret, so they follow it
 JWT_SECRET=$(get JWT_SECRET)
