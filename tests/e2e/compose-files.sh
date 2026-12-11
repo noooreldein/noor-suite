@@ -49,9 +49,16 @@ head -c 4096 /dev/urandom > /tmp/files-small.bin
 before=$(sha256sum /tmp/files-small.bin | cut -d' ' -f1)
 
 say "uploading as company A"
-UP=$(curl -sS -X POST "$BASE/files?org=$OA&name=contract.pdf" -H "Authorization: Bearer $TA" -H 'Content-Type: application/pdf' --data-binary @/tmp/files-small.bin)
-ID=$(printf '%s' "$UP" | jq -r '.id // empty')
-[ -n "$ID" ] || die "upload refused: $UP"
+# the service can accept the port a moment before it is ready to serve; retry
+ID=""
+i=0
+while [ "$i" -lt 30 ]; do
+  UP=$(curl -sS -X POST "$BASE/files?org=$OA&name=contract.pdf" -H "Authorization: Bearer $TA" -H 'Content-Type: application/pdf' --data-binary @/tmp/files-small.bin 2>&1 || true)
+  ID=$(printf '%s' "$UP" | jq -r '.id // empty' 2>/dev/null || true)
+  [ -n "$ID" ] && break
+  i=$((i + 1)); sleep 2
+done
+[ -n "$ID" ] || die "upload refused after $i tries: $UP"
 say "stored as $ID"
 
 curl -sS -o /tmp/files-back.bin -w '%{http_code}' "$BASE/files/$ID" -H "Authorization: Bearer $TA" > /tmp/files-code.txt
