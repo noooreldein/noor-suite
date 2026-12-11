@@ -13,9 +13,14 @@ import { num } from '../../lib/format';
 import { PurchaseOrder } from '../../types/entities';
 
 import { purchaseLines } from '../../lib/accounting';
+import { poLimitOf, poStatusFor, PO_APPROVAL_STATUS, PO_APPROVER_ROLES } from '../../lib/purchases';
+import { useOrg } from '../../org/Org';
+import { canDo } from '../../lib/permissions';
+import type { Role } from '../../lib/permissions';
 
-const STATUS: Record<string, { label: string; tone: 'gray' | 'blue' | 'green' | 'red' }> = {
+const STATUS: Record<string, { label: string; tone: 'gray' | 'blue' | 'green' | 'red' | 'amber' }> = {
   draft: { label: 'مسودة', tone: 'gray' },
+  [PO_APPROVAL_STATUS]: { label: 'بانتظار موافقة', tone: 'amber' },
   ordered: { label: 'تم الطلب', tone: 'blue' },
   received: { label: 'مُستلَم ✓', tone: 'green' },
   cancelled: { label: 'ملغي', tone: 'red' },
@@ -23,7 +28,34 @@ const STATUS: Record<string, { label: string; tone: 'gray' | 'blue' | 'green' | 
 
 export function PurchaseOrdersPage() {
   const { data, add, update, remove, toast, branch, runOperation, cashBlocked } = useStore();
+  const { org } = useOrg();
   const [tab, setTab] = useState('orders');
+  // the company's approval limit: 0 means orders go out as before
+  const limitRow = data.companySettings?.[0];
+  const limit = poLimitOf(limitRow);
+  const [limitDraft, setLimitDraft] = useState<string | null>(null);
+  const limitShown = limitDraft ?? String(limit);
+  const canApprove = canDo((org?.role ?? null) as Role | null, PO_APPROVER_ROLES as Role[]);
+  const saveLimit = () => {
+    const v = Math.max(0, Math.round(Number(limitShown) || 0));
+    if (limitRow) update('companySettings', limitRow.id, { poApprovalLimit: v });
+    else add('companySettings', { poApprovalLimit: v });
+    setLimitDraft(null);
+    toast(v > 0 ? `حد الموافقة على المشتريات: ${num(v)}` : 'أوامر الشراء بقت بتمشي بدون موافقة');
+  };
+  // draft -> ordered, unless the total is above the limit
+  const send = (po: any) => {
+    const next = poStatusFor(po.total, limit, 'draft');
+    update('purchaseOrders', po.id, { status: next });
+    toast(next === PO_APPROVAL_STATUS
+      ? `الأمر فوق حد الموافقة (${num(limit)}) — راح للمدير للموافقة`
+      : 'تم إرسال الأمر للمورد');
+  };
+  const approve = (po: any) => {
+    if (!canApprove) return toast('الموافقة على المشتريات للمدير أو المالك فقط', 'err');
+    update('purchaseOrders', po.id, { status: 'ordered', approvedBy: org?.role ?? 'manager', approvedAt: new Date().toISOString() });
+    toast('تمت الموافقة على أمر الشراء ✓');
+  };
   const [editing, setEditing] = useState<string | null>(null);
   const [cmpProduct, setCmpProduct] = useState('');
   const [confirmId, setConfirmId] = useState<string | null>(null);
@@ -87,6 +119,25 @@ export function PurchaseOrdersPage() {
       </div>
 
       {tab === 'orders' && (
+        <div className="card" style={{ marginBottom: 12 }}>
+          <div className="card-head"><h3>موافقة المشتريات</h3></div>
+          <div className="card-body">
+            <div className="row" style={{ gap: 12, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+              <div style={{ minWidth: 260 }}>
+                <label className="field">أعلى قيمة تمرّ بدون موافقة ({data.settings?.currency ?? 'ج.م'}) — صفر يعني بدون موافقة</label>
+                <input type="number" min={0} value={limitShown} disabled={!canApprove}
+                  onChange={e => setLimitDraft(e.target.value)} placeholder="0" />
+              </div>
+              {canApprove && <Button onClick={saveLimit}>تطبيق الحد</Button>}
+              <div className="muted" style={{ fontSize: 12, flex: 1, minWidth: 220 }}>
+                فوق الحد ده، أمر الشراء مايتحولش للمورد غير لما المدير أو المالك يوافق عليه.
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {tab === 'orders' && (
         <div className="card">
           <Table cols={['رقم', 'المورد', 'التاريخ', 'الاستلام المتوقع', 'الإجمالي', 'الحالة', '']}
             rows={orders} empty="لا أوامر شراء بعد"
@@ -100,10 +151,12 @@ export function PurchaseOrdersPage() {
                   {po.expectedDate}{late ? ' ⚠' : ''}
                 </span>,
                 <b key="t">{num(po.total)}</b>,
-                <Badge key="s" tone={STATUS[po.status].tone}>{STATUS[po.status].label}</Badge>,
+                <Badge key="s" tone={(STATUS[po.status] ?? STATUS.draft).tone}>{(STATUS[po.status] ?? STATUS.draft).label}</Badge>,
                 <div key="x" className="row">
                   {po.status === 'ordered' && <Button size="sm" onClick={() => receive(po)}>استلام</Button>}
-                  {po.status === 'draft' && <Button size="sm" variant="outline" onClick={() => { update('purchaseOrders', po.id, { status: 'ordered' }); toast('تم إرسال الأمر للمورد'); }}>إرسال</Button>}
+                  {po.status === 'draft' && <Button size="sm" variant="outline" onClick={() => send(po)}>إرسال</Button>}
+                  {po.status === PO_APPROVAL_STATUS && canApprove && <Button size="sm" onClick={() => approve(po)}>موافقة</Button>}
+                  {po.status === PO_APPROVAL_STATUS && !canApprove && <span key="w" className="muted" style={{ fontSize: 12 }}>بانتظار المدير</span>}
                   <Button size="sm" variant="outline" onClick={() => setEditing(po.id)}>تعديل</Button>
                   <Button size="sm" variant="danger" onClick={() => setConfirmId(po.id)}>حذف</Button>
                 </div>,
@@ -173,6 +226,7 @@ function POFormModal({ id, onClose }: { id: string | null; onClose: () => void }
     (po?.items ?? []).map((i: any) => ({ productId: i.productId, qty: i.qty, cost: i.cost })) ?? []
   );
   const total = lines.reduce((s, l) => s + l.qty * l.cost, 0);
+  const limit = poLimitOf(data.companySettings?.[0]);
 
   const addLine = () => setLines(ls => [...ls, { productId: data.products[0]?.id ?? '', qty: 1, cost: data.products[0]?.cost ?? data.products[0]?.price ?? 0 }]);
   const setLine = (i: number, patch: any) => setLines(ls => ls.map((l, x) => x === i ? { ...l, ...patch } : l));
@@ -230,11 +284,15 @@ function POFormModal({ id, onClose }: { id: string | null; onClose: () => void }
           }));
           const payload = {
             number: po?.number ?? `PO-${Date.now().toString(36).slice(-4).toUpperCase()}`,
-            supplierId, date: po?.date ?? today(), expectedDate, status: po?.status ?? 'ordered',
+            supplierId, date: po?.date ?? today(), expectedDate,
+            status: poStatusFor(total, limit, po?.status),
             items, total, notes,
           };
           id ? update('purchaseOrders', id, payload) : add('purchaseOrders', payload);
-          toast('تم حفظ أمر الشراء ✓'); onClose();
+          toast(payload.status === PO_APPROVAL_STATUS
+            ? `الأمر فوق حد الموافقة (${num(limit)}) — محتاج موافقة المدير قبل ما يروح للمورد`
+            : 'تم حفظ أمر الشراء ✓');
+          onClose();
         }}>حفظ</Button>
       </div>
     </Modal>

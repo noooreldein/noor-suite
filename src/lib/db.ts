@@ -22,6 +22,7 @@ export interface DBData {
   shifts: any[];
   accounts: any[];
   journals: any[];
+  companySettings: any[];
   settings: any;
   meta: { version: number; seededAt?: string; legacyMigrated?: boolean };
 }
@@ -61,6 +62,7 @@ export function empty(): DBData {
     attendance: [], tasks: [], ledger: [], purchaseOrders: [], notifications: [], stockMoves: [], shifts: [], branches: [],
     accounts: DEFAULT_COA.map(a => ({ ...a, createdAt: new Date().toISOString() })),
     journals: [],
+    companySettings: [],
     settings: null,
     meta: { version: 2 },
   };

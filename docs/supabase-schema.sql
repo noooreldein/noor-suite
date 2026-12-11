@@ -489,3 +489,42 @@ GRANT EXECUTE ON FUNCTION public.ns_apply_op(jsonb) TO authenticated;
 GRANT USAGE ON SCHEMA public TO anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO authenticated;
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO anon;
+
+-- =============================================================================
+-- 6) company settings — one row per company (approval limits, and later
+--    anything else that belongs to the company rather than to a user)
+-- =============================================================================
+CREATE TABLE IF NOT EXISTS public.ns_company_settings (
+  id text PRIMARY KEY,
+  user_id uuid NOT NULL DEFAULT auth.uid(),
+  org_id text,
+  data jsonb NOT NULL,
+  created_at timestamptz DEFAULT now(),
+  updated_at timestamptz DEFAULT now()
+);
+ALTER TABLE public.ns_company_settings ENABLE ROW LEVEL SECURITY;
+
+DROP TRIGGER IF EXISTS ns_touch ON public.ns_company_settings;
+CREATE TRIGGER ns_touch BEFORE UPDATE ON public.ns_company_settings
+  FOR EACH ROW EXECUTE FUNCTION public.ns_touch();
+
+-- every member reads the company's settings; only the owner and managers change them
+DROP POLICY IF EXISTS ns_select ON public.ns_company_settings;
+CREATE POLICY ns_select ON public.ns_company_settings FOR SELECT USING (
+  (org_id IS NULL AND user_id = auth.uid())
+  OR org_id IN (SELECT public.ns_my_orgs()));
+DROP POLICY IF EXISTS ns_insert ON public.ns_company_settings;
+CREATE POLICY ns_insert ON public.ns_company_settings FOR INSERT WITH CHECK (
+  org_id IN (SELECT public.ns_orgs_with_roles('{owner,manager}'))
+  OR (org_id IS NULL AND user_id = auth.uid()));
+DROP POLICY IF EXISTS ns_update ON public.ns_company_settings;
+CREATE POLICY ns_update ON public.ns_company_settings FOR UPDATE USING (
+  org_id IN (SELECT public.ns_orgs_with_roles('{owner,manager}'))
+  OR (org_id IS NULL AND user_id = auth.uid()));
+DROP POLICY IF EXISTS ns_delete ON public.ns_company_settings;
+CREATE POLICY ns_delete ON public.ns_company_settings FOR DELETE USING (
+  org_id IN (SELECT public.ns_orgs_with_roles('{owner,manager}'))
+  OR (org_id IS NULL AND user_id = auth.uid()));
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.ns_company_settings TO authenticated;
+GRANT SELECT ON public.ns_company_settings TO anon;

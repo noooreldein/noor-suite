@@ -22,7 +22,9 @@ export type Collection =
   | 'stockMoves'
   | 'shifts'
   | 'accounts'
-  | 'journals' | 'branches';
+  | 'journals'
+  | 'branches'
+  | 'companySettings';
 
 export interface Settings {
   companyName: string;

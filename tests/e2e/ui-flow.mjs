@@ -172,7 +172,8 @@ await sleep(800);
 await clickText('+ صنف');   // the line editor starts empty
 await sleep(400);
 const poFilled = await page.evaluate(() => {
-  const qty = [...document.querySelectorAll('input[type=number]')].filter(i => i.offsetParent !== null)[0];
+  const scope = document.querySelector('.modal') || document;
+  const qty = [...scope.querySelectorAll('input[type=number]')].filter(i => i.offsetParent !== null)[0];
   if (!qty) return false;
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(qty, '10');
   qty.dispatchEvent(new Event('input', { bubbles: true }));
@@ -187,6 +188,54 @@ note('purchases: purchase order created', poCreated, poFilled ? '' : 'no qty fie
 const received = await clickText('استلام');
 if (received) { await sleep(1500); await shot('05c-po-received'); }
 note('purchases: order received into stock', received);
+
+// ---- purchase approval by amount: the company sets a limit, and an order
+// above it may not go to the supplier until a manager approves it
+await go('purchaseOrders');
+await sleep(900);
+const limitSet = await page.evaluate(() => {
+  const card = [...document.querySelectorAll('.card')].find(c => c.textContent.includes('موافقة المشتريات'));
+  if (!card) return false;
+  const input = card.querySelector('input[type=number]');
+  if (!input) return false;
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '5');
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  const btn = [...card.querySelectorAll('button')].find(b => b.textContent.includes('تطبيق الحد'));
+  if (!btn) return false;
+  btn.click();
+  return true;
+});
+await sleep(1000);
+await shot('05d-approval-limit');
+await clickText('+ أمر شراء جديد');
+await sleep(800);
+await clickText('+ صنف');
+await sleep(400);
+await page.evaluate(() => {
+  const scope = document.querySelector('.modal') || document;
+  const qty = [...scope.querySelectorAll('input[type=number]')].filter(i => i.offsetParent !== null)[0];
+  if (qty) { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(qty, '10'); qty.dispatchEvent(new Event('input', { bubbles: true })); }
+});
+await sleep(300);
+await clickText('حفظ');
+await sleep(1500);
+const held = await page.evaluate(() => {
+  const row = [...document.querySelectorAll('tbody tr')].find(r => r.textContent.includes('بانتظار موافقة'));
+  return row ? row.textContent.replace(/\s+/g, ' ').trim() : '';
+});
+note('purchases: an order above the limit is held for approval', limitSet && held.length > 0, held.slice(0, 90));
+await shot('05e-awaiting-approval');
+const approved = await page.evaluate(() => {
+  const row = [...document.querySelectorAll('tbody tr')].find(r => r.textContent.includes('بانتظار موافقة'));
+  const btn = row && [...row.querySelectorAll('button')].find(b => b.textContent.trim() === 'موافقة');
+  if (!btn) return false;
+  btn.click();
+  return true;
+});
+await sleep(1400);
+const ordered = await page.evaluate(() => [...document.querySelectorAll('tbody tr')].filter(r => r.textContent.includes('تم الطلب')).length);
+note('purchases: a manager approves it and it becomes ordered', approved && ordered > 0, `${ordered} ordered`);
+await shot('05f-approved');
 await go('inventory');
 const stockRow = await page.evaluate(() => {
   const row = [...document.querySelectorAll('tbody tr')].find(r => r.textContent.includes('باراسيتامول'));
