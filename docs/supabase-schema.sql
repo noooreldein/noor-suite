@@ -810,9 +810,17 @@ BEGIN
     WHERE a.link_id = v_row.id AND a.revision = v_row.revision
     ORDER BY a.approved_at DESC LIMIT 1;
 
+  -- an anonymous view has no user id, so the row carries enough to investigate
+  -- a leak instead: which link, which company, which document, when, and the
+  -- coarse client info the proxy passed through
   INSERT INTO public.ns_activity (id, org_id, user_id, data)
   VALUES ('act_' || encode(gen_random_bytes(8), 'hex'), v_row.org_id, NULL,
-          jsonb_build_object('kind','share.view','ref',v_row.id,'doc',v_row.doc_id,'at',now()));
+          jsonb_build_object(
+            'kind','share.view','ref',v_row.id,'doc',v_row.doc_id,'doc_type',v_row.doc_type,
+            'revision',v_row.revision,'at',now(),
+            'client_ip', COALESCE(nullif(current_setting('request.headers', true), '')::jsonb->>'x-forwarded-for', ''),
+            'user_agent', COALESCE(nullif(current_setting('request.headers', true), '')::jsonb->>'user-agent', '')
+          ));
 
   RETURN jsonb_build_object('ok', true, 'revision', v_row.revision,
                             'document', v_row.snapshot, 'approval', v_appr);
@@ -837,7 +845,12 @@ BEGIN
 
   INSERT INTO public.ns_activity (id, org_id, user_id, data)
   VALUES ('act_' || encode(gen_random_bytes(8), 'hex'), v_row.org_id, NULL,
-          jsonb_build_object('kind','share.approve','ref',v_row.id,'doc',v_row.doc_id,'by',btrim(p_name),'at',now()));
+          jsonb_build_object(
+            'kind','share.approve','ref',v_row.id,'doc',v_row.doc_id,'doc_type',v_row.doc_type,
+            'revision',v_row.revision,'by',btrim(p_name),'at',now(),
+            'client_ip', COALESCE(nullif(current_setting('request.headers', true), '')::jsonb->>'x-forwarded-for', ''),
+            'user_agent', COALESCE(nullif(current_setting('request.headers', true), '')::jsonb->>'user-agent', '')
+          ));
 
   RETURN jsonb_build_object('ok', true, 'revision', v_row.revision, 'document', v_row.snapshot,
                             'approval', jsonb_build_object('name', btrim(p_name), 'revision', v_row.revision));
@@ -870,3 +883,70 @@ REVOKE ALL ON FUNCTION public.ns_share_create(text, text, int) FROM PUBLIC, anon
 GRANT EXECUTE ON FUNCTION public.ns_share_create(text, text, int) TO authenticated;
 REVOKE ALL ON FUNCTION public.ns_share_revoke(text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.ns_share_revoke(text) TO authenticated;
+
+-- =============================================================================
+-- 9) reminders — a real scheduler, not a screen that runs when it is opened
+-- =============================================================================
+CREATE TABLE IF NOT EXISTS public.ns_reminders (
+  id text PRIMARY KEY,
+  org_id text NOT NULL,
+  invoice_id text NOT NULL,
+  kind text NOT NULL CHECK (kind IN ('due_soon','overdue')),
+  due_date date,
+  run_for date NOT NULL,
+  created_at timestamptz DEFAULT now(),
+  UNIQUE (org_id, invoice_id, kind, run_for)
+);
+ALTER TABLE public.ns_reminders ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS ns_select ON public.ns_reminders;
+CREATE POLICY ns_select ON public.ns_reminders FOR SELECT USING (org_id IN (SELECT public.ns_my_orgs()));
+GRANT SELECT ON public.ns_reminders TO authenticated;
+
+/** One pass of the reminder job. Idempotent per day: running it twice on the
+ *  same day writes one reminder per invoice, never two. Callable by the cron
+ *  container (service role) and safe to call by hand. */
+CREATE OR REPLACE FUNCTION public.ns_run_reminders(p_today date DEFAULT CURRENT_DATE)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  r record; v_n int := 0; v_days int; v_kind text; v_title text; v_body text;
+BEGIN
+  FOR r IN
+    SELECT i.org_id, i.id, i.data,
+           COALESCE((i.data->>'dueDate')::date, (i.data->>'date')::date + 14) AS due
+    FROM public.ns_invoices i
+    WHERE i.data->>'kind' = 'sale'
+      AND COALESCE(i.data->>'status','') NOT IN ('paid','returned')
+      AND COALESCE((i.data->>'total')::numeric, 0) > 0
+      AND COALESCE(((i.data->>'total')::numeric - COALESCE((i.data->>'collected')::numeric, 0)), 0) > 0
+  LOOP
+    v_days := r.due - p_today;
+    IF v_days BETWEEN 0 AND 3 THEN v_kind := 'due_soon';
+    ELSIF v_days < 0 THEN v_kind := 'overdue';
+    ELSE CONTINUE;
+    END IF;
+
+    INSERT INTO public.ns_reminders (id, org_id, invoice_id, kind, due_date, run_for)
+    VALUES ('rem_' || encode(gen_random_bytes(8),'hex'), r.org_id, r.id, v_kind, r.due, p_today)
+    ON CONFLICT (org_id, invoice_id, kind, run_for) DO NOTHING;
+    CONTINUE WHEN NOT FOUND;
+
+    v_n := v_n + 1;
+    v_title := CASE WHEN v_kind = 'due_soon' THEN 'فاتورة مستحقة قريبًا' ELSE 'فاتورة متأخرة' END;
+    v_body := COALESCE(r.data->>'number', r.data->>'ref', r.id)
+              || CASE WHEN v_kind = 'due_soon'
+                      THEN ' مستحقة في ' || r.due::text
+                      ELSE ' متأخرة ' || abs(v_days)::text || ' يوم' END;
+
+    INSERT INTO public.ns_notifications (id, user_id, org_id, data)
+    SELECT 'ntf_' || encode(gen_random_bytes(8),'hex'), m.user_id, r.org_id,
+           jsonb_build_object('title', v_title, 'body', v_body, 'read', false,
+                              'kind','invoice_reminder','invoiceId', r.id, 'dueDate', r.due)
+    FROM public.ns_members m
+    WHERE m.org_id = r.org_id AND m.role IN ('owner','manager');
+  END LOOP;
+
+  RETURN jsonb_build_object('ok', true, 'created', v_n, 'run_for', p_today);
+END $$;
+
+REVOKE ALL ON FUNCTION public.ns_run_reminders(date) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.ns_run_reminders(date) TO authenticated;

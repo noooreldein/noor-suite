@@ -89,6 +89,25 @@ services:
     entrypoint: ["/bin/sh", "/migrate.sh"]
     restart: "no"
 
+  # the scheduler: reminders must not depend on somebody opening a screen
+  reminders:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      PGHOST: db
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB}
+      REMINDER_INTERVAL_SECONDS: ${REMINDER_INTERVAL_SECONDS:-3600}
+    volumes:
+      - ./reminders.sh:/reminders.sh:ro
+    entrypoint: ["/bin/sh", "/reminders.sh"]
+
   web:
     build:
       context: ..

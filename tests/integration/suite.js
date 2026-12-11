@@ -248,6 +248,36 @@ async function scenario_shareLinks() {
     : fail('share-links', `table=${anonTable.status}/${JSON.stringify(anonTable.data)?.slice(0, 40)}, create=${JSON.stringify(link.data)?.slice(0, 60)}, get=${JSON.stringify(got.data)?.slice(0, 60)}, whitelisted=${whitelisted}, notFound=${notFound}, approval=${approvalRecorded}, revise=${reviseKillsOld}, kill=${killWorks}, cashier=${cashierRefused}`);
 }
 
+/** The reminder scheduler: it runs on its own, and running it twice on the same
+ *  day never doubles a reminder. */
+async function scenario_reminders() {
+  const a = await bootstrap('شركة التذكيرات');
+  const today = new Date().toISOString().slice(0, 10);
+  const inTwoDays = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10);
+  const tenDaysAgo = new Date(Date.now() - 10 * 86400000).toISOString().slice(0, 10);
+  const mk = async (id, dueDate) => api('/rest/v1/ns_invoices', a.token, { id, org_id: a.org, data: {
+    id, kind: 'sale', date: tenDaysAgo, dueDate, status: 'unpaid', items: [{ name: 'خدمة', qty: 1, price: 100 }],
+    subtotal: 100, vat: 0, total: 100, collected: 0 } });
+  const invSoon = 'inv_rem1_' + RUNTS;
+  const invLate = 'inv_rem2_' + RUNTS;
+  await mk(invSoon, inTwoDays);
+  await mk(invLate, tenDaysAgo);
+
+  const first = await api('/rest/v1/rpc/ns_run_reminders', a.token, { p_today: today });
+  const second = await api('/rest/v1/rpc/ns_run_reminders', a.token, { p_today: today });
+  const notes = await api(`/rest/v1/ns_notifications?org_id=eq.${a.org}&select=id,data`, a.token);
+  const reminderNotes = (notes.data ?? []).filter(n => n.data?.kind === 'invoice_reminder');
+
+  const firstCreated = (first.data?.created ?? 0) >= 2;
+  const secondQuiet = (second.data?.created ?? -1) === 0;
+  const onePerInvoice = reminderNotes.length === 2;
+  const kinds = new Set(reminderNotes.map(n => n.data?.body?.includes('متأخرة') ? 'overdue' : 'due_soon'));
+
+  firstCreated && secondQuiet && onePerInvoice && kinds.has('overdue') && kinds.has('due_soon')
+    ? pass('reminders', `التذكيرات بتشتغل من غير ما حد يفتح شاشة: أول تشغيل كتب ${first.data.created}، تاني تشغيل كتب ${second.data.created}، وإشعار لكل فاتورة مرة واحدة (${reminderNotes.length})`)
+    : fail('reminders', `first=${JSON.stringify(first.data)}, second=${JSON.stringify(second.data)}, notes=${reminderNotes.length}, kinds=${[...kinds].join(',')}`);
+}
+
 async function scenario_compositeFlows() {
   const a = await bootstrap('شركة التدفقات');
   const pid = await product(a, { stock: 6 });
@@ -358,6 +388,7 @@ async function cleanup() {
     await scenario_roleMatrix();
     await scenario_payrollRoles();
     await scenario_shareLinks();
+    await scenario_reminders();
     await scenario_compositeFlows();
     await scenario_backupRestore();
     await scenario_inviteLifecycle();
