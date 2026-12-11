@@ -26,6 +26,7 @@ export interface DBData {
   payrollRuns: any[];
   advances: any[];
   leaves: any[];
+  activity: any[];
   settings: any;
   meta: { version: number; seededAt?: string; legacyMigrated?: boolean };
 }
@@ -69,6 +70,7 @@ export function empty(): DBData {
     payrollRuns: [],
     advances: [],
     leaves: [],
+    activity: [],
     settings: null,
     meta: { version: 2 },
   };

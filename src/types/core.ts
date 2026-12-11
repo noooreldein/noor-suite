@@ -27,7 +27,8 @@ export type Collection =
   | 'companySettings'
   | 'payrollRuns'
   | 'advances'
-  | 'leaves';
+  | 'leaves'
+  | 'activity';
 
 export interface Settings {
   companyName: string;

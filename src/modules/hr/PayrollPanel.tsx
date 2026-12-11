@@ -14,7 +14,7 @@ import { canDo, MANAGER_UP } from '../../lib/permissions';
 import type { Role } from '../../lib/permissions';
 import {
   buildPayroll, advanceSettlement, leaveBalance, daysBetween, monthOf,
-  LEAVE_TYPES, SALARY_ACCOUNT,
+  LEAVE_TYPES, SALARY_ACCOUNT, reversalJournal,
 } from '../../lib/payroll';
 
 export function PayrollPanel() {
@@ -29,10 +29,14 @@ export function PayrollPanel() {
   const [payFrom, setPayFrom] = useState<'1101' | '1102' | '2101'>('1101');
   const [advForm, setAdvForm] = useState<{ employeeId: string; amount: number } | null>(null);
   const [leaveForm, setLeaveForm] = useState<{ employeeId: string; type: string; from: string; to: string } | null>(null);
+  const [cancelId, setCancelId] = useState<string | null>(null);
 
   const openAdvances = useMemo(() => data.advances.filter((a: any) => Number(a.remaining) > 0), [data.advances]);
-  const run = useMemo(() => buildPayroll(data.employees, openAdvances), [data.employees, openAdvances]);
-  const existing = data.payrollRuns.find((r: any) => r.month === month);
+  const run = useMemo(
+    () => buildPayroll(data.employees, openAdvances, { month, leaves: data.leaves }),
+    [data.employees, openAdvances, month, data.leaves]);
+  // a cancelled month can be run again; a live one cannot be run twice
+  const existing = data.payrollRuns.find((r: any) => r.month === month && !r.cancelledAt);
 
   const payslip = (line: any, monthLabel: string) => {
     printHTML('قسيمة راتب', `
@@ -66,6 +70,31 @@ export function PayrollPanel() {
     toast(`تم تشغيل مرتب ${month} — الصافي ${num(run.total)} ${cur} ✓`);
   };
 
+  /** Undo a posted month: a mirror-image entry puts the money back, the run is
+   *  marked cancelled (never deleted), the month becomes runnable again, and the
+   *  cancellation is written to the activity log. A cancelled run cannot be
+   *  cancelled twice. */
+  const cancelRun = (r: any) => {
+    if (!allowed) return toast('إلغاء المرتب للمالك أو المدير فقط', 'err');
+    if (r.cancelledAt) return toast('الشهر ده ملغي بالفعل', 'err');
+    const jl = reversalJournal(r);
+    add('journals', { date: today(), note: `إلغاء مرتبات شهر ${r.month}`, source: 'manual', ref: r.id, lines: jl });
+    update('payrollRuns', r.id, { cancelledAt: new Date().toISOString(), cancelledBy: org?.role ?? 'owner', reversalRef: r.id });
+    add('activity', {
+      kind: 'payroll.cancel', ref: r.id, month: r.month, total: r.total,
+      by: org?.role ?? 'owner', at: new Date().toISOString(),
+      text: `إلغاء مرتبات شهر ${r.month} بمبلغ ${num(r.total)} ${cur}`,
+    });
+    // give back whatever the run had recovered from advances
+    (r.lines ?? []).filter((l: any) => Number(l.advance) > 0).forEach((l: any) => {
+      const rows = data.advances.filter((a: any) => a.employeeId === l.employeeId);
+      const open = rows.reduce((m: any, a: any) => (Number(a.remaining) > Number(m.remaining) ? a : m), rows[0] ?? null);
+      if (open) update('advances', open.id, { remaining: Number(open.remaining) + Number(l.advance) });
+    });
+    setCancelId(null);
+    toast(`تم إلغاء مرتب ${r.month} — القيد العكسي اتسجل ✓`);
+  };
+
   if (!allowed) {
     return <div className="card"><div className="card-body"><p>المرتبات والسلف للمالك أو المدير فقط.</p></div></div>;
   }
@@ -93,15 +122,31 @@ export function PayrollPanel() {
               الصافي {num(run.total)} {cur} — منها سلف {num(run.advances)} {cur}
             </div>
           </div>
-          <Table cols={['الموظف', 'الأساسي', 'بدلات', 'خصم', 'سلفة', 'الصافي', '']} rows={run.lines} empty="لا موظفين"
+          <Table cols={['الموظف', 'الأساسي', 'بدلات', 'خصم', 'سلفة', 'بدون راتب', 'الصافي', '']} rows={run.lines} empty="لا موظفين"
             render={(l: any) => [
               <b key="n">{l.name}</b>,
               <span key="s" className="mono">{num(l.salary)}</span>,
               <span key="a" className="mono">{num(l.allowances)}</span>,
               <span key="d" className="mono">{num(l.deductions)}</span>,
               <span key="v" className="mono">{num(l.advance)}</span>,
+              <span key="u" className="mono">{num(l.unpaid ?? 0)}</span>,
               <b key="t" className="mono">{num(l.net)}</b>,
               <Button key="p" size="sm" variant="outline" onClick={() => payslip(l, month)}>قسيمة</Button>,
+            ]} />
+        </div>
+      </div>
+
+      <div className="card" style={{ marginBottom: 12 }}>
+        <div className="card-head"><h3>أشهر اتصرفت</h3></div>
+        <div className="card-body">
+          <Table cols={['الشهر', 'الصافي', 'الحالة', '']} rows={[...data.payrollRuns].sort((a: any, b: any) => (a.month < b.month ? 1 : -1))} empty="لا مرتبات اتصرفت بعد"
+            render={(r: any) => [
+              <b key="m" className="mono">{r.month}</b>,
+              <span key="t" className="mono">{num(r.total)}</span>,
+              r.cancelledAt ? <Badge key="s" tone="red">ملغي</Badge> : <Badge key="s" tone="green">مصروف ✓</Badge>,
+              r.cancelledAt
+                ? <span key="x" className="muted" style={{ fontSize: 12 }}>اتلغى — الشهر متاح للتشغيل تاني</span>
+                : <Button key="x" size="sm" variant="danger" onClick={() => setCancelId(r.id)}>إلغاء الشهر</Button>,
             ]} />
         </div>
       </div>
@@ -148,6 +193,19 @@ export function PayrollPanel() {
             }} />
         </div>
       </div>
+
+      {cancelId && (() => {
+        const r = data.payrollRuns.find((x: any) => x.id === cancelId);
+        return (
+          <Modal title={`إلغاء مرتب ${r?.month ?? ''}`} onClose={() => setCancelId(null)} width={460}>
+            <p>هيتسجل قيد عكسي بمبلغ {num(r?.total ?? 0)} {cur}، والشهر يرجع قابل للتشغيل تاني. الأمر ده بيتسجل في سجل النشاط.</p>
+            <div className="modal-actions">
+              <Button variant="outline" onClick={() => setCancelId(null)}>رجوع</Button>
+              <Button variant="danger" onClick={() => r && cancelRun(r)}>تأكيد الإلغاء</Button>
+            </div>
+          </Modal>
+        );
+      })()}
 
       {advForm && (
         <Modal title="سلفة جديدة" onClose={() => setAdvForm(null)} width={420}>

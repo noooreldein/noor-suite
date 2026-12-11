@@ -72,3 +72,52 @@ describe('payroll', () => {
     expect(inMonth('2026-02-01', '2026-01')).toBe(false);
   });
 });
+
+describe('payroll corrections', () => {
+  it('reverses a run with an entry that is the mirror image of the original', async () => {
+    const { reversalJournal } = await import('../payroll');
+    const jl = reversalJournal({ total: 18450, paidFrom: '2101' });
+    expect(jl).toEqual([{ code: '2101', debit: 18450, credit: 0 }, { code: '5201', debit: 0, credit: 18450 }]);
+    expect(jl.reduce((s, l) => s + l.debit, 0)).toBe(jl.reduce((s, l) => s + l.credit, 0));
+    expect(reversalJournal({ total: 0 })).toEqual([]);
+  });
+
+  it('uses the salary revision in force for the month, not today\'s', async () => {
+    const { employeeAt } = await import('../payroll');
+    const e = { id: 'e1', salary: 9000, allowances: 0, deductions: 0, salaryHistory: [
+      { from: '2026-01-01', salary: 7000, allowances: 0, deductions: 0 },
+      { from: '2026-03-01', salary: 9000, allowances: 500, deductions: 0 },
+    ] };
+    expect(employeeAt(e, '2026-01').salary).toBe(7000);
+    expect(employeeAt(e, '2026-02').salary).toBe(7000);
+    expect(employeeAt(e, '2026-03').salary).toBe(9000);
+    expect(employeeAt(e, '2026-12').allowances).toBe(500);
+    expect(employeeAt({ id: 'x', salary: 100 }, '2026-05').salary).toBe(100);
+  });
+
+  it('takes one thirtieth of the salary off per approved unpaid day only', async () => {
+    const { buildPayroll, unpaidDeduction, unpaidLeaveDays } = await import('../payroll');
+    const e = { id: 'e1', name: 'أحمد', salary: 3000, allowances: 0, deductions: 0 };
+    const leaves = [
+      { employeeId: 'e1', days: 3, status: 'approved', type: 'بدون راتب', from: '2026-01-10' },
+      { employeeId: 'e1', days: 2, status: 'approved', type: 'سنوي', from: '2026-01-20' },
+      { employeeId: 'e1', days: 1, status: 'pending', type: 'بدون راتب', from: '2026-01-25' },
+      { employeeId: 'e1', days: 1, status: 'approved', type: 'بدون راتب', from: '2026-02-01' },
+    ];
+    expect(unpaidLeaveDays('e1', leaves, '2026-01')).toBe(3);
+    expect(unpaidDeduction(e, leaves, '2026-01')).toBe(300); // 3 × 3000/30
+    const run = buildPayroll([e], [], { month: '2026-01', leaves });
+    expect(run.lines[0].unpaid).toBe(300);
+    expect(run.lines[0].net).toBe(2700);
+    expect(run.total).toBe(2700);
+  });
+
+  it('never lets unpaid leave plus an advance push net below zero', async () => {
+    const { buildPayroll } = await import('../payroll');
+    const e = { id: 'e1', name: 'أحمد', salary: 600, allowances: 0, deductions: 0 };
+    const leaves = [{ employeeId: 'e1', days: 30, status: 'approved', type: 'بدون راتب', from: '2026-01-01' }];
+    const adv = [{ id: 'a', employeeId: 'e1', remaining: 500 }];
+    const run = buildPayroll([e], adv, { month: '2026-01', leaves });
+    expect(run.lines[0].net).toBe(0);
+  });
+});

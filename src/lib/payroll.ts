@@ -9,6 +9,8 @@ export interface PayrollLine {
   allowances: number;
   deductions: number;
   advance: number;
+  /** money off for approved unpaid leave */
+  unpaid?: number;
   net: number;
 }
 
@@ -47,9 +49,12 @@ export function netOf(e: any, advance = 0): number {
 }
 
 /** One payroll run over a set of employees. */
-export function buildPayroll(employees: any[], openAdvances: any[]): { lines: PayrollLine[]; total: number; gross: number; advances: number } {
-  const lines: PayrollLine[] = employees.map(e => {
+export function buildPayroll(employees: any[], openAdvances: any[], opts: { month?: string; leaves?: any[] } = {}): { lines: PayrollLine[]; total: number; gross: number; advances: number; unpaid: number } {
+  const month = opts.month ?? monthOf();
+  const lines: PayrollLine[] = employees.map(e0 => {
+    const e = employeeAt(e0, month);
     const advance = advanceFor(e, openAdvances);
+    const unpaid = unpaidDeduction(e, opts.leaves ?? [], month);
     return {
       employeeId: e.id,
       name: e.name ?? '',
@@ -57,7 +62,8 @@ export function buildPayroll(employees: any[], openAdvances: any[]): { lines: Pa
       allowances: round2(n(e.allowances)),
       deductions: round2(n(e.deductions)),
       advance,
-      net: netOf(e, advance),
+      unpaid,
+      net: round2(Math.max(0, grossOf(e) - advance - unpaid)),
     };
   });
   return {
@@ -65,6 +71,7 @@ export function buildPayroll(employees: any[], openAdvances: any[]): { lines: Pa
     total: round2(lines.reduce((s, l) => s + l.net, 0)),
     gross: round2(lines.reduce((s, l) => s + grossOf(l), 0)),
     advances: round2(lines.reduce((s, l) => s + l.advance, 0)),
+    unpaid: round2(lines.reduce((s, l) => s + (l.unpaid ?? 0), 0)),
   };
 }
 
@@ -116,3 +123,46 @@ export function daysBetween(from: string, to: string): number {
 
 export const LEAVE_TYPES = ['سنوي', 'مرضي', 'بدون راتب'] as const;
 export type LeaveType = typeof LEAVE_TYPES[number];
+
+/** A salary change with the month it takes effect from. The monthly run for a
+ *  month uses the revision in force that month, so a raise entered today does
+ *  not rewrite a month that was already paid. */
+export interface SalaryRevision { from: string; salary: number; allowances: number; deductions: number }
+
+/** The employee as they stood in `month` ('YYYY-MM'). No history = today's
+ *  figures, which is exactly how every existing employee behaves. */
+export function employeeAt(e: any, month: string): any {
+  const history: SalaryRevision[] = Array.isArray(e?.salaryHistory) ? e.salaryHistory : [];
+  const applicable = history
+    .filter(r => String(r.from ?? '').slice(0, 7) <= month)
+    .sort((a, b) => String(a.from).localeCompare(String(b.from)));
+  const rev = applicable[applicable.length - 1];
+  if (!rev) return e;
+  return { ...e, salary: rev.salary, allowances: rev.allowances, deductions: rev.deductions };
+}
+
+/** Approved unpaid leave days in a month — the only leave that costs money. */
+export function unpaidLeaveDays(employeeId: string, leaves: any[], month: string): number {
+  return round2(leaves
+    .filter(l => l.employeeId === employeeId && l.status === 'approved' && l.type === 'بدون راتب'
+      && String(l.from ?? '').slice(0, 7) === month)
+    .reduce((s, l) => s + n(l.days), 0));
+}
+
+/** Money off for unpaid leave: one day is 1/30 of the basic salary. */
+export function unpaidDeduction(employee: any, leaves: any[], month: string): number {
+  const days = unpaidLeaveDays(employee?.id, leaves, month);
+  if (!days) return 0;
+  return round2(Math.min(grossOf(employee), days * (n(employee?.salary) / 30)));
+}
+
+/** The reversing entry for a payroll run: what left the account comes back,
+ *  and the salary expense is credited away. Always balanced. */
+export function reversalJournal(run: any): JLine[] {
+  const total = round2(n(run?.total));
+  if (total <= 0) return [];
+  return [
+    { code: String(run?.paidFrom ?? CASH_ACCOUNT), debit: total, credit: 0 },
+    { code: SALARY_ACCOUNT, debit: 0, credit: total },
+  ];
+}

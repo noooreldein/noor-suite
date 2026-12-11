@@ -563,3 +563,24 @@ BEGIN
     EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON public.%I TO authenticated', t);
   END LOOP;
 END $$;
+
+-- activity log: who changed what, when (payroll cancellation, and later more)
+CREATE TABLE IF NOT EXISTS public.ns_activity (
+  id text PRIMARY KEY,
+  user_id uuid NOT NULL DEFAULT auth.uid(),
+  org_id text,
+  data jsonb NOT NULL,
+  created_at timestamptz DEFAULT now(),
+  updated_at timestamptz DEFAULT now()
+);
+ALTER TABLE public.ns_activity ENABLE ROW LEVEL SECURITY;
+DROP TRIGGER IF EXISTS ns_touch ON public.ns_activity;
+CREATE TRIGGER ns_touch BEFORE UPDATE ON public.ns_activity
+  FOR EACH ROW EXECUTE FUNCTION public.ns_touch();
+DROP POLICY IF EXISTS ns_select ON public.ns_activity;
+CREATE POLICY ns_select ON public.ns_activity FOR SELECT USING (
+  (org_id IS NULL AND user_id = auth.uid()) OR org_id IN (SELECT public.ns_my_orgs()));
+DROP POLICY IF EXISTS ns_insert ON public.ns_activity;
+CREATE POLICY ns_insert ON public.ns_activity FOR INSERT WITH CHECK (
+  org_id IN (SELECT public.ns_orgs_with_roles('{owner,manager}')) OR (org_id IS NULL AND user_id = auth.uid()));
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.ns_activity TO authenticated;
