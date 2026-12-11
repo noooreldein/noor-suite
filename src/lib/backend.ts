@@ -46,6 +46,10 @@ export async function loadAll(): Promise<DBData | null> {
   for (const c of COLLS) {
     const ported = PORTED[c];
     const cap = LOAD_LIMITS[c];
+    if (c === 'invoices') {
+      out[c] = await loadInvoicesWindow(cap ?? 400);
+      continue;
+    }
     if (ported) {
       // a ported collection can be capped too: notifications are a feed, and a
       // feed of every alert the company ever raised is not what a bell needs.
@@ -233,15 +237,68 @@ export async function applyOperation(op: Operation): Promise<ApplyOutcome> {
   return outcome;
 }
 
+/** The invoice as the app knows it, rebuilt from its document row and its lines.
+ *  `no` is the issued number (INV-2026-000123) the database allocated. */
+const invoiceFromRows = (d: any, lines: any[]) => ({
+  id: d.id,
+  no: d.doc_no ?? undefined,
+  kind: d.kind,
+  partnerId: d.partner_id ?? undefined,
+  branchId: d.branch_id ?? undefined,
+  date: d.doc_date ?? '',
+  dueDate: d.due_date ?? undefined,
+  subtotal: Number(d.subtotal ?? 0),
+  vat: Number(d.vat ?? 0),
+  total: Number(d.total ?? 0),
+  collected: Number(d.collected ?? 0),
+  status: d.status ?? undefined,
+  note: d.note ?? undefined,
+  paymentMethod: d.payment_method ?? undefined,
+  shiftId: d.shift_id ?? undefined,
+  workOrderId: d.work_order_id ?? undefined,
+  secret: d.secret ?? undefined,
+  etax: d.etax ?? undefined,
+  cancelledAt: d.cancelled_at ?? undefined,
+  cancelReason: d.cancel_reason ?? undefined,
+  items: (lines ?? []).map((l: any) => ({
+    productId: l.product_id ?? undefined,
+    name: l.name ?? '',
+    qty: Number(l.qty ?? 0),
+    price: Number(l.price ?? 0),
+    unit: l.unit ?? undefined,
+    factor: l.factor === null || l.factor === undefined ? undefined : Number(l.factor),
+    baseQty: l.base_qty === null || l.base_qty === undefined ? undefined : Number(l.base_qty),
+    cost: l.cost === null || l.cost === undefined ? undefined : Number(l.cost),
+    labor: l.labor ?? undefined,
+  })),
+  rowId: d.id,
+  orgId: d.org_id ?? null,
+});
+
+/** One window of invoices with their lines: two queries, not one per invoice. */
+export async function loadInvoicesWindow(cap: number, offset = 0): Promise<any[]> {
+  const { data: docs, error } = await sb.from('ns_invoice_docs')
+    .select('*')
+    .order('doc_date', { ascending: false })
+    .order('created_at', { ascending: false })
+    .range(offset, offset + cap - 1);
+  if (error || !docs) return [];
+  if (!docs.length) return [];
+  const ids = docs.map((d: any) => d.id);
+  const { data: lines } = await sb.from('ns_invoice_lines').select('*').in('invoice_id', ids).order('position');
+  const byInvoice = new Map<string, any[]>();
+  for (const l of lines ?? []) {
+    const list = byInvoice.get(l.invoice_id) ?? [];
+    list.push(l);
+    byInvoice.set(l.invoice_id, list);
+  }
+  return docs.map((d: any) => invoiceFromRows(d, byInvoice.get(d.id) ?? []));
+}
+
 /** One page of the invoice list, newest first, straight from the table. The app
  *  keeps a window in memory; the list asks for the next page when it needs it. */
 export async function invoicesPage(offset: number, limit = 100): Promise<any[]> {
-  const { data, error } = await sb.from(tbl('invoices'))
-    .select('id, data, org_id, updated_at')
-    .order('created_at', { ascending: false })
-    .range(offset, offset + limit - 1);
-  if (error || !data) return [];
-  return data.map((r: any) => ({ ...r.data, id: r.data?.id ?? r.id, rowId: r.id, orgId: r.org_id ?? null }));
+  return loadInvoicesWindow(limit, offset);
 }
 
 /** The ageing report, computed by the database over every invoice, not by the
@@ -321,6 +378,11 @@ async function rawUpsert(c: Coll, e: any): Promise<boolean> {
     if (!isUuid(row.id)) row.id = crypto.randomUUID();
     const { error } = await sb.from(ported.table).upsert(row);
     return !error;
+  }
+  // the invoice is a document plus its lines: one server call, one transaction
+  if (c === 'invoices') {
+    const { data, error } = await sb.rpc('ns_invoice_upsert', { p_e: e, p_org: activeOrg });
+    return !error && data?.ok !== false;
   }
   const rowId = e.rowId ?? e.id;
   const { error } = await sb.from(tbl(c)).upsert({ id: rowId, user_id: user.id, org_id: activeOrg, data: e });

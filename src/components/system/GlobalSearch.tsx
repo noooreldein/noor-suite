@@ -31,7 +31,7 @@ export function GlobalSearch() {
     data.partners.filter(p => p.name.includes(t) || p.phone?.includes(t)).slice(0, 5)
       .forEach(p => r.push({ kind: p.type === 'customer' ? 'عميل' : 'مورد', label: p.name, sub: p.phone ?? '', route: 'partners' }));
     data.invoices.filter(i => i.id.includes(t) || i.status.includes(t)).slice(0, 5)
-      .forEach(i => r.push({ kind: 'فاتورة', label: `#${shortId(i.id)} — ${i.kind === 'sale' ? 'مبيعات' : 'مشتريات'}`, sub: fmtDate(i.date), route: i.kind === 'sale' ? 'sales' : 'purchases' }));
+      .forEach(i => r.push({ kind: 'فاتورة', label: `${i.no ?? '#' + shortId(i.id)} — ${i.kind === 'sale' ? 'مبيعات' : 'مشتريات'}`, sub: fmtDate(i.date), route: i.kind === 'sale' ? 'sales' : 'purchases' }));
     return r;
   }, [q, data]);
 

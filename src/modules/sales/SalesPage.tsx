@@ -51,7 +51,7 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
     const vat = Math.round(sub * (st?.vatRate ?? 0)) / 100;
     const lines = [
       `*${st?.companyName ?? ''}*`,
-      `${kind === 'sale' ? 'فاتورة مبيعات' : 'فاتورة مشتريات'} #${shortId(inv.id)} — ${fmtDate(inv.date)}`,
+      `${kind === 'sale' ? 'فاتورة مبيعات' : 'فاتورة مشتريات'} ${inv.no ?? '#' + shortId(inv.id)} — ${fmtDate(inv.date)}`,
       `${kind === 'sale' ? 'العميل' : 'المورد'}: ${partnerName(data, inv.partnerId)}`,
       '',
       ...inv.items.map((it: any) => `- ${it.name} × ${it.qty} = ${num(it.qty * it.price)}`),
@@ -80,7 +80,7 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
         </div>
         <div style="text-align:left">
           <div style="font-size:20px;font-weight:800;color:#4f46e5">${kind === 'sale' ? 'فاتورة مبيعات' : 'فاتورة مشتريات'}</div>
-          <div class="mono muted" style="font-size:12px">#${shortId(inv.id)}</div>
+          <div class="mono muted" style="font-size:12px">${inv.no ?? '#' + shortId(inv.id)}</div>
           <div class="muted">${fmtDate(inv.date)}</div>
         </div>
       </div>
@@ -119,7 +119,7 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
           { key: 'unpaid', label: `غير مدفوعة (${unpaid.length})` },
         ]} />
         <SearchBox value={q} onChange={setQ} />
-        <Button variant="outline" onClick={() => download(`${kind}s.csv`, toCSV(all.map((i: any) => ({ id: shortId(i.id), date: i.date, partner: partnerName(data, i.partnerId), total: i.total, status: i.status }))))}>CSV</Button>
+        <Button variant="outline" onClick={() => download(`${kind}s.csv`, toCSV(all.map((i: any) => ({ id: i.no ?? shortId(i.id), date: i.date, partner: partnerName(data, i.partnerId), total: i.total, status: i.status }))))}>CSV</Button>
         <Button variant="outline" disabled={loadingMore} onClick={loadOlder}>{loadingMore ? '…' : 'فواتير أقدم'}</Button>
         <Button onClick={() => setCreating(true)}>+ فاتورة</Button>
       </div>
@@ -127,7 +127,7 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
       <div className="card">
         <Table cols={['الرقم', 'الجهة', 'التاريخ', 'الأصناف', 'الإجمالي', 'الحالة', '']} rows={rows}
           render={i => [
-            <span key="id" className="mono">{shortId(i.id)}</span>,
+            <span key="id" className="mono">{i.no ?? shortId(i.id)}</span>,
             <b key="p">{partnerName(data, i.partnerId)}</b>,
             <span key="d" className="mono">{fmtDate(i.date)}</span>,
             <span key="c">{i.items.length}</span>,

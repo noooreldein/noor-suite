@@ -385,6 +385,7 @@ DECLARE
   v_id text; v_br text; v_dlt numeric; v_new numeric;
   v_prev jsonb; v_bs jsonb; v_entry jsonb; v_computed jsonb; v_tot numeric;
   v_row_org text; v_row_user uuid; v_req text[];
+  v_no text;
   pr record;
 BEGIN
   IF v_user IS NULL THEN RETURN jsonb_build_object('ok', false, 'code', 'unauthenticated'); END IF;
@@ -476,6 +477,11 @@ BEGIN
       ELSE NULL END;
     IF v_req IS NULL THEN RETURN jsonb_build_object('ok', false, 'code', 'forbidden_table', 'msg', 'جدول غير مسموح: ' || t); END IF;
     IF NOT (v_role = ANY(v_req)) THEN RETURN jsonb_build_object('ok', false, 'code', 'forbidden_role', 'msg', 'دورك لا يسمح بالكتابة في ' || t); END IF;
+    -- the invoice lives in columns now: document + lines, written together
+    IF t = 'ns_invoices' THEN
+      PERFORM public.ns_invoice_save(e, v_user, v_org);
+      CONTINUE;
+    END IF;
     EXECUTE format('SELECT org_id, user_id FROM public.%I WHERE id = $1', t) INTO v_row_org, v_row_user USING e->>'id';
     IF v_row_org IS NOT NULL OR v_row_user IS NOT NULL THEN
       IF v_row_org IS DISTINCT FROM v_org AND v_row_user IS DISTINCT FROM v_user THEN
@@ -486,9 +492,26 @@ BEGIN
       USING e->>'id', v_user, v_org, e;
   END LOOP;
 
+  -- the journal entry says which document it came from, by its number
+  FOR u IN SELECT * FROM jsonb_array_elements(COALESCE(p_op->'upserts','[]'::jsonb)) LOOP
+    IF u->>'t' = 'ns_invoices' THEN
+      SELECT doc_no INTO v_no FROM public.ns_invoice_docs WHERE id = u->'e'->>'id';
+      IF v_no IS NOT NULL THEN
+        UPDATE public.ns_journals j
+           SET data = jsonb_set(j.data, '{note}', to_jsonb(COALESCE(j.data->>'note', '') || ' — ' || v_no))
+         WHERE j.org_id = v_org AND j.data->>'ref' = u->'e'->>'id'
+           AND COALESCE(j.data->>'note', '') NOT LIKE '%' || v_no || '%';
+      END IF;
+    END IF;
+  END LOOP;
+
   -- deletes: same allowlist + matrix, already scoped to org/legacy ownership
   FOR d IN SELECT * FROM jsonb_array_elements(COALESCE(p_op->'deletes','[]'::jsonb)) LOOP
     t := d->>'t'; v_id := d->>'id';
+    IF t = 'ns_invoices' THEN
+      DELETE FROM public.ns_invoice_docs WHERE id = v_id AND org_id = v_org;
+      CONTINUE;
+    END IF;
     v_req := CASE t
       WHEN 'ns_invoices' THEN ARRAY['owner','manager']
       WHEN 'ns_partners' THEN ARRAY['owner','manager']
@@ -2080,14 +2103,14 @@ GRANT EXECUTE ON FUNCTION public.ns_quotation_create(text, text, jsonb, text, nu
 CREATE OR REPLACE FUNCTION public.ns_aging_report(p_as_of date DEFAULT CURRENT_DATE)
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
   WITH open_inv AS (
-    SELECT i.data->>'partnerId' AS partner_id,
-           COALESCE((i.data->>'total')::numeric,0) - COALESCE((i.data->>'collected')::numeric,0) AS left_amount,
-           COALESCE((i.data->>'dueDate')::date, (i.data->>'date')::date + 14) AS due
-    FROM public.ns_invoices i
+    SELECT i.partner_id,
+           i.total - i.collected AS left_amount,
+           COALESCE(i.due_date, i.doc_date + 14) AS due
+    FROM public.ns_invoice_docs i
     WHERE i.org_id IN (SELECT public.ns_my_orgs())
-      AND i.data->>'kind' = 'sale'
-      AND COALESCE(i.data->>'status','') NOT IN ('paid','returned')
-      AND COALESCE((i.data->>'total')::numeric,0) - COALESCE((i.data->>'collected')::numeric,0) > 0
+      AND i.kind = 'sale'
+      AND COALESCE(i.status, '') NOT IN ('paid', 'returned', 'cancelled')
+      AND i.total - i.collected > 0
   ), bucketed AS (
     SELECT partner_id, left_amount,
            CASE WHEN p_as_of - due <= 0 THEN 'd0'
@@ -2160,13 +2183,13 @@ CREATE OR REPLACE FUNCTION public.ns_dashboard_figures(p_months integer DEFAULT 
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
   WITH inv AS (
     SELECT i.org_id AS org_id,
-           (i.data->>'id') AS id,
-           (i.data->>'kind') AS kind,
-           (i.data->>'status') AS status,
-           (i.data->>'partnerId') AS partner_id,
-           (i.data->>'date') AS d,
-           COALESCE((i.data->>'total')::numeric, 0) AS total
-    FROM public.ns_invoices i
+           i.id AS id,
+           i.kind AS kind,
+           i.status AS status,
+           i.partner_id AS partner_id,
+           to_char(i.doc_date, 'YYYY-MM-DD') AS d,
+           i.total AS total
+    FROM public.ns_invoice_docs i
     WHERE i.org_id IN (SELECT public.ns_my_orgs())
   ), monthly AS (
     SELECT to_char(date_trunc('month', d::date), 'YYYY-MM') AS month, SUM(total) AS total
@@ -2187,8 +2210,8 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $
     ORDER BY d ASC LIMIT 50
   )
   SELECT jsonb_build_object(
-    'revenue', COALESCE((SELECT SUM(total) FROM inv WHERE kind = 'sale'), 0),
-    'spend', COALESCE((SELECT SUM(total) FROM inv WHERE kind = 'purchase'), 0),
+    'revenue', COALESCE((SELECT SUM(total) FROM inv WHERE kind = 'sale' AND COALESCE(status,'') <> 'cancelled'), 0),
+    'spend', COALESCE((SELECT SUM(total) FROM inv WHERE kind = 'purchase' AND COALESCE(status,'') <> 'cancelled'), 0),
     'unpaid_count', (SELECT count(*) FROM inv WHERE status = 'unpaid'),
     'overdue_count', (SELECT count(*) FROM inv WHERE kind = 'sale' AND status = 'unpaid'
                         AND d ~ '^[0-9]{4}-[0-9]{2}' AND d::date < CURRENT_DATE - 14),

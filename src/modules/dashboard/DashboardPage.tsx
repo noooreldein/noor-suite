@@ -108,7 +108,7 @@ export function DashboardPage() {
           <div className="card-body">
             {overdue.map(i => (
               <div key={i.id} className="row" style={{ justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid #fecaca' }}>
-                <span>#{shortId(i.id)} — {i.partner ?? partnerName(data, i.partnerId)}</span>
+                <span>{i.no ? i.no : '#' + shortId(i.id)} — {i.partner ?? partnerName(data, i.partnerId)}</span>
                 <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                   <b>{num(i.total)}</b>
                   <Badge tone="red">{i.days ?? Math.floor((Date.now() - new Date(i.date).getTime()) / 864e5)} يوم</Badge>

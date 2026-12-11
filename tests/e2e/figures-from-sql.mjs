@@ -51,10 +51,10 @@ function ledger(org) {
 
 function invoices(org) {
   const [rev, spend, unpaid] = q(`
-    SELECT ROUND(SUM(CASE WHEN data->>'kind'='sale' THEN COALESCE((data->>'total')::numeric,0) ELSE 0 END),2),
-           ROUND(SUM(CASE WHEN data->>'kind'='purchase' THEN COALESCE((data->>'total')::numeric,0) ELSE 0 END),2),
-           count(*) FILTER (WHERE data->>'status'='unpaid')
-    FROM ns_invoices WHERE org_id = '${org}'`).split('|');
+    SELECT ROUND(SUM(CASE WHEN kind='sale' AND COALESCE(status,'') <> 'cancelled' THEN total ELSE 0 END),2),
+           ROUND(SUM(CASE WHEN kind='purchase' AND COALESCE(status,'') <> 'cancelled' THEN total ELSE 0 END),2),
+           count(*) FILTER (WHERE status='unpaid')
+    FROM ns_invoice_docs WHERE org_id = '${org}'`).split('|');
   return { revenue: +rev, spend: +spend, unpaid: +unpaid };
 }
 
