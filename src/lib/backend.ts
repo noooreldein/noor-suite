@@ -252,6 +252,13 @@ export async function trialBalanceRemote(from?: string, to?: string): Promise<an
   return data;
 }
 
+/** The dashboard figures, summed in SQL over every invoice. */
+export async function dashboardFigures(months = 6): Promise<any | null> {
+  const { data, error } = await sb.rpc('ns_dashboard_figures', { p_months: months });
+  if (error || !data) return null;
+  return data;
+}
+
 /** Updates only the fields that changed, on a collection that lives in columns.
  *  A full-row upsert is the wrong tool there: it rewrites every column from
  *  whatever the browser happens to hold. */

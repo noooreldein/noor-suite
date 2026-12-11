@@ -1,5 +1,6 @@
 /** Executive dashboard — KPIs + charts + activity widgets. */
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import * as backend from '../../lib/backend';
 import { useRoute } from '../../router/router';
 import { useStore } from '../../store/AppStore';
 import { StatCard } from '../../components/ui/StatCard';
@@ -16,14 +17,33 @@ export function DashboardPage() {
 
   const sales = useMemo(() => data.invoices.filter(i => i.kind === 'sale'), [data.invoices]);
   const purchases = useMemo(() => data.invoices.filter(i => i.kind === 'purchase'), [data.invoices]);
-  const revenue = sales.reduce((s, i) => s + i.total, 0);
-  const spend = purchases.reduce((s, i) => s + i.total, 0);
-  const profit = revenue - spend;
 
-  const monthly = useMemo(() => lastMonths(6).map(k => ({
-    label: monthName(k),
-    value: sales.filter(i => monthKey(i.date) === k).reduce((s, i) => s + i.total, 0),
-  })), [sales]);
+  // The browser keeps only the newest invoices, so a figure added up here would
+  // be a figure about the window, not about the business. The database answers.
+  const [figs, setFigs] = useState<any | null>(null);
+  useEffect(() => {
+    let alive = true;
+    if (backend.getMode() !== 'cloud') { setFigs(null); return; }
+    backend.dashboardFigures(6).then(r => { if (alive) setFigs(r); }).catch(() => {});
+    return () => { alive = false; };
+  }, [data.invoices.length]);
+
+  const revenue = figs ? Number(figs.revenue ?? 0) : sales.reduce((s, i) => s + i.total, 0);
+  const spend = figs ? Number(figs.spend ?? 0) : purchases.reduce((s, i) => s + i.total, 0);
+  const profit = revenue - spend;
+  const unpaidCount = figs ? Number(figs.unpaid_count ?? 0) : data.invoices.filter(i => i.status === 'unpaid').length;
+
+  const monthly = useMemo(() => {
+    const keys = lastMonths(6);
+    if (figs && Array.isArray(figs.monthly)) {
+      const byMonth = new Map<string, number>(figs.monthly.map((m: any) => [m.month, Number(m.total ?? 0)]));
+      return keys.map(k => ({ label: monthName(k), value: byMonth.get(k) ?? 0 }));
+    }
+    return keys.map(k => ({
+      label: monthName(k),
+      value: sales.filter(i => monthKey(i.date) === k).reduce((s, i) => s + i.total, 0),
+    }));
+  }, [figs, sales]);
 
   const byCategory = useMemo(() => {
     const m = new Map<string, number>();
@@ -33,7 +53,15 @@ export function DashboardPage() {
 
   const lowStock = data.products.filter(p => p.stock <= p.minStock);
   const openTasks = data.tasks.filter(t => t.stage !== 'done');
-  const overdue = sales.filter(i => i.status === 'unpaid' && (Date.now() - new Date(i.date).getTime()) > 14 * 864e5);
+  const overdue: any[] = useMemo(() => {
+    if (figs && Array.isArray(figs.overdue)) {
+      return figs.overdue.map((r: any) => ({
+        id: r.id, partnerId: r.partner_id, date: r.date, total: Number(r.total ?? 0), days: Number(r.days ?? 0),
+      }));
+    }
+    return sales.filter(i => i.status === 'unpaid' && (Date.now() - new Date(i.date).getTime()) > 14 * 864e5)
+      .map(i => ({ ...i, days: Math.floor((Date.now() - new Date(i.date).getTime()) / 864e5) }));
+  }, [figs, sales]);
   const [, navigate] = useRoute();
   const isEmpty = !data.products.length && !data.invoices.length && !data.partners.length;
 
@@ -56,7 +84,7 @@ export function DashboardPage() {
         <StatCard label="إيرادات المبيعات" value={num(revenue)} sub="جنيه" tone="green" />
         <StatCard label="المشتريات" value={num(spend)} sub="جنيه" tone="amber" />
         <StatCard label="صافي الربح" value={num(profit)} sub="جنيه" tone={profit >= 0 ? 'primary' : 'red'} />
-        <StatCard label="فواتير غير مدفوعة" value={data.invoices.filter(i => i.status === 'unpaid').length} tone="blue" />
+        <StatCard label="فواتير غير مدفوعة" value={unpaidCount} tone="blue" />
       </div>
 
       <div className="grid-2">
@@ -79,7 +107,7 @@ export function DashboardPage() {
                 <span>#{shortId(i.id)} — {partnerName(data, i.partnerId)}</span>
                 <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                   <b>{num(i.total)}</b>
-                  <Badge tone="red">{Math.floor((Date.now() - new Date(i.date).getTime()) / 864e5)} يوم</Badge>
+                  <Badge tone="red">{i.days ?? Math.floor((Date.now() - new Date(i.date).getTime()) / 864e5)} يوم</Badge>
                 </span>
               </div>
             ))}

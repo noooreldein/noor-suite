@@ -18,7 +18,7 @@ import type { Role } from '../../lib/permissions';
 import {
   Account, AccountType, Journal, JLine,
   DEFAULT_COA, TYPE_LABEL, CODES, CASH_CODES,
-  trialBalance, incomeStatement, balanceSheet, closingEntry, isBalanced, expenseLines,
+  trialBalance, incomeStatement, balanceSheet, incomeStatementFromMv, balanceSheetFromMv, closingEntry, isBalanced, expenseLines,
 } from '../../lib/accounting';
 
 type Tab = 'journal' | 'accounts' | 'trial' | 'income' | 'balance';
@@ -74,10 +74,14 @@ export function AccountingPage() {
   // comes from the database. Names and types still come from the chart of
   // accounts; the money comes from SQL over every entry in the range.
   const [remoteTb, setRemoteTb] = useState<any | null>(null);
+  const [remoteTbTo, setRemoteTbTo] = useState<any | null>(null);
   useEffect(() => {
     let alive = true;
-    if (backend.getMode() !== 'cloud') { setRemoteTb(null); return; }
+    if (backend.getMode() !== 'cloud') { setRemoteTb(null); setRemoteTbTo(null); return; }
     backend.trialBalanceRemote(from || undefined, to || undefined).then(r => { if (alive) setRemoteTb(r); }).catch(() => {});
+    // the balance sheet is a position at a date, not a period: it takes every
+    // entry up to `to`, exactly as it did when the browser held them all
+    backend.trialBalanceRemote(undefined, to || undefined).then(r => { if (alive) setRemoteTbTo(r); }).catch(() => {});
     return () => { alive = false; };
   }, [from, to]);
 
@@ -96,8 +100,29 @@ export function AccountingPage() {
     const totals = rows.reduce((t, r) => ({ debit: t.debit + r.debit, credit: t.credit + r.credit, closing: t.closing + r.closing }), { debit: 0, credit: 0, closing: 0 });
     return { rows, totals, balanced: Math.abs(totals.debit - totals.credit) < 0.01 };
   }, [remoteTb, localTb, accounts]);
-  const pl = useMemo(() => incomeStatement(accounts, data.journals, from, to), [accounts, data.journals, from, to]);
-  const bs = useMemo(() => balanceSheet(accounts, data.journals, to || undefined), [accounts, data.journals, to]);
+  // The statements are only as true as the journals they can see. The browser
+  // holds a window, so when the database has answered, its per-account totals
+  // are what the statements are built from.
+  const remoteMv = useMemo(() => {
+    if (!remoteTb || !Array.isArray(remoteTb.rows)) return null;
+    const m = new Map<string, { debit: number; credit: number }>();
+    for (const r of remoteTb.rows) m.set(r.code, { debit: Number(r.debit ?? 0), credit: Number(r.credit ?? 0) });
+    return m;
+  }, [remoteTb]);
+
+  const remoteMvTo = useMemo(() => {
+    if (!remoteTbTo || !Array.isArray(remoteTbTo.rows)) return null;
+    const m = new Map<string, { debit: number; credit: number }>();
+    for (const r of remoteTbTo.rows) m.set(r.code, { debit: Number(r.debit ?? 0), credit: Number(r.credit ?? 0) });
+    return m;
+  }, [remoteTbTo]);
+
+  const pl = useMemo(
+    () => remoteMv ? incomeStatementFromMv(accounts, remoteMv) : incomeStatement(accounts, data.journals, from, to),
+    [remoteMv, accounts, data.journals, from, to]);
+  const bs = useMemo(
+    () => remoteMvTo ? balanceSheetFromMv(accounts, remoteMvTo) : balanceSheet(accounts, data.journals, to || undefined),
+    [remoteMvTo, accounts, data.journals, to]);
 
   const acctName = (code: string) => accounts.find(a => a.code === code)?.name ?? code;
   const cur = settings.currency ?? 'ج.م';

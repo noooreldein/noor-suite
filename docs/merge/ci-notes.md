@@ -68,3 +68,46 @@ Until those two say something different, this is a runner/container fault, not a
 product defect, and it is parked. The door's own logic is proven: 8/8 locally
 against the real database with a stand-in bucket, and end to end in a browser
 (upload from the attachments panel, row in ns_files, org-scoped key).
+
+## Two functions, one name: PostgREST answers PGRST203 (2026-12-11)
+
+A Postgres function that is replaced with a different argument list does not
+replace the old one — `CREATE OR REPLACE FUNCTION` adds an overload. PostgREST
+then cannot decide which one a call means and fails **every** call to that name
+with `PGRST203` ("could not choose the best candidate function"), which on the
+client side looks exactly like a broken endpoint, not like a schema mistake.
+
+It happened here with `ns_trial_balance`: the first version took no arguments,
+the period version took `(p_from, p_to)`, and both stayed in the database. Every
+trial balance request returned nothing.
+
+The rule: when a server function's signature changes, `DROP FUNCTION` the old
+signature in the same migration, and after applying the schema
+`NOTIFY pgrst, 'reload schema'`. The schema file now drops the zero-argument
+version explicitly, and `ns_dashboard_figures` drops both the bare and the
+`integer` form before creating.
+
+## Statements and dashboard figures come from SQL (2026-12-11)
+
+The browser keeps a window of the heavy collections (400 invoices, 400 journals
+— `LOAD_LIMITS`). Everything a report adds up in the page is therefore a figure
+about the window, not about the business. On a 120-month company that made the
+income statement, the balance sheet and the four dashboard KPIs wrong by large
+amounts while still looking plausible.
+
+- `ns_trial_balance(p_from, p_to)` gives the per-account debit/credit sums; the
+  income statement is built from the `(from..to)` call and the balance sheet from
+  a second call with no `from`, because a balance sheet is a position at a date,
+  not a period.
+- `ns_dashboard_figures(p_months)` returns revenue, purchases, unpaid count,
+  the overdue list and the last-N monthly sales totals over every invoice.
+
+Proof on both demo companies (tests/e2e/figures-from-sql.mjs — it reads the
+ledger with psql and checks the screen against it): net profit 39,685,895.26 vs
+1,175,243.68 before on the 120-month company, 10,029,467.31 vs 1,402,892.31 on
+the 30-month one; total assets 464,034,970.45 and 116,867,504.80; balance sheet
+difference 0. Dashboard revenue on the big company: 220,640,435.28 vs
+17,953,740.26 before.
+
+Still windowed and next in the queue: `notifications` has no cap and comes back
+3,679 rows on the big company (part of the 1,965 KB boot payload).

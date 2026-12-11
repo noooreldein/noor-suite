@@ -2145,6 +2145,49 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $
   ) FROM per_acct;
 $$;
 
+
+-- The dashboard asks the same question as the statements: what are the figures
+-- over every invoice, not over the newest 400 the browser happens to hold.
+DROP FUNCTION IF EXISTS public.ns_dashboard_figures();
+DROP FUNCTION IF EXISTS public.ns_dashboard_figures(integer);
+CREATE OR REPLACE FUNCTION public.ns_dashboard_figures(p_months integer DEFAULT 6)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  WITH inv AS (
+    SELECT (i.data->>'id') AS id,
+           (i.data->>'kind') AS kind,
+           (i.data->>'status') AS status,
+           (i.data->>'partnerId') AS partner_id,
+           (i.data->>'date') AS d,
+           COALESCE((i.data->>'total')::numeric, 0) AS total
+    FROM public.ns_invoices i
+    WHERE i.org_id IN (SELECT public.ns_my_orgs())
+  ), monthly AS (
+    SELECT to_char(date_trunc('month', d::date), 'YYYY-MM') AS month, SUM(total) AS total
+    FROM inv
+    WHERE kind = 'sale' AND d ~ '^[0-9]{4}-[0-9]{2}'
+      AND d::date >= (date_trunc('month', CURRENT_DATE) - ((p_months - 1) || ' months')::interval)::date
+    GROUP BY 1
+  ), late AS (
+    SELECT id, partner_id, d, total,
+           (CURRENT_DATE - d::date) AS days
+    FROM inv
+    WHERE kind = 'sale' AND status = 'unpaid' AND d ~ '^[0-9]{4}-[0-9]{2}'
+      AND d::date < CURRENT_DATE - 14
+    ORDER BY d ASC LIMIT 50
+  )
+  SELECT jsonb_build_object(
+    'revenue', COALESCE((SELECT SUM(total) FROM inv WHERE kind = 'sale'), 0),
+    'spend', COALESCE((SELECT SUM(total) FROM inv WHERE kind = 'purchase'), 0),
+    'unpaid_count', (SELECT count(*) FROM inv WHERE status = 'unpaid'),
+    'overdue_count', (SELECT count(*) FROM late),
+    'overdue', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', id, 'partner_id', partner_id, 'date', d, 'total', total, 'days', days) ORDER BY d) FROM late), '[]'::jsonb),
+    'monthly', COALESCE((SELECT jsonb_agg(jsonb_build_object('month', month, 'total', total) ORDER BY month) FROM monthly), '[]'::jsonb)
+  );
+$$;
+
+REVOKE ALL ON FUNCTION public.ns_dashboard_figures(integer) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.ns_dashboard_figures(integer) TO authenticated;
+
 REVOKE ALL ON FUNCTION public.ns_aging_report(date) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.ns_trial_balance(date, date) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.ns_aging_report(date) TO authenticated;

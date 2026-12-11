@@ -109,7 +109,11 @@ export function trialBalance(accounts: Acct[], journals: Journal[], from?: strin
 export interface PLRow { code: string; name: string; amount: number }
 
 export function incomeStatement(accounts: Acct[], journals: Journal[], from?: string, to?: string) {
-  const mv = movements(journals, from, to);
+  return incomeStatementFromMv(accounts, movements(journals, from, to));
+}
+
+/** The same statement, from per-account movements the database summed. */
+export function incomeStatementFromMv(accounts: Acct[], mv: Map<string, { debit: number; credit: number }>) {
   const revenues: PLRow[] = [], expenses: PLRow[] = [];
   accounts.filter(a => !a.isGroup).forEach(a => {
     const m = mv.get(a.code) ?? { debit: 0, credit: 0 };
@@ -124,8 +128,12 @@ export function incomeStatement(accounts: Acct[], journals: Journal[], from?: st
 }
 
 export function balanceSheet(accounts: Acct[], journals: Journal[], to?: string) {
-  const mv = movements(journals, undefined, to);
-  const pl = incomeStatement(accounts, journals, undefined, to);
+  return balanceSheetFromMv(accounts, movements(journals, undefined, to));
+}
+
+/** The same balance sheet, from movements the database summed. */
+export function balanceSheetFromMv(accounts: Acct[], mv: Map<string, { debit: number; credit: number }>) {
+  const pl = incomeStatementFromMv(accounts, mv);
   const assets = accounts.filter(a => !a.isGroup && a.type === 'asset')
     .map(a => ({ code: a.code, name: a.name, amount: balanceOf(a, mv) })).filter(r => Math.abs(r.amount) > 0.001);
   const liabilities = accounts.filter(a => !a.isGroup && a.type === 'liability')
