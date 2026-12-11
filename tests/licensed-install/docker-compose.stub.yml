@@ -1,9 +1,9 @@
-// CI-only extra services for the licensed install test.
-//
-// provision.sh picks this file up through PROVISION_COMPOSE_EXTRA. It adds the
-// throwaway license service the gate talks to, and points the gate at it. The
-// public half of the test keypair has already replaced deploy/gate/public.pem
-// before the build, so the image trusts this stub and nothing else.
+# CI-only extra services for the licensed install test.
+#
+# provision.sh picks this file up through PROVISION_COMPOSE_EXTRA. It adds the
+# throwaway license service the gate talks to, and points the gate at it. The
+# public half of the test keypair has already replaced deploy/gate/public.pem
+# before the build, so the image trusts this stub and nothing else.
 services:
   stub:
     image: node:22-alpine
