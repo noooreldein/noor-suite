@@ -2,6 +2,7 @@
  * trial balance, income statement, balance sheet, closing entries. */
 import { useEffect, useMemo, useState } from 'react';
 import { useStore } from '../../store/AppStore';
+import * as backend from '../../lib/backend';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { Table } from '../../components/ui/Table';
@@ -67,7 +68,34 @@ export function AccountingPage() {
     if (!expenseAccounts.some(a => a.code === expAcct)) setExpAcct(expenseAccounts[0]?.code ?? '');
   }, [expenseAccounts, expAcct]);
 
-  const tb = useMemo(() => trialBalance(accounts, data.journals, from, to), [accounts, data.journals, from, to]);
+  const localTb = useMemo(() => trialBalance(accounts, data.journals, from, to), [accounts, data.journals, from, to]);
+
+  // The browser holds only a window of the journals now, so the trial balance
+  // comes from the database. Names and types still come from the chart of
+  // accounts; the money comes from SQL over every entry in the range.
+  const [remoteTb, setRemoteTb] = useState<any | null>(null);
+  useEffect(() => {
+    let alive = true;
+    if (backend.getMode() !== 'cloud') { setRemoteTb(null); return; }
+    backend.trialBalanceRemote(from || undefined, to || undefined).then(r => { if (alive) setRemoteTb(r); }).catch(() => {});
+    return () => { alive = false; };
+  }, [from, to]);
+
+  const tb = useMemo(() => {
+    if (!remoteTb || !Array.isArray(remoteTb.rows)) return localTb;
+    const byCode = new Map<string, any>(remoteTb.rows.map((r: any) => [r.code, r]));
+    const rows = accounts.filter(a => !a.isGroup).map(a => {
+      const m: any = byCode.get(a.code) ?? { debit: 0, credit: 0 };
+      const debit = Number(m.debit ?? 0), credit = Number(m.credit ?? 0);
+      const opening = a.opening ?? 0;
+      const closing = a.type === 'asset' || a.type === 'expense'
+        ? opening + debit - credit
+        : opening + credit - debit;
+      return { code: a.code, name: a.name, type: a.type, opening, debit, credit, closing };
+    }).filter(r => r.opening || r.debit || r.credit || r.closing);
+    const totals = rows.reduce((t, r) => ({ debit: t.debit + r.debit, credit: t.credit + r.credit, closing: t.closing + r.closing }), { debit: 0, credit: 0, closing: 0 });
+    return { rows, totals, balanced: Math.abs(totals.debit - totals.credit) < 0.01 };
+  }, [remoteTb, localTb, accounts]);
   const pl = useMemo(() => incomeStatement(accounts, data.journals, from, to), [accounts, data.journals, from, to]);
   const bs = useMemo(() => balanceSheet(accounts, data.journals, to || undefined), [accounts, data.journals, to]);
 

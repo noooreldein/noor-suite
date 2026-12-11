@@ -2123,7 +2123,8 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $
   ) FROM per_client;
 $$;
 
-CREATE OR REPLACE FUNCTION public.ns_trial_balance()
+DROP FUNCTION IF EXISTS public.ns_trial_balance();
+CREATE OR REPLACE FUNCTION public.ns_trial_balance(p_from date DEFAULT NULL, p_to date DEFAULT NULL)
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
   WITH lines AS (
     SELECT l->>'code' AS code,
@@ -2131,6 +2132,8 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $
            COALESCE((l->>'credit')::numeric,0) AS credit
     FROM public.ns_journals j, jsonb_array_elements(j.data->'lines') l
     WHERE j.org_id IN (SELECT public.ns_my_orgs())
+      AND (p_from IS NULL OR (j.data->>'date')::date >= p_from)
+      AND (p_to IS NULL OR (j.data->>'date')::date <= p_to)
   ), per_acct AS (
     SELECT code, SUM(debit) AS debit, SUM(credit) AS credit FROM lines GROUP BY code
   )
@@ -2143,6 +2146,6 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $
 $$;
 
 REVOKE ALL ON FUNCTION public.ns_aging_report(date) FROM PUBLIC, anon;
-REVOKE ALL ON FUNCTION public.ns_trial_balance() FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.ns_trial_balance(date, date) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.ns_aging_report(date) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.ns_trial_balance() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.ns_trial_balance(date, date) TO authenticated;

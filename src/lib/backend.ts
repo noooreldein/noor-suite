@@ -235,8 +235,8 @@ export async function agingReportRemote(asOf?: string): Promise<any | null> {
 }
 
 /** The trial balance, summed in SQL over every journal entry. */
-export async function trialBalanceRemote(): Promise<any | null> {
-  const { data, error } = await sb.rpc('ns_trial_balance');
+export async function trialBalanceRemote(from?: string, to?: string): Promise<any | null> {
+  const { data, error } = await sb.rpc('ns_trial_balance', { p_from: from || null, p_to: to || null });
   if (error || !data) return null;
   return data;
 }
