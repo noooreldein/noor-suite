@@ -60,9 +60,33 @@ export function AccountingPage() {
     () => accounts.filter(a => !a.isGroup && a.type === 'expense'),
     [accounts]
   );
-  const journals = useMemo(
-    () => [...(data.journals as Journal[])].sort((a, b) => (a.date < b.date ? 1 : a.date === b.date ? (a.createdAt ?? '') < (b.createdAt ?? '') ? 1 : -1 : 1)).slice(0, 400),
+  const localJournals = useMemo(
+    () => [...(data.journals as Journal[])].sort((a, b) => (a.date < b.date ? 1 : a.date === b.date ? (a.createdAt ?? '') < (b.createdAt ?? '') ? 1 : -1 : 1)),
     [data.journals]);
+
+  // The journal is a ledger, not a window: it asks the database for a page and
+  // says how many entries exist, instead of showing the newest 400 it happens to
+  // hold and calling that the journal.
+  const [jpage, setJpage] = useState<{ rows: Journal[]; total: number } | null>(null);
+  const [jloading, setJloading] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    if (backend.getMode() !== 'cloud') { setJpage(null); return; }
+    backend.journalsPage(0, 200).then(p => { if (alive) setJpage({ rows: p.rows as Journal[], total: p.total }); }).catch(() => {});
+    return () => { alive = false; };
+  }, [data.journals.length]);
+
+  const loadOlderJournals = () => {
+    if (!jpage || jloading) return;
+    setJloading(true);
+    backend.journalsPage(jpage.rows.length, 200)
+      .then(p => setJpage({ rows: [...jpage.rows, ...(p.rows as Journal[])], total: p.total }))
+      .catch(() => {})
+      .finally(() => setJloading(false));
+  };
+
+  const journals = useMemo(() => (jpage ? jpage.rows : localJournals.slice(0, 400)), [jpage, localJournals]);
+  const journalTotal = jpage ? jpage.total : data.journals.length;
 
   useEffect(() => {
     if (!expenseAccounts.some(a => a.code === expAcct)) setExpAcct(expenseAccounts[0]?.code ?? '');
@@ -229,8 +253,11 @@ export function AccountingPage() {
 
       {tab === 'journal' && (
         <div className="card">
-          <div className="card-head"><h3>اليومية العامة <span className="muted">{remoteTb && Number(remoteTb.entries) > data.journals.length ? `(آخر ${num(data.journals.length)} من ${num(Number(remoteTb.entries))} قيد)` : `(${data.journals.length} قيد)`}</span></h3>
-            <Button variant="outline" size="sm" onClick={() => download('journals.csv', toCSV(data.journals.map((j: any) => ({
+          <div className="card-head"><h3>اليومية العامة <span className="muted">{journalTotal > journals.length ? `(آخر ${num(journals.length)} من ${num(journalTotal)} قيد)` : `(${num(journalTotal)} قيد)`}</span></h3>
+            {jpage && jpage.total > journals.length && (
+              <Button variant="outline" size="sm" disabled={jloading} onClick={loadOlderJournals}>قيود أقدم</Button>
+            )}
+            <Button variant="outline" size="sm" onClick={() => download('journals.csv', toCSV(journals.map((j: any) => ({
               date: j.date, note: j.note, source: SOURCE_LABEL[j.source] ?? j.source,
               debit: j.lines.reduce((s: number, l: JLine) => s + l.debit, 0),
             }))))}>CSV</Button>

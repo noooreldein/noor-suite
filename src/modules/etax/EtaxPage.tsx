@@ -44,10 +44,13 @@ export function EtaxPage() {
   const checklist = registrationChecklist(cfg);
   const ready = checklist.filter(c => c.done).length;
 
+  // what the next invoice will carry, read from the company's own series
   const nextSerial = useMemo(() => {
+    const next = sales.find((i: any) => !i.etax && i.no);
+    if (next) return next.no as string;
     const used = issued.map((i: any) => i.etax.serial as string);
     return allocate(cfg.serialPrefix || 'MAD', used, new Date());
-  }, [issued, cfg.serialPrefix]);
+  }, [issued, sales, cfg.serialPrefix]);
 
   const lastHash = useMemo(() => {
     const sorted = [...issued].sort((a: any, b: any) => (a.etax.issuedAt ?? '').localeCompare(b.etax.issuedAt ?? ''));
@@ -58,7 +61,11 @@ export function EtaxPage() {
     if (!issuer?.id) { toast('سجّل بيانات الممول الأول من تاب «التجهيز»', 'err'); return; }
     const inv = data.invoices.find((i: any) => i.id === invoiceId);
     const issuedAt = new Date();
-    const serial = allocate(cfg.serialPrefix || 'MAD', issued.map((i: any) => i.etax.serial), issuedAt);
+    // One number, not two: the e-invoice's internal id is the invoice's own
+    // issued number. ETA wants one unbroken series per taxpayer, and two numbers
+    // on one document is the thing an auditor picks at. MAD- stays a display
+    // alias for invoices that predate the series (they have no number).
+    const serial = (inv as any)?.no || allocate(cfg.serialPrefix || 'MAD', issued.map((i: any) => i.etax.serial), issuedAt);
     const doc = buildDocument({
       issuer, receiver: { type: receiver.type, id: receiver.id, name: receiver.name },
       lines, internalId: serial, issuedAt,

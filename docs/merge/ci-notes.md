@@ -111,3 +111,29 @@ difference 0. Dashboard revenue on the big company: 220,640,435.28 vs
 
 Still windowed and next in the queue: `notifications` has no cap and comes back
 3,679 rows on the big company (part of the 1,965 KB boot payload).
+
+## The tenancy hole that comes with every table move (2026-12-11)
+
+Moving a collection into a real table introduced a cross-company write that did
+not exist before the change. The shape is worth memorising, because it comes
+back every time a table moves:
+
+    INSERT INTO new_table (...) VALUES (...)
+    ON CONFLICT (id) DO UPDATE SET ...      -- id is global, the row is not
+
+The app's ids are global (`inv_…`), the rows are per company. An upsert keyed on
+the id finds the *other* company's row, and `ON CONFLICT DO UPDATE` rewrites it
+because nothing in the statement mentions the tenant. The old JSONB path had an
+ownership check before the write; the new path did not, so the guard was lost in
+the move rather than added.
+
+Rules for the next move:
+- Every write that can hit an existing row must state its tenant: either a
+  `WHERE org_id = <caller's company>` on the update, or a check before the
+  insert that refuses when a row with that id belongs to another company.
+- The test must prove the victim's row is untouched, not only that the attack
+  was refused. A refusal that happens after the write still leaves the data
+  wrong, and a test that only checks the error code passes either way.
+
+`ns_invoice_save` now raises on a foreign id, and the integration suite asserts
+the victim's row keeps its own values (`total`, `kind`, `secret`).

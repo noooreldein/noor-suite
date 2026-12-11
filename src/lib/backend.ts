@@ -301,6 +301,15 @@ export async function invoicesPage(offset: number, limit = 100): Promise<any[]> 
   return loadInvoicesWindow(limit, offset);
 }
 
+/** One page of the general journal, newest first, with the total count so the
+ *  screen can say what it is a window of. */
+export async function journalsPage(offset: number, limit = 200): Promise<{ rows: any[]; total: number }> {
+  const { data, error } = await sb.rpc('ns_journal_page', { p_offset: offset, p_limit: limit });
+  if (error || !data) return { rows: [], total: 0 };
+  const rows = (data.rows ?? []).map((r: any) => ({ ...r.data, id: r.data?.id ?? r.id, rowId: r.id, orgId: r.org_id ?? null }));
+  return { rows, total: Number(data.total ?? rows.length) };
+}
+
 /** The ageing report, computed by the database over every invoice, not by the
  *  browser over the ones it happens to hold. */
 export async function agingReportRemote(asOf?: string): Promise<any | null> {
@@ -314,6 +323,20 @@ export async function trialBalanceRemote(from?: string, to?: string): Promise<an
   const { data, error } = await sb.rpc('ns_trial_balance', { p_from: from || null, p_to: to || null });
   if (error || !data) return null;
   return data;
+}
+
+/** A customer's or supplier's own totals, over every document they have. */
+export async function partnerTotals(partnerId: string): Promise<any | null> {
+  const { data, error } = await sb.rpc('ns_partner_totals', { p_partner_id: partnerId });
+  if (error || !data) return null;
+  return data;
+}
+
+/** What a POS shift sold, counted by the database. */
+export async function shiftTotals(shiftId: string): Promise<{ count: number; total: number; cash: number } | null> {
+  const { data, error } = await sb.rpc('ns_shift_totals', { p_shift_id: shiftId });
+  if (error || !data) return null;
+  return { count: Number(data.count ?? 0), total: Number(data.total ?? 0), cash: Number(data.cash ?? 0) };
 }
 
 /** The dashboard figures, summed in SQL over every invoice. */

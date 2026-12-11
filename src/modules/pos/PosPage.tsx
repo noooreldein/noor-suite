@@ -2,8 +2,9 @@ import { bstock } from '../../lib/branches';
 import { matchBarcode, factorOf, unitLabel } from '../../lib/units';
 import type { UnitKey } from '../../lib/units';
 /** Point of Sale — barcode-ready grid, cashier shifts, cart panel. */
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../../store/AppStore';
+import * as backend from '../../lib/backend';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Modal } from '../../components/ui/Modal';
@@ -88,14 +89,24 @@ export function PosPage() {
   };
 
   const shiftSales = useMemo(() => activeShift ? data.invoices.filter((i: any) => i.shiftId === activeShift.id) : [], [data.invoices, activeShift]);
-  const shiftCash = shiftSales.filter((i: any) => (i.paymentMethod ?? 'cash') === 'cash').reduce((s: number, i: any) => s + (i.collected ?? 0), 0);
-  const shiftTotal = shiftSales.reduce((s: number, i: any) => s + i.total, 0);
+  // the shift record is permanent, so its totals are counted by the database
+  // rather than by whatever the browser happens to hold
+  const [remoteShift, setRemoteShift] = useState<{ count: number; total: number; cash: number } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    if (!activeShift || backend.getMode() !== 'cloud') { setRemoteShift(null); return; }
+    backend.shiftTotals(activeShift.id).then(t => { if (alive) setRemoteShift(t); }).catch(() => {});
+    return () => { alive = false; };
+  }, [activeShift?.id, data.invoices.length]);
+  const shiftCash = remoteShift ? remoteShift.cash : shiftSales.filter((i: any) => (i.paymentMethod ?? 'cash') === 'cash').reduce((s: number, i: any) => s + (i.collected ?? 0), 0);
+  const shiftTotal = remoteShift ? remoteShift.total : shiftSales.reduce((s: number, i: any) => s + i.total, 0);
+  const shiftCount = remoteShift ? remoteShift.count : shiftSales.length;
 
   const closeShift = () => {
     const expected = (activeShift?.openingCash ?? 0) + shiftCash;
     const diff = countedCash - expected;
     update('shifts', activeShift.id, {
-      closedAt: new Date().toISOString(), salesCount: shiftSales.length, salesTotal: shiftTotal,
+      closedAt: new Date().toISOString(), salesCount: shiftCount, salesTotal: shiftTotal,
       expectedCash: expected, countedCash, diff,
     });
     setShiftModal(null);
@@ -106,7 +117,7 @@ export function PosPage() {
       <div style="color:#555">إغلاق وردية — ${new Date().toLocaleString('ar-EG')}</div>
       <table>
         <tr><td>نقدية بداية الوردية</td><td><b>${num(activeShift?.openingCash ?? 0)} ج.م</b></td></tr>
-        <tr><td>عدد فواتير الوردية</td><td><b>${shiftSales.length}</b></td></tr>
+        <tr><td>عدد فواتير الوردية</td><td><b>${shiftCount}</b></td></tr>
         <tr><td>إجمالي مبيعات الوردية</td><td><b>${num(shiftTotal)} ج.م</b></td></tr>
         <tr><td>نقدية متوقعة بالدرج</td><td><b>${num(expected)} ج.م</b></td></tr>
         <tr><td>النقدية المعدودة فعلياً</td><td><b>${num(countedCash)} ج.م</b></td></tr>

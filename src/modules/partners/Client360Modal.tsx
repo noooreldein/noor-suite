@@ -1,5 +1,7 @@
 /** Client 360 — unified profile: purchases, outstanding, contact, WhatsApp follow-up. */
+import { useEffect, useState } from 'react';
 import { useStore } from '../../store/AppStore';
+import * as backend from '../../lib/backend';
 import { Badge } from '../../components/ui/Badge';
 import { Modal } from '../../components/ui/Modal';
 import { num } from '../../lib/format';
@@ -15,10 +17,26 @@ export function Client360Modal({ id, onClose }: { id: string; onClose: () => voi
   const sales = data.invoices.filter(i => i.partnerId === id && i.kind === 'sale')
     .sort((a, b) => (a.date < b.date ? 1 : -1));
   const purchases = data.invoices.filter(i => i.partnerId === id && i.kind === 'purchase');
+
+  // the browser holds a window of invoices, so the customer's totals come from
+  // the database; the list below is the recent part of them
+  const [totals, setTotals] = useState<any | null>(null);
+  useEffect(() => {
+    let alive = true;
+    if (backend.getMode() !== 'cloud') { setTotals(null); return; }
+    backend.partnerTotals(id).then(t => { if (alive) setTotals(t); }).catch(() => {});
+    return () => { alive = false; };
+  }, [id]);
+
+  const totalSales = totals ? Number(totals.sales_total ?? 0) : sales.reduce((s, i) => s + i.total, 0);
+  const outstanding = totals ? Number(totals.outstanding ?? 0) : sales.filter(i => i.status === 'unpaid').reduce((s, i) => s + i.total, 0);
+  const salesCount = totals ? Number(totals.sales_count ?? 0) : sales.length;
+  // the reminder quotes the most recent unpaid invoice the browser can see; the
+  // total in the message itself comes from the database
   const unpaid = sales.filter(i => i.status === 'unpaid');
-  const totalSales = sales.reduce((s, i) => s + i.total, 0);
-  const outstanding = unpaid.reduce((s, i) => s + i.total, 0);
-  const lastPurchase = sales[0]?.date;
+  const lastUnpaidDate = unpaid[0]?.date ?? totals?.last_sale ?? today();
+  const purchasesCount = totals ? Number(totals.purchases_count ?? 0) : purchases.length;
+  const lastPurchase = totals?.last_sale ?? sales[0]?.date;
 
   const wa = (text: string) =>
     `https://wa.me/${p!.phone.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(text)}`;
@@ -28,8 +46,8 @@ export function Client360Modal({ id, onClose }: { id: string; onClose: () => voi
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
         <Badge tone="blue">إجمالي المبيعات: {num(totalSales)}</Badge>
         <Badge tone={outstanding > 0 ? 'red' : 'green'}>مستحق: {num(outstanding)}</Badge>
-        <Badge>{sales.length} فاتورة</Badge>
-        {purchases.length > 0 && <Badge tone="amber">{purchases.length} فاتورة شراء</Badge>}
+        <Badge>{num(salesCount)} فاتورة</Badge>
+        {purchasesCount > 0 && <Badge tone="amber">{num(purchasesCount)} فاتورة شراء</Badge>}
         {lastPurchase && <Badge>آخر شراء: {lastPurchase}</Badge>}
       </div>
 
@@ -46,7 +64,7 @@ export function Client360Modal({ id, onClose }: { id: string; onClose: () => voi
         </a>
         {outstanding > 0 && (
           <a className="btn btn-sm btn-outline" target="_blank" rel="noreferrer"
-            href={wa(`مرحباً ${p.name}، نود تذكيركم بوجود فاتورة مستحقة بقيمة ${num(outstanding)} ${data.settings?.currency ?? ''} بتاريخ ${unpaid[0].date}. شكراً لتعاونكم.`)}>
+            href={wa(`مرحباً ${p.name}، نود تذكيركم بوجود فاتورة مستحقة بقيمة ${num(outstanding)} ${data.settings?.currency ?? ''} بتاريخ ${lastUnpaidDate}. شكراً لتعاونكم.`)}>
             تذكير بمستحقات
           </a>
         )}
