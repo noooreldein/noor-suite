@@ -13,6 +13,16 @@ ANON=$(sed -n 's/^ANON_KEY=//p' "$ENVF" | head -1)
 [ -n "$ANON" ] || { echo "files: no ANON_KEY in $ENVF" >&2; exit 1; }
 
 say() { printf 'files: %s\n' "$*"; }
+wait_for_door() {
+  i=0
+  while [ "$i" -lt 60 ]; do
+    code=$(curl -s -o /dev/null -w '%{http_code}' "$BASE/files/nothing" 2>/dev/null || true)
+    [ "$code" = "401" ] && return 0
+    i=$((i + 1)); sleep 2
+  done
+  printf 'files: the door never answered (last status %s)\n' "$code" >&2
+  return 1
+}
 die() { printf 'files: FAILED — %s\n' "$*" >&2; exit 1; }
 post() { curl -sS -X POST "$BASE$1" -H "apikey: $ANON" -H 'Content-Type: application/json' ${3:+-H "Authorization: Bearer $3"} -d "$2"; }
 
@@ -31,6 +41,9 @@ make_company() { # make_company <tag> → prints "token org uid"
 
 set -- $(make_company a); TA=$1; OA=$2
 set -- $(make_company b); TB=$1; OB=$2
+
+say "waiting for the file door"
+wait_for_door || exit 1
 
 head -c 4096 /dev/urandom > /tmp/files-small.bin
 before=$(sha256sum /tmp/files-small.bin | cut -d' ' -f1)
