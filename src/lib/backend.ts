@@ -45,6 +45,7 @@ export async function loadAll(): Promise<DBData | null> {
   const out: any = { products: [], partners: [], invoices: [], leads: [], employees: [], attendance: [], tasks: [], ledger: [], purchaseOrders: [], notifications: [], stockMoves: [], shifts: [], accounts: [], journals: [], settings: null, meta: { version: 2 } };
   for (const c of COLLS) {
     const ported = PORTED[c];
+    const cap = LOAD_LIMITS[c];
     if (ported) {
       const { data, error } = await sb.from(ported.table).select('*');
       if (error) throw new Error(error.message);
@@ -52,7 +53,11 @@ export async function loadAll(): Promise<DBData | null> {
       lastMeta[c] = Object.fromEntries((data ?? []).map((r: any) => [r.id, r.updated_date]));
       continue;
     }
-    const { data, error } = await sb.from(tbl(c)).select('id, data, org_id, updated_at');
+    // the heavy collections come back newest-first and bounded: the reports ask
+    // the database for their numbers instead of adding up everything here
+    let q = sb.from(tbl(c)).select('id, data, org_id, updated_at');
+    if (cap) q = q.order('created_at', { ascending: false }).limit(cap);
+    const { data, error } = await q;
     if (error) throw new Error(error.message);
     // the row id is unique per company (ns_branches has a global primary key),
     // while the app's logical id stays stable in data.id — keep both
@@ -76,6 +81,13 @@ export async function loadAll(): Promise<DBData | null> {
   return out as DBData;
 }
 
+
+/** How much of a heavy collection the app keeps in memory. Everything older is
+ *  still in the database and is reached through a report function. */
+const LOAD_LIMITS: Partial<Record<Coll, number>> = {
+  invoices: 400, journals: 400, stockMoves: 300, activity: 200, ledger: 300, attendance: 300,
+  reminders: 200,
+};
 
 // ---- collections that live in columns, not in a data blob -------------------
 // Same business object, one shape: the ported tables replace the JSONB ones for
@@ -212,6 +224,21 @@ export async function applyOperation(op: Operation): Promise<ApplyOutcome> {
   if (outcome.status === 'unreachable')
     { queue.push({ coll: 'invoices', kind: 'op', entity: op }); persistQueue(); }
   return outcome;
+}
+
+/** The ageing report, computed by the database over every invoice, not by the
+ *  browser over the ones it happens to hold. */
+export async function agingReportRemote(asOf?: string): Promise<any | null> {
+  const { data, error } = await sb.rpc('ns_aging_report', { p_as_of: asOf ?? new Date().toISOString().slice(0, 10) });
+  if (error || !data) return null;
+  return data;
+}
+
+/** The trial balance, summed in SQL over every journal entry. */
+export async function trialBalanceRemote(): Promise<any | null> {
+  const { data, error } = await sb.rpc('ns_trial_balance');
+  if (error || !data) return null;
+  return data;
 }
 
 /** Updates only the fields that changed, on a collection that lives in columns.
@@ -532,8 +559,14 @@ export async function joinOrg(code: string): Promise<string | null> {
 /** One-time migration: attach org_id to legacy rows so the team can see them. */
 export async function migrateOrgIds(data: DBData): Promise<number> {
   let n = 0;
-  for (const c of COLLS)
+  for (const c of COLLS) {
+    // the ported collections always carry their company server-side, and the
+    // server owns some of them (reminders are written by the job, not the app):
+    // writing them back from here fails and, on a company with history, turns
+    // into thousands of doomed requests on every boot
+    if (PORTED[c]) continue;
     for (const e of (data as any)[c] ?? [])
       if (!(e as any).orgId && activeOrg) { if (await rawUpsert(c, e)) n++; }
+  }
   return n;
 }

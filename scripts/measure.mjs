@@ -25,8 +25,12 @@ const H = { apikey: ANON, authorization: `Bearer ${token}` };
 const rows = {};
 let bytes = 0;
 const started = t();
+// the same bounds the app uses on boot (LOAD_LIMITS in src/lib/backend.ts)
+const LIMITS = { invoices: 400, journals: 400, stock_moves: 300, activity: 200, ledger: 300, attendance: 300 };
 for (const tbl of TABLES) {
-  const r = await fetch(`${BASE}/rest/v1/ns_${tbl}?select=id,data,org_id,updated_at`, { headers: H });
+  const cap = LIMITS[tbl];
+  const qs = `select=id,data,org_id,updated_at${cap ? `&order=created_at.desc&limit=${cap}` : ''}`;
+  const r = await fetch(`${BASE}/rest/v1/ns_${tbl}?${qs}`, { headers: H });
   const text = await r.text();
   bytes += Buffer.byteLength(text);
   try { rows[tbl] = JSON.parse(text); } catch { rows[tbl] = []; }

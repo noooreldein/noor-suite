@@ -1,5 +1,5 @@
 /** Reports hub — analytics across all modules. */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useStore } from '../../store/AppStore';
 import { Tabs } from '../../components/ui/Tabs';
 import { Table } from '../../components/ui/Table';
@@ -14,13 +14,40 @@ import { num } from '../../lib/format';
 import { lastMonths, monthKey, monthName, fmtDate } from '../../lib/dates';
 import { printHTML } from '../../lib/print';
 import { Button } from '../../components/ui/Button';
+import * as backend from '../../lib/backend';
 
 export function ReportsPage() {
   const { data } = useStore();
   const [tab, setTab] = useState('sales');
   const [asOf, setAsOf] = useState(today());
   const [openClient, setOpenClient] = useState<string | null>(null);
-  const aging = useMemo(() => agingReport(data.invoices, data.partners, asOf), [data.invoices, data.partners, asOf]);
+  const localAging = useMemo(() => agingReport(data.invoices, data.partners, asOf), [data.invoices, data.partners, asOf]);
+
+  // The browser only holds the most recent invoices now, so the ageing report
+  // asks the database, which sees all of them. The shape is mapped onto the one
+  // the screen already renders.
+  const [remoteAging, setRemoteAging] = useState<any | null>(null);
+  useEffect(() => {
+    let alive = true;
+    if (backend.getMode() !== 'cloud') { setRemoteAging(null); return; }
+    backend.agingReportRemote(asOf).then(r => { if (alive) setRemoteAging(r); }).catch(() => {});
+    return () => { alive = false; };
+  }, [asOf]);
+
+  const aging = useMemo(() => {
+    if (!remoteAging) return localAging;
+    const b = remoteAging.buckets ?? {};
+    return {
+      total: Number(remoteAging.outstanding ?? 0),
+      late: (remoteAging.clients ?? []).reduce((s: number, c: any) => s + Number(c.late ?? 0), 0),
+      buckets: { d0: Number(b.d0 ?? 0), d31: Number(b.d31 ?? 0), d61: Number(b.d61 ?? 0), d90: Number(b.d90 ?? 0) },
+      clients: (remoteAging.clients ?? []).map((c: any) => ({
+        partnerId: c.partnerId, partnerName: c.name,
+        total: Number(c.total ?? 0), late: Number(c.late ?? 0),
+        buckets: { d0: Number(c.buckets?.d0 ?? 0), d31: Number(c.buckets?.d31 ?? 0), d61: Number(c.buckets?.d61 ?? 0), d90: Number(c.buckets?.d90 ?? 0) },
+      })),
+    } as any;
+  }, [remoteAging, localAging]);
   const cur = data.settings?.currency ?? 'ج.م';
 
   const sales = data.invoices.filter(i => i.kind === 'sale');
@@ -79,7 +106,7 @@ export function ReportsPage() {
               <h1>أعمار الديون — ${data.settings.companyName}</h1>
               <div class="muted">بتاريخ ${asOf}</div>
               <table><thead><tr><th>العميل</th><th>الإجمالي</th><th>متأخر</th><th>0-30</th><th>31-60</th><th>61-90</th><th>90+</th></tr></thead><tbody>
-              ${aging.clients.map(c => `<tr><td>${c.partnerName}</td><td>${num(c.total)}</td><td>${num(c.late)}</td><td>${num(c.buckets.d0)}</td><td>${num(c.buckets.d31)}</td><td>${num(c.buckets.d61)}</td><td>${num(c.buckets.d90)}</td></tr>`).join('')}
+              ${aging.clients.map((c: any) => `<tr><td>${c.partnerName}</td><td>${num(c.total)}</td><td>${num(c.late)}</td><td>${num(c.buckets.d0)}</td><td>${num(c.buckets.d31)}</td><td>${num(c.buckets.d61)}</td><td>${num(c.buckets.d90)}</td></tr>`).join('')}
               </tbody><tfoot><tr><th>الإجمالي</th><th>${num(aging.total)}</th><th></th><th>${num(aging.buckets.d0)}</th><th>${num(aging.buckets.d31)}</th><th>${num(aging.buckets.d61)}</th><th>${num(aging.buckets.d90)}</th></tr></tfoot></table>`)}>🖨 طباعة</Button>
           </div>
 
@@ -121,7 +148,7 @@ export function ReportsPage() {
             {openClient && (
               <div className="card-body">
                 <Table cols={['الفاتورة', 'التاريخ', 'الاستحقاق', 'متأخر بأيام', 'المتبقي']}
-                  rows={aging.rows.filter(r => r.partnerId === openClient)}
+                  rows={aging.rows.filter((r: any) => r.partnerId === openClient)}
                   render={(r: any) => [
                     <span key="r" className="mono">{r.ref}</span>,
                     <span key="d" className="mono">{r.date}</span>,

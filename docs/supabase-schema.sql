@@ -2071,3 +2071,78 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION public.ns_quotation_create(text, text, jsonb, text, numeric) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.ns_quotation_create(text, text, jsonb, text, numeric) TO authenticated;
+
+-- =============================================================================
+-- 12) reports computed where the data is, not in the browser
+--     The app used to download every invoice and every journal entry and add
+--     them up on the phone. These two functions return the answer instead.
+-- =============================================================================
+CREATE OR REPLACE FUNCTION public.ns_aging_report(p_as_of date DEFAULT CURRENT_DATE)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  WITH open_inv AS (
+    SELECT i.data->>'partnerId' AS partner_id,
+           COALESCE((i.data->>'total')::numeric,0) - COALESCE((i.data->>'collected')::numeric,0) AS left_amount,
+           COALESCE((i.data->>'dueDate')::date, (i.data->>'date')::date + 14) AS due
+    FROM public.ns_invoices i
+    WHERE i.org_id IN (SELECT public.ns_my_orgs())
+      AND i.data->>'kind' = 'sale'
+      AND COALESCE(i.data->>'status','') NOT IN ('paid','returned')
+      AND COALESCE((i.data->>'total')::numeric,0) - COALESCE((i.data->>'collected')::numeric,0) > 0
+  ), bucketed AS (
+    SELECT partner_id, left_amount,
+           CASE WHEN p_as_of - due <= 0 THEN 'd0'
+                WHEN p_as_of - due <= 30 THEN 'd31'
+                WHEN p_as_of - due <= 60 THEN 'd61'
+                ELSE 'd90' END AS bucket,
+           GREATEST(p_as_of - due, 0) AS late_days
+    FROM open_inv
+  ), per_client AS (
+    SELECT partner_id,
+           SUM(left_amount) AS total,
+           SUM(left_amount) FILTER (WHERE late_days > 0) AS late,
+           SUM(left_amount) FILTER (WHERE bucket = 'd0')  AS d0,
+           SUM(left_amount) FILTER (WHERE bucket = 'd31') AS d31,
+           SUM(left_amount) FILTER (WHERE bucket = 'd61') AS d61,
+           SUM(left_amount) FILTER (WHERE bucket = 'd90') AS d90
+    FROM bucketed GROUP BY partner_id
+  )
+  SELECT jsonb_build_object(
+    'as_of', p_as_of,
+    'outstanding', COALESCE(SUM(total),0),
+    'buckets', jsonb_build_object(
+      'd0', COALESCE(SUM(d0),0), 'd31', COALESCE(SUM(d31),0),
+      'd61', COALESCE(SUM(d61),0), 'd90', COALESCE(SUM(d90),0)),
+    'clients', COALESCE(jsonb_agg(jsonb_build_object(
+      'partnerId', partner_id,
+      'name', COALESCE((SELECT p.data->>'name' FROM public.ns_partners p
+                        WHERE p.org_id IN (SELECT public.ns_my_orgs()) AND p.data->>'id' = partner_id LIMIT 1), partner_id),
+      'total', total, 'late', COALESCE(late,0),
+      'buckets', jsonb_build_object('d0', COALESCE(d0,0), 'd31', COALESCE(d31,0),
+                                    'd61', COALESCE(d61,0), 'd90', COALESCE(d90,0))
+    )), '[]'::jsonb)
+  ) FROM per_client;
+$$;
+
+CREATE OR REPLACE FUNCTION public.ns_trial_balance()
+RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  WITH lines AS (
+    SELECT l->>'code' AS code,
+           COALESCE((l->>'debit')::numeric,0) AS debit,
+           COALESCE((l->>'credit')::numeric,0) AS credit
+    FROM public.ns_journals j, jsonb_array_elements(j.data->'lines') l
+    WHERE j.org_id IN (SELECT public.ns_my_orgs())
+  ), per_acct AS (
+    SELECT code, SUM(debit) AS debit, SUM(credit) AS credit FROM lines GROUP BY code
+  )
+  SELECT jsonb_build_object(
+    'rows', COALESCE(jsonb_agg(jsonb_build_object(
+      'code', code, 'debit', debit, 'credit', credit, 'balance', debit - credit) ORDER BY code), '[]'::jsonb),
+    'debit', COALESCE(SUM(debit),0), 'credit', COALESCE(SUM(credit),0),
+    'difference', COALESCE(SUM(debit) - SUM(credit), 0)
+  ) FROM per_acct;
+$$;
+
+REVOKE ALL ON FUNCTION public.ns_aging_report(date) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.ns_trial_balance() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.ns_aging_report(date) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.ns_trial_balance() TO authenticated;

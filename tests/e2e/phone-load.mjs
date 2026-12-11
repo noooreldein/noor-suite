@@ -29,17 +29,21 @@ page.on('response', async r => {
 
 const t0 = Date.now();
 await page.goto(BASE, { waitUntil: 'domcontentloaded' });
+console.log('shell in', Math.round((Date.now() - t0) / 100) / 10, 's');
 // sign in
 await page.waitForSelector('.onb-card, input[type=email]', { timeout: 120000 });
+console.log('login form in', Math.round((Date.now() - t0) / 100) / 10, 's');
 const inputs = await page.$$('input');
 await inputs[0].type(EMAIL);
 await inputs[1].type(PASS);
 await page.evaluate(() => {
-  const b = [...document.querySelectorAll('button')].find(x => /دخول|تسجيل الدخول|Login/.test(x.textContent));
+  // the submit button, not the tab above it
+  const b = document.querySelector('button.onb-cta') || [...document.querySelectorAll('button')].find(x => /دخول|تسجيل الدخول|Login/.test(x.textContent));
   if (b) b.click();
 });
 // the dashboard is usable when the sidebar and the first numbers are there
-await page.waitForFunction(() => document.body.innerText.includes('لوحة التحكم') && document.body.innerText.length > 400, { timeout: 240000 });
+console.log('signed in, waiting for the dashboard');
+await page.waitForFunction(() => document.body.innerText.includes('لوحة التحكم') && document.body.innerText.length > 400, { timeout: 90000, polling: 500 });
 const ms = Date.now() - t0;
 console.log(JSON.stringify({ company: EMAIL, msToUsable: ms, seconds: Math.round(ms / 100) / 10, kbOverWire: Math.round(bytes / 1024), downKbps: Math.round(DOWN / 1000), latencyMs: LAT }, null, 2));
 await browser.close();
