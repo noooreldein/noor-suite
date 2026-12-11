@@ -13,6 +13,7 @@ export const NAV_ROLES: Record<string, Role[] | null> = {
   dashboard: null,
   pos: ['owner', 'manager', 'cashier', 'sales'],
   sales: ['owner', 'manager', 'accountant', 'cashier', 'sales'],
+  etax: ['owner', 'manager', 'accountant'],
   crm: ['owner', 'manager', 'sales'],
   partners: ['owner', 'manager', 'accountant', 'cashier', 'sales'],
   inventory: ['owner', 'manager', 'warehouse', 'accountant'],

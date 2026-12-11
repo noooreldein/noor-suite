@@ -5,6 +5,7 @@ export const routes = [
   { path: 'dashboard', title: 'لوحة التحكم' },
   { path: 'pos', title: 'نقطة البيع' },
   { path: 'sales', title: 'فواتير المبيعات' },
+  { path: 'etax', title: 'الفاتورة الإلكترونية' },
   { path: 'purchaseOrders', title: 'طلبات الشراء' },
   { path: 'purchases', title: 'فواتير المشتريات' },
   { path: 'inventory', title: 'المخازن' },

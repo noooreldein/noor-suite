@@ -38,6 +38,8 @@ export interface Settings {
   lang: 'ar' | 'en';
   theme: 'light' | 'dark';
   passwordHash?: string;
+  /** Egyptian e-invoice setup: issuer registration, numbering, environment */
+  etax?: import('../lib/etax/types').EtaxSettings;
 }
 
 export interface Notification extends BaseEntity {
