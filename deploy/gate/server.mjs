@@ -202,11 +202,21 @@ async function proxy(req, res, base, prefix) {
   }
 }
 
+// The app reads its package, limits and expiry from this object.
+function serveAppIndex(res) {
+  const file = path.join(DIST, 'index.html');
+  if (!fs.existsSync(file)) return send(res, 404, 'not built');
+  const st = status();
+  const inject = `<script>window.__MADAR_LICENSE__=${JSON.stringify(st.license || null)};</script>`;
+  const html = fs.readFileSync(file, 'utf8').replace('</head>', `${inject}</head>`);
+  send(res, 200, html, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+}
+
 function serveStatic(req, res, pathname) {
   const rel = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
   let file = path.join(DIST, rel);
   if (!file.startsWith(DIST)) return send(res, 403, 'forbidden');
-  if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(DIST, 'index.html');
+  if (!fs.existsSync(file) || fs.statSync(file).isDirectory() || path.basename(file) === 'index.html') return serveAppIndex(res);
   if (!fs.existsSync(file)) return send(res, 404, 'not built');
   const ext = path.extname(file).toLowerCase();
   const immutable = file.includes(`${path.sep}assets${path.sep}`);

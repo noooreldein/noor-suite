@@ -10,6 +10,8 @@ import * as backend from '../../lib/backend';
 import type { Role } from '../../lib/permissions';
 import { ROLE_LABEL, ALL_ROLES, MANAGER_UP } from '../../lib/permissions';
 import { fmtDate } from '../../lib/dates';
+import { seatLimit, canAdd } from '../../lib/license';
+import { LimitBanner } from '../../components/system/LicenseLock';
 
 export function TeamPage() {
   const { data, toast } = useStore();
@@ -25,7 +27,13 @@ export function TeamPage() {
 
   useEffect(() => { if (data.settings) void 0; }, [data.settings]);
 
+  const seatCap = seatLimit();
+  const seatsUsed = members.length + invites.filter((i: any) => !i.used).length;
+  const atSeatLimit = seatCap !== null && seatsUsed >= seatCap;
+
   const createInvite = async () => {
+    const gate = canAdd('seats', seatsUsed);
+    if (!gate.ok) return toast(gate.message!, 'err');
     const code = await backend.createInvite(inviteRole);
     if (!code) return toast('تعذر إنشاء الدعوة', 'err');
     setNewCode(code);
@@ -34,6 +42,8 @@ export function TeamPage() {
 
   const joinByCode = async () => {
     if (!joinCode.trim()) return;
+    const seatGate = canAdd('seats', members.length);
+    if (!seatGate.ok) return toast(seatGate.message!, 'err');
     const orgId = await backend.joinOrg(joinCode);
     if (!orgId) return toast('الكود غير صالح أو منتهي الصلاحية', 'err');
     localStorage.setItem('ns_active_org', orgId);
@@ -108,6 +118,9 @@ export function TeamPage() {
         </div></div>
       )}
 
+      {atSeatLimit && (
+        <LimitBanner>وصلت لحد المستخدمين في باقتك ({seatCap}) — المستخدمون {seatsUsed} من {seatCap}.</LimitBanner>
+      )}
       <div className="card">
         <div className="card-head"><h3>أعضاء الفريق</h3>
           {isOwner && <Button size="sm" variant="outline" onClick={() => { setRenaming(org.name); setName(org.name); }}>تغيير اسم الشركة</Button>}

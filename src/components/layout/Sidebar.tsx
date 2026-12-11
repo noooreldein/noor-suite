@@ -5,6 +5,7 @@ import { useT } from '../../i18n/I18n';
 import { useOrg } from '../../org/Org';
 import { canAccess, ROLE_LABEL } from '../../lib/permissions';
 import type { Role } from '../../lib/permissions';
+import { moduleAllowed } from '../../lib/license';
 
 interface Props { route: RoutePath; onNavigate: (p: RoutePath) => void; }
 
@@ -49,6 +50,7 @@ export function Sidebar({ route, onNavigate }: Props) {
                   <a key={p} className={`side-link ${route === p ? 'active' : ''}`} onClick={() => onNavigate(p)}>
                     <span style={{ width: 18, textAlign: 'center' }}>{icons[p] ?? '☺'}</span>
                     {routes.find(r => r.path === p)!.title}
+                    {!moduleAllowed(p) && <span style={{ marginInlineStart: 'auto', fontSize: 10, opacity: .65 }}>🔒</span>}
                   </a>
                 ))}
               </div>

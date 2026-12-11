@@ -5,6 +5,8 @@ import { Modal } from '../../components/ui/Modal';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { bstock, branchName } from '../../lib/branches';
+import { branchLimit, canAdd } from '../../lib/license';
+import { LimitBanner } from '../../components/system/LicenseLock';
 
 export function BranchesModal({ onClose }: { onClose: () => void }) {
   const { data, add, update, remove, toast, branch, setBranch } = useStore();
@@ -18,6 +20,8 @@ export function BranchesModal({ onClose }: { onClose: () => void }) {
     const n = name.trim();
     if (!n) return toast('اكتب اسم الفرع', 'err');
     if (data.branches.some(b => b.name === n)) return toast('الاسم مستخدم بالفعل', 'err');
+    const gate = canAdd('branches', data.branches.length + 1); // + the main branch
+    if (!gate.ok) return toast(gate.message!, 'err');
     add('branches', { name: n, createdAt: new Date().toISOString() });
     setName('');
     toast('تم إضافة الفرع ✓');
@@ -40,6 +44,13 @@ export function BranchesModal({ onClose }: { onClose: () => void }) {
 
   return (
     <Modal title="إدارة الفروع" onClose={onClose} width={560}>
+      {(() => {
+        const cap = branchLimit();
+        const used = data.branches.length + 1;
+        return cap !== null && used >= cap
+          ? <LimitBanner>وصلت لحد الفروع في باقتك ({cap}) — الفروع المستخدمة {used} من {cap}.</LimitBanner>
+          : null;
+      })()}
       <div className="row" style={{ gap: 8 }}>
         <input placeholder="اسم الفرع الجديد (مثال: فرع الإسكندرية)" value={name} onChange={e => setName(e.target.value)}
           onKeyDown={e => e.key === 'Enter' && create()} />

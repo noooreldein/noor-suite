@@ -28,6 +28,8 @@ import { AuthScreen } from './components/system/AuthScreen';
 import * as backend from './lib/backend';
 import { detectConflicts, logSync } from './lib/sync';
 import { ErrorBoundary } from './components/system/ErrorBoundary';
+import { ModuleLock } from './components/system/LicenseLock';
+import { moduleAllowed } from './lib/license';
 
 function Toasts() {
   const { toasts } = useStore();
@@ -132,7 +134,7 @@ function Shell() {
       <main className="main-area">
         <Topbar title={title} />
         <div style={{ position: 'fixed', top: 14, insetInlineEnd: 256, zIndex: 60 }}><NotificationCenter /></div>
-        <Page />
+        {moduleAllowed(route) ? <Page /> : <ModuleLock route={route} title={title} />}
         <Toasts />
       </main>
     </div>

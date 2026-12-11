@@ -9,6 +9,7 @@ import { Tabs } from '../../components/ui/Tabs';
 import { download } from '../../lib/csv';
 import { readSyncLog, clearSyncLog, logSync } from '../../lib/sync';
 import * as db from '../../lib/db';
+import { LicenseCard } from './LicenseCard';
 
 function CloudStatus() {
   const [email, setEmail] = useState<string | null>(null);
@@ -48,6 +49,7 @@ export function SettingsPage() {
       <div className="toolbar">
         <Tabs active={tab} onChange={setTab} tabs={[
           { key: 'company', label: 'بيانات الشركة' },
+          { key: 'license', label: 'الترخيص' },
           { key: 'backup', label: 'نسخ احتياطي' },
           { key: 'about', label: 'عن النظام' },
         ]} />
@@ -131,6 +133,8 @@ export function SettingsPage() {
           </div>
         </div>
       )}
+
+      {tab === 'license' && <LicenseCard />}
 
       {tab === 'about' && (
         <div className="card" style={{ maxWidth: 560 }}>
