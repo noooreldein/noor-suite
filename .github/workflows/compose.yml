@@ -61,6 +61,9 @@ jobs:
           set -eu
           set -a; . ./.env; set +a
 
+          echo "== the storage gateway is ready and the bucket exists"
+          docker compose run --rm --no-deps -T files-init
+
           echo "== a real file, uploaded to the bucket"
           head -c 1048576 /dev/urandom > /tmp/real-file.bin
           before=$(sha256sum /tmp/real-file.bin | cut -d' ' -f1)
