@@ -68,6 +68,15 @@ p.sub{margin:0 0 20px;color:var(--muted);font-size:13.5px}
 </style>
 </head>
 <body>
+<script>
+  /* The gate is refusing to serve the app. A service worker from an earlier
+     session must not hide this screen or keep a cached shell alive, so drop
+     both before anything else runs. */
+  try {
+    if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistrations().then(function (rs) { rs.forEach(function (r) { r.unregister(); }); }).catch(function () {});
+    if (window.caches) caches.keys().then(function (ks) { ks.forEach(function (k) { caches.delete(k); }); }).catch(function () {});
+  } catch (e) {}
+</script>
 <form class="card" id="f" onsubmit="return submitCode(event)">
   <div class="brand"><div class="mark">M</div><div><b>مدار</b><span>MADAR — أنظمة إدارة</span></div></div>
   ${blocked ? blockedBox : codeForm}

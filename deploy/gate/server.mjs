@@ -24,6 +24,10 @@ const SUPPORT = process.env.SUPPORT_WHATSAPP || '201094708407';
 const APP_VERSION = process.env.APP_VERSION || '3.2.0';
 const GRACE_DAYS = Number(process.env.OFFLINE_GRACE_DAYS || 7);
 const HEARTBEAT_MS = Number(process.env.HEARTBEAT_HOURS || 6) * 3600e3;
+// Revocation must not wait for the 6-hour heartbeat: before serving a page the
+// gate re-checks with the license service at most once every few minutes.
+const CHECK_MS = Number(process.env.CHECK_MINUTES || 5) * 60e3;
+let lastCheck = 0;
 // Optional upstreams: the gate can sit in front of the data stack (PostgREST)
 // and auth (Supabase Auth) so a single origin serves the whole product.
 const REST_URL = (process.env.REST_URL || '').replace(/\/+$/, '');
@@ -96,7 +100,7 @@ async function callApi(route, payload) {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(payload),
-    signal: AbortSignal.timeout(15000),
+    signal: AbortSignal.timeout(8000),
   });
   const body = await res.json().catch(() => ({}));
   return { status: res.status, body };
@@ -131,6 +135,7 @@ async function activate(rawCode) {
 }
 
 async function heartbeat() {
+  lastCheck = Date.now();
   const saved = readJson(LICENSE_FILE);
   const lic = verifySaved(saved);
   if (!lic) return;
@@ -251,7 +256,14 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, status());
   }
 
-  const st = status();
+  let st = status();
+  // A page request is the moment a stale license would be visible, so refresh
+  // it here when the last check is old. Assets and state calls stay cheap.
+  const isPage = req.method === 'GET' && (p === '/' || !path.extname(p));
+  if (ENFORCE && st.valid && isPage && Date.now() - lastCheck > CHECK_MS) {
+    await heartbeat();
+    st = status();
+  }
   if (ENFORCE && !st.valid) {
     const wantsHtml = req.method === 'GET' && (req.headers.accept || '').includes('text/html');
     if (wantsHtml) return sendActivation(res, st, 200);
