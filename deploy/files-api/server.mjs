@@ -72,6 +72,9 @@ function sigv4(method, key, bodyHash, extra = {}) {
   };
 }
 
+// a storage call that never answers must not hold a customer's upload open
+const withDeadline = (ms) => AbortSignal.timeout(ms);
+
 const json = (res, code, obj) => {
   const body = JSON.stringify(obj);
   res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'content-length': Buffer.byteLength(body) });
@@ -109,7 +112,7 @@ const server = http.createServer(async (req, res) => {
       const name = safeName(url.searchParams.get('name'));
       const key = `org/${org}/${id}/${name}`;
       const signed = sigv4('PUT', key, sha256(body), { 'content-type': req.headers['content-type'] || 'application/octet-stream' });
-      const put = await fetch(signed.url, { method: 'PUT', headers: signed.headers, body });
+      const put = await fetch(signed.url, { method: 'PUT', headers: signed.headers, body, signal: withDeadline(30000) });
       if (!put.ok) return json(res, 502, { ok: false, code: 'storage_failed', status: put.status });
 
       const row = { id, org_id: org, user_id: claims.sub, key, filename: name,
@@ -137,7 +140,7 @@ const server = http.createServer(async (req, res) => {
       if (!Array.isArray(rows) || !rows.length) return json(res, 404, { ok: false, code: 'not_found' });
       const row = rows[0];
       const signed = sigv4('GET', row.key, sha256(''));
-      const got = await fetch(signed.url, { headers: signed.headers });
+      const got = await fetch(signed.url, { headers: signed.headers, signal: withDeadline(30000) });
       if (!got.ok) return json(res, 502, { ok: false, code: 'storage_failed', status: got.status });
       const buf = Buffer.from(await got.arrayBuffer());
       res.writeHead(200, {
