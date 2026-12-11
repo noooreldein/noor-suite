@@ -56,7 +56,13 @@ jobs:
         run: sh tests/e2e/compose-smoke.sh http://localhost:8080
 
       - name: The file door — upload, read back, and the refusals
-        run: sh tests/e2e/compose-files.sh http://localhost:8080
+        working-directory: deploy
+        run: |
+          set -eu
+          # the storage gateway takes a while to accept S3 on a cold runner; the
+          # bucket init waits for it, so wait for the bucket init
+          docker compose run --rm --no-deps -T files-init
+          cd .. && sh tests/e2e/compose-files.sh http://localhost:8080
 
       - name: Dump -> wipe -> restore brings back a real uploaded file
         working-directory: deploy
