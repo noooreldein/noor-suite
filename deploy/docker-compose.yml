@@ -116,6 +116,13 @@ services:
       JWT_SECRET: ${JWT_SECRET}
       POSTGREST_URL: http://rest:3000
       MAX_FILE_BYTES: ${MAX_FILE_BYTES:-10485760}
+    healthcheck:
+      # the service answers 401 to a request with no session: that is proof it
+      # is the door and it is serving
+      test: ["CMD-SHELL", "wget -q -O- http://127.0.0.1:8090/files/health 2>&1 | grep -q unauthorized"]
+      interval: 3s
+      timeout: 3s
+      retries: 60
 
   # one shot: creates the private bucket and exits
   files-init:

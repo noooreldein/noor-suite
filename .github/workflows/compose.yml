@@ -62,6 +62,8 @@ jobs:
           # the storage gateway takes a while to accept S3 on a cold runner; the
           # bucket init waits for it, so wait for the bucket init
           docker compose run --rm --no-deps -T files-init
+          # and wait until the door itself reports healthy
+          docker compose up -d --wait files-api || docker compose up -d --wait --force-recreate files-api
           cd .. && sh tests/e2e/compose-files.sh http://localhost:8080
 
       - name: Dump -> wipe -> restore brings back a real uploaded file
