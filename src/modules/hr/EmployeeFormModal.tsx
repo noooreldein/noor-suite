@@ -10,6 +10,7 @@ export function EmployeeFormModal({ id, onClose }: { id: string | null; onClose:
   const [form, setForm] = useState({
     name: e?.name ?? '', role: e?.role ?? '', department: e?.department ?? '',
     phone: e?.phone ?? '', salary: e?.salary ?? 0, hiredAt: e?.hiredAt ?? today(),
+    allowances: e?.allowances ?? 0, deductions: e?.deductions ?? 0, leaveBalance: e?.leaveBalance ?? 21,
   });
   const set = (k: string, v: any) => setForm(f => ({ ...f, [k]: v }));
 
@@ -20,7 +21,10 @@ export function EmployeeFormModal({ id, onClose }: { id: string | null; onClose:
         <div><label className="field">الوظيفة</label><input value={form.role} onChange={ev => set('role', ev.target.value)} /></div>
         <div><label className="field">القسم</label><input value={form.department} onChange={ev => set('department', ev.target.value)} /></div>
         <div><label className="field">الهاتف</label><input value={form.phone} onChange={ev => set('phone', ev.target.value)} /></div>
-        <div><label className="field">الراتب</label><input type="number" value={form.salary} onChange={ev => set('salary', Number(ev.target.value) || 0)} /></div>
+        <div><label className="field">الراتب الأساسي</label><input type="number" value={form.salary} onChange={ev => set('salary', Number(ev.target.value) || 0)} /></div>
+        <div><label className="field">البدلات</label><input type="number" value={form.allowances} onChange={ev => set('allowances', Number(ev.target.value) || 0)} /></div>
+        <div><label className="field">خصم ثابت</label><input type="number" value={form.deductions} onChange={ev => set('deductions', Number(ev.target.value) || 0)} /></div>
+        <div><label className="field">رصيد الإجازات (أيام)</label><input type="number" value={form.leaveBalance} onChange={ev => set('leaveBalance', Number(ev.target.value) || 0)} /></div>
         <div><label className="field">تاريخ التعيين</label><input type="date" value={form.hiredAt} onChange={ev => set('hiredAt', ev.target.value)} /></div>
       </div>
       <div className="modal-actions">

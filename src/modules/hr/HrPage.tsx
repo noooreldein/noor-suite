@@ -11,6 +11,7 @@ import { num } from '../../lib/format';
 import { today } from '../../lib/dates';
 import { EmployeeFormModal } from './EmployeeFormModal';
 import { AttendancePanel } from './AttendancePanel';
+import { PayrollPanel } from './PayrollPanel';
 
 export function HrPage() {
   const { data, remove, toast, update, add } = useStore();
@@ -42,6 +43,7 @@ export function HrPage() {
         <Tabs active={tab} onChange={setTab} tabs={[
           { key: 'roster', label: 'الموظفون' },
           { key: 'attendance', label: `الحضور (${attToday.length})` },
+          { key: 'payroll', label: 'المرتبات والسلف' },
         ]} />
         <div className="grow" />
         {tab === 'roster' && <Button onClick={() => setEditing('new')}>+ موظف جديد</Button>}
@@ -69,6 +71,7 @@ export function HrPage() {
       )}
 
       {tab === 'attendance' && <AttendancePanel onMark={mark} />}
+      {tab === 'payroll' && <PayrollPanel />}
 
       {editing && <EmployeeFormModal id={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
       {confirmId && (

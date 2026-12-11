@@ -23,6 +23,9 @@ export interface DBData {
   accounts: any[];
   journals: any[];
   companySettings: any[];
+  payrollRuns: any[];
+  advances: any[];
+  leaves: any[];
   settings: any;
   meta: { version: number; seededAt?: string; legacyMigrated?: boolean };
 }
@@ -63,6 +66,9 @@ export function empty(): DBData {
     accounts: DEFAULT_COA.map(a => ({ ...a, createdAt: new Date().toISOString() })),
     journals: [],
     companySettings: [],
+    payrollRuns: [],
+    advances: [],
+    leaves: [],
     settings: null,
     meta: { version: 2 },
   };
@@ -84,6 +90,13 @@ export function normalize(data: any): DBData {
   // ensure a chart of accounts always exists (structural data, not mock data)
   if (!out.accounts.length) {
     out.accounts = DEFAULT_COA.map(a => ({ ...a, id: a.id, createdAt: new Date().toISOString() }));
+  } else {
+    // a later release may add an account (1105 سلف الموظفين): postings to a code
+    // that is missing from the chart balance arithmetically but vanish from the
+    // trial balance, so any default account the company lacks is added back
+    const have = new Set(out.accounts.map((a: any) => a.code));
+    const missing = DEFAULT_COA.filter(a => !have.has(a.code));
+    if (missing.length) out.accounts = [...out.accounts, ...missing.map(a => ({ ...a, createdAt: new Date().toISOString() }))];
   }
   // one-time migration: legacy single-sided ledger -> balanced journal entries
   if (out.ledger.length && !out.meta.legacyMigrated) {

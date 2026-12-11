@@ -24,7 +24,10 @@ export type Collection =
   | 'accounts'
   | 'journals'
   | 'branches'
-  | 'companySettings';
+  | 'companySettings'
+  | 'payrollRuns'
+  | 'advances'
+  | 'leaves';
 
 export interface Settings {
   companyName: string;

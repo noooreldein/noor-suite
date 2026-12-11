@@ -97,9 +97,28 @@ if (await bodyHas('إعداد نظام إدارة الأعمال')) {
 note('onboarding names the company', await bodyHas('لوحة التحكم'));
 await shot('01-dashboard');
 
+// the app occasionally reloads itself (service worker claim); a detached frame
+// must not end the run, so navigation retries once the page is back
+async function resync() {
+  for (let i = 0; i < 5; i++) {
+    try {
+      await page.goto(BASE, { waitUntil: 'networkidle2' });
+      await sleep(1200);
+      return;
+    } catch { await sleep(800); }
+  }
+}
 const go = async route => {
-  await page.evaluate(r => { location.hash = '#/' + r; }, route);
-  await sleep(900);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      await page.evaluate(r => { location.hash = '#/' + r; }, route);
+      await sleep(900);
+      return;
+    } catch (e) {
+      console.log(`  (page went away, resyncing before ${route})`);
+      await resync();
+    }
+  }
 };
 
 // ---------------------------------------------------------------- inventory
@@ -486,12 +505,73 @@ await clickText('+ موظف جديد');
 await sleep(500);
 await fillLabel('الاسم', 'محمود عبد الله');
 await fillLabel('الوظيفة', 'صيدلي');
-await fillLabel('الراتب', '9000');
+await fillLabel('الراتب الأساسي', '9000');
 await clickText('حفظ');
 await sleep(900);
-note('hr: employee added', await bodyHas('محمود عبد الله'));
+// three employees, three different structures
+await clickText('+ موظف جديد');
+await sleep(500);
+await fillLabel('الاسم', 'هدى سالم');
+await fillLabel('الوظيفة', 'محاسب');
+await fillLabel('الراتب الأساسي', '6000');
+await fillLabel('البدلات', '500');
+await fillLabel('خصم ثابت', '250');
+await clickText('حفظ');
+await sleep(900);
+await clickText('+ موظف جديد');
+await sleep(500);
+await fillLabel('الاسم', 'كريم فؤاد');
+await fillLabel('الوظيفة', 'مساعد');
+await fillLabel('الراتب الأساسي', '4000');
+await fillLabel('البدلات', '300');
+await fillLabel('خصم ثابت', '100');
+await clickText('حفظ');
+await sleep(900);
+note('hr: three employees with different structures', await bodyHas('محمود عبد الله') && await bodyHas('هدى سالم') && await bodyHas('كريم فؤاد'));
 await shot('10-hr');
 
+// ---- payroll: one open advance, one monthly run, one payslip
+await clickText('المرتبات والسلف');
+await sleep(900);
+await clickText('+ سلفة');
+await sleep(700);
+const advFilled = await page.evaluate(() => {
+  const modal = document.querySelector('.modal');
+  if (!modal) return false;
+  const inp = modal.querySelector('input[type=number]');
+  if (!inp) return false;
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(inp, '1000');
+  inp.dispatchEvent(new Event('input', { bubbles: true }));
+  return true;
+});
+await sleep(400);
+await page.evaluate(() => {
+  const modal = document.querySelector('.modal');
+  const btn = modal && [...modal.querySelectorAll('button')].find(b => b.textContent.trim() === 'حفظ');
+  if (btn) btn.click();
+});
+await sleep(1100);
+const advSaved = await bodyHas('1,000');
+await shot('10b-payroll-advance');
+await page.evaluate(() => {
+  const sel = [...document.querySelectorAll('select')].find(x => [...x.options].some(o => o.textContent.includes('استحقاق')));
+  if (sel) { Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(sel, '2101'); sel.dispatchEvent(new Event('change', { bubbles: true })); }
+});
+await sleep(400);
+await clickText('تشغيل المرتب');
+await sleep(1800);
+// 9000 - 1000 advance + (6000+500-250) + (4000+300-100) = 18,450
+note('payroll: an advance is recorded and recovered from the month', advFilled && advSaved, 'advance 1,000');
+note('payroll: the month runs and the net total matches the hand calculation', await bodyHas('18,450'), 'expected 18,450');
+await shot('10c-payroll-run');
+await go('accounting');
+await sleep(900);
+note('payroll: the run posts one entry to salaries', await bodyHas('مرتبات شهر') && await bodyHas('18,450'), '');
+await shot('10d-payroll-journal');
+await go('hr');
+await sleep(900);
+await clickText('المرتبات والسلف');
+await sleep(900);
 await go('projects');
 await clickText('+ مهمة جديدة');
 await sleep(500);
@@ -509,6 +589,28 @@ for (const r of ['reports', 'bi', 'calendar', 'settings', 'team', 'dashboard']) 
 }
 note('all screens render without a crash', errors.length === 0, errors.slice(0, 2).join(' | '));
 
+
+// ---- the payslip, checked last so nothing after it depends on the page
+await go('hr');
+await sleep(800);
+await clickText('المرتبات والسلف');
+await sleep(900);
+try {
+  const slipOpened = await page.evaluate(() => {
+    window.__printed = [];
+    window.open = () => ({ document: { write: (h) => window.__printed.push(h), close: () => {} } });
+    const row = [...document.querySelectorAll('tbody tr')][0];
+    const btn = row && [...row.querySelectorAll('button')].find(b => b.textContent.includes('قسيمة'));
+    if (!btn) return false;
+    btn.click();
+    return true;
+  });
+  await sleep(700);
+  const slip = await page.evaluate(() => (window.__printed?.[0] ?? '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '));
+  note('payroll: a payslip prints with the name and the month', slipOpened && /محمود/.test(slip) && /2026-12/.test(slip), slip.slice(0, 100));
+} catch (e) {
+  note('payroll: a payslip prints with the name and the month', false, String(e).slice(0, 80));
+}
 await browser.close();
 
 const failed = results.filter(r => !r.ok);

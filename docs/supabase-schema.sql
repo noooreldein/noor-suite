@@ -528,3 +528,38 @@ CREATE POLICY ns_delete ON public.ns_company_settings FOR DELETE USING (
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.ns_company_settings TO authenticated;
 GRANT SELECT ON public.ns_company_settings TO anon;
+
+-- =============================================================================
+-- 7) payroll, advances and leave — one row shape like every other collection
+-- =============================================================================
+DO $$
+DECLARE t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['ns_payroll_runs','ns_advances','ns_leaves'] LOOP
+    EXECUTE format('CREATE TABLE IF NOT EXISTS public.%I (
+      id text PRIMARY KEY,
+      user_id uuid NOT NULL DEFAULT auth.uid(),
+      org_id text,
+      data jsonb NOT NULL,
+      created_at timestamptz DEFAULT now(),
+      updated_at timestamptz DEFAULT now())', t);
+    EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t);
+    EXECUTE format('DROP TRIGGER IF EXISTS ns_touch ON public.%I', t);
+    EXECUTE format('CREATE TRIGGER ns_touch BEFORE UPDATE ON public.%I
+      FOR EACH ROW EXECUTE FUNCTION public.ns_touch()', t);
+    EXECUTE format('DROP POLICY IF EXISTS ns_select ON public.%I', t);
+    EXECUTE format('CREATE POLICY ns_select ON public.%I FOR SELECT USING (
+      (org_id IS NULL AND user_id = auth.uid()) OR org_id IN (SELECT public.ns_my_orgs()))', t);
+    -- salaries are not for every role: only the owner and managers write them
+    EXECUTE format('DROP POLICY IF EXISTS ns_insert ON public.%I', t);
+    EXECUTE format('CREATE POLICY ns_insert ON public.%I FOR INSERT WITH CHECK (
+      org_id IN (SELECT public.ns_orgs_with_roles(''{owner,manager}'')) OR (org_id IS NULL AND user_id = auth.uid()))', t);
+    EXECUTE format('DROP POLICY IF EXISTS ns_update ON public.%I', t);
+    EXECUTE format('CREATE POLICY ns_update ON public.%I FOR UPDATE USING (
+      org_id IN (SELECT public.ns_orgs_with_roles(''{owner,manager}'')) OR (org_id IS NULL AND user_id = auth.uid()))', t);
+    EXECUTE format('DROP POLICY IF EXISTS ns_delete ON public.%I', t);
+    EXECUTE format('CREATE POLICY ns_delete ON public.%I FOR DELETE USING (
+      org_id IN (SELECT public.ns_orgs_with_roles(''{owner,manager}'')) OR (org_id IS NULL AND user_id = auth.uid()))', t);
+    EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON public.%I TO authenticated', t);
+  END LOOP;
+END $$;

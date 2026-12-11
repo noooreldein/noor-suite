@@ -22,6 +22,7 @@ export const DEFAULT_COA: Acct[] = [
   { id: 'acc_1102', code: '1102', name: 'البنك / بطاقات', type: 'asset', parent: '11' },
   { id: 'acc_1103', code: '1103', name: 'المخزون', type: 'asset', parent: '11' },
   { id: 'acc_1104', code: '1104', name: 'العملاء (مدينون)', type: 'asset', parent: '11' },
+  { id: 'acc_1105', code: '1105', name: 'سلف الموظفين', type: 'asset', parent: '11' },
   { id: 'acc_12', code: '12', name: 'الأصول الثابتة', type: 'asset', parent: '1', isGroup: true },
   { id: 'acc_1201', code: '1201', name: 'أثاث ومفروشات', type: 'asset', parent: '12' },
   { id: 'acc_1202', code: '1202', name: 'أجهزة ومعدات', type: 'asset', parent: '12' },

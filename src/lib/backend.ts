@@ -17,8 +17,8 @@ let mode: Mode = 'local';
 export const getMode = () => mode;
 export const setMode = (m: Mode) => { mode = m; };
 
-export type Coll = 'products' | 'partners' | 'invoices' | 'leads' | 'employees' | 'attendance' | 'tasks' | 'ledger' | 'purchaseOrders' | 'notifications' | 'stockMoves' | 'shifts' | 'accounts' | 'journals' | 'branches' | 'companySettings';
-const COLLS: Coll[] = ['products', 'partners', 'invoices', 'leads', 'employees', 'attendance', 'tasks', 'ledger', 'purchaseOrders', 'notifications', 'stockMoves', 'shifts', 'accounts', 'journals', 'branches', 'companySettings'];
+export type Coll = 'products' | 'partners' | 'invoices' | 'leads' | 'employees' | 'attendance' | 'tasks' | 'ledger' | 'purchaseOrders' | 'notifications' | 'stockMoves' | 'shifts' | 'accounts' | 'journals' | 'branches' | 'companySettings' | 'payrollRuns' | 'advances' | 'leaves';
+const COLLS: Coll[] = ['products', 'partners', 'invoices', 'leads', 'employees', 'attendance', 'tasks', 'ledger', 'purchaseOrders', 'notifications', 'stockMoves', 'shifts', 'accounts', 'journals', 'branches', 'companySettings', 'payrollRuns', 'advances', 'leaves'];
 
 export type Role = 'owner' | 'manager' | 'accountant' | 'cashier' | 'warehouse' | 'sales';
 export interface OrgInfo { id: string; name: string; role: Role; }
@@ -182,6 +182,17 @@ export async function ensureStructure(data: DBData): Promise<DBData> {
   if (!accounts.length) {
     accounts = DEFAULT_COA.map(a => ({ ...a, id: `${orgId}_${a.id}`, createdAt: now }));
     for (const a of accounts) await upsert('accounts', a);
+  } else {
+    // a newer release can add a default account (1105 سلف الموظفين). An
+    // existing company must get it too, or those postings fall out of the
+    // trial balance — the exact hole the chart fix closed in December.
+    const have = new Set(accounts.map((a: any) => a.code));
+    const missing = DEFAULT_COA.filter(a => !have.has(a.code));
+    if (missing.length) {
+      const added = missing.map(a => ({ ...a, id: `${orgId}_${a.id}`, createdAt: now }));
+      for (const a of added) await upsert('accounts', a);
+      accounts = [...accounts, ...added];
+    }
   }
   let branches = data.branches ?? [];
   if (!branches.length) {
