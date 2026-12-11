@@ -7,6 +7,7 @@ import { today } from '../../lib/dates';
 import { saleLines, purchaseLines } from '../../lib/accounting';
 import { total as calcTotal } from '../../lib/money';
 import { bstock, stockAfter } from '../../lib/branches';
+import { dueDateFor } from '../../lib/receivables';
 import { packOf, factorOf, priceOf, unitLabel, baseUnitName, toBaseQty, maxSellable } from '../../lib/units';
 import type { UnitKey } from '../../lib/units';
 
@@ -54,6 +55,9 @@ export function InvoiceFormModal({ kind, onClose }: { kind: 'sale' | 'purchase';
     runOperation(() => {
       const invId = add('invoices', {
       kind, partnerId, date, status, branchId: kind === 'sale' ? branch : undefined,
+      // a sale on credit falls due 14 days after issue unless the customer has
+      // their own terms (the aging report counts from this date)
+      dueDate: kind === 'sale' ? dueDateFor(date, Number(data.partners.find((x: any) => x.id === partnerId)?.paymentTerms ?? 14)) : undefined,
       items: resolved.map(r => ({
         productId: r.productId, name: r.name, qty: r.qty, price: r.price,
         unit: r.unitName, factor: r.factor, baseQty: r.baseQty,

@@ -2,6 +2,9 @@
 import { useMemo, useState } from 'react';
 import { useStore } from '../../store/AppStore';
 import { Tabs } from '../../components/ui/Tabs';
+import { Table } from '../../components/ui/Table';
+import { agingReport, statementFor, dueDateFor } from '../../lib/receivables';
+import { today } from '../../lib/dates';
 import { BarChart } from '../../components/charts/BarChart';
 import { LineChart } from '../../components/charts/LineChart';
 import { DonutChart } from '../../components/charts/DonutChart';
@@ -15,6 +18,10 @@ import { Button } from '../../components/ui/Button';
 export function ReportsPage() {
   const { data } = useStore();
   const [tab, setTab] = useState('sales');
+  const [asOf, setAsOf] = useState(today());
+  const [openClient, setOpenClient] = useState<string | null>(null);
+  const aging = useMemo(() => agingReport(data.invoices, data.partners, asOf), [data.invoices, data.partners, asOf]);
+  const cur = data.settings?.currency ?? 'ج.م';
 
   const sales = data.invoices.filter(i => i.kind === 'sale');
   const purchases = data.invoices.filter(i => i.kind === 'purchase');
@@ -52,10 +59,81 @@ export function ReportsPage() {
           { key: 'sales', label: 'المبيعات والأرباح' },
           { key: 'inventory', label: 'المخزون' },
           { key: 'hr', label: 'الموظفون' },
+          { key: 'aging', label: 'أعمار الديون' },
         ]} />
         <div className="grow" />
         <Button variant="outline" onClick={printSales}>🖨 طباعة التقرير</Button>
       </div>
+
+      {tab === 'aging' && (
+        <>
+          <div className="toolbar">
+            <div className="row" style={{ gap: 8, alignItems: 'flex-end' }}>
+              <div>
+                <label className="field">التقرير بتاريخ</label>
+                <input type="date" value={asOf} onChange={e => setAsOf(e.target.value || today())} />
+              </div>
+            </div>
+            <div className="grow" />
+            <Button variant="outline" onClick={() => printHTML('أعمار الديون', `
+              <h1>أعمار الديون — ${data.settings.companyName}</h1>
+              <div class="muted">بتاريخ ${asOf}</div>
+              <table><thead><tr><th>العميل</th><th>الإجمالي</th><th>متأخر</th><th>0-30</th><th>31-60</th><th>61-90</th><th>90+</th></tr></thead><tbody>
+              ${aging.clients.map(c => `<tr><td>${c.partnerName}</td><td>${num(c.total)}</td><td>${num(c.late)}</td><td>${num(c.buckets.d0)}</td><td>${num(c.buckets.d31)}</td><td>${num(c.buckets.d61)}</td><td>${num(c.buckets.d90)}</td></tr>`).join('')}
+              </tbody><tfoot><tr><th>الإجمالي</th><th>${num(aging.total)}</th><th></th><th>${num(aging.buckets.d0)}</th><th>${num(aging.buckets.d31)}</th><th>${num(aging.buckets.d61)}</th><th>${num(aging.buckets.d90)}</th></tr></tfoot></table>`)}>🖨 طباعة</Button>
+          </div>
+
+          <div className="kpis">
+            <StatCard label="0-30 يوم" value={num(aging.buckets.d0)} sub={cur} tone="green" />
+            <StatCard label="31-60 يوم" value={num(aging.buckets.d31)} sub={cur} tone="amber" />
+            <StatCard label="61-90 يوم" value={num(aging.buckets.d61)} sub={cur} tone="red" />
+            <StatCard label="أكتر من 90" value={num(aging.buckets.d90)} sub={cur} tone="red" />
+          </div>
+
+          <div className="card">
+            <div className="card-head"><h3>الديون حسب العميل — {num(aging.total)} {cur}</h3></div>
+            <Table cols={['العميل', 'الإجمالي', 'متأخر', '0-30', '31-60', '61-90', '90+', '']}
+              rows={aging.clients} empty="مفيش ديون مفتوحة — كل الفواتير مدفوعة"
+              render={(c: any) => [
+                <b key="n">{c.partnerName}</b>,
+                <span key="t" className="mono">{num(c.total)}</span>,
+                <span key="l" className="mono" style={{ color: c.late > 0 ? 'var(--red)' : undefined }}>{num(c.late)}</span>,
+                <span key="a" className="mono">{num(c.buckets.d0)}</span>,
+                <span key="b" className="mono">{num(c.buckets.d31)}</span>,
+                <span key="c" className="mono">{num(c.buckets.d61)}</span>,
+                <span key="d" className="mono">{num(c.buckets.d90)}</span>,
+                <div key="x" className="row">
+                  <Button size="sm" variant="outline" onClick={() => setOpenClient(openClient === c.partnerId ? null : c.partnerId)}>
+                    {openClient === c.partnerId ? 'إغلاق' : 'الفواتير'}
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => {
+                    const st = statementFor(data.invoices, c.partnerId);
+                    printHTML('كشف حساب', `
+                      <h1>كشف حساب — ${c.partnerName}</h1>
+                      <div class="muted">${data.settings.companyName} · بتاريخ ${asOf}</div>
+                      <table><thead><tr><th>التاريخ</th><th>الاستحقاق</th><th>القيمة</th><th>المتبقي</th></tr></thead><tbody>
+                      ${st.rows.map(r => `<tr><td>${r.date}</td><td>${r.dueDate}</td><td>${num(r.total)}</td><td>${num(r.outstanding)}</td></tr>`).join('')}
+                      </tbody></table>
+                      <div class="tot"><span>الرصيد المستحق</span><span>${num(st.balance)} ${cur}</span></div>`);
+                  }}>كشف حساب</Button>
+                </div>,
+              ]} />
+            {openClient && (
+              <div className="card-body">
+                <Table cols={['الفاتورة', 'التاريخ', 'الاستحقاق', 'متأخر بأيام', 'المتبقي']}
+                  rows={aging.rows.filter(r => r.partnerId === openClient)}
+                  render={(r: any) => [
+                    <span key="r" className="mono">{r.ref}</span>,
+                    <span key="d" className="mono">{r.date}</span>,
+                    <span key="u" className="mono">{r.dueDate}</span>,
+                    <span key="l" className="mono" style={{ color: r.daysLate > 0 ? 'var(--red)' : 'var(--soft)' }}>{r.daysLate}</span>,
+                    <b key="o" className="mono">{num(r.outstanding)}</b>,
+                  ]} />
+              </div>
+            )}
+          </div>
+        </>
+      )}
 
       {tab === 'sales' && (
         <>

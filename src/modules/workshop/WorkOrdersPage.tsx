@@ -10,6 +10,7 @@ import { num } from '../../lib/format';
 import { today } from '../../lib/dates';
 import { bstock, stockAfter } from '../../lib/branches';
 import { saleLines } from '../../lib/accounting';
+import { dueDateFor } from '../../lib/receivables';
 import {
   woTotals, woStockOut, woCogs, woInvoiceItems, canDeliver, isClosed,
   nextStatus, WO_STATUS_LABEL, WO_STATUS_TONE, type WoStatus,
@@ -46,6 +47,7 @@ export function WorkOrdersPage() {
     runOperation(() => {
       add('invoices', {
         id: invId, kind: 'sale', partnerId: wo.customerId, date: today(), status: 'paid',
+        dueDate: dueDateFor(today(), Number(data.partners.find((p: any) => p.id === wo.customerId)?.paymentTerms ?? 14)),
         items: woInvoiceItems(wo.parts ?? [], wo.labor ?? []),
         total: t.total, vat: t.vat, subtotal: t.subtotal, workOrderId: wo.id,
         note: `أمر تشغيل #${wo.number}`, branchId: branch,

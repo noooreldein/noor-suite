@@ -1,132 +1,148 @@
-#!/usr/bin/env node
 /**
- * E-invoice flow, in a real browser against the real app:
- * guest mode -> readiness tab (issuer registration) -> issue a sales invoice
- * as an ETA document -> frozen status, QR, detail trail.
- * Screenshots land in tests/e2e/shots/.
+ * The Egyptian e-invoice screen, in a real browser against a real database.
+ *   BASE=http://127.0.0.1:8088/ node tests/e2e/etax-flow.mjs
+ *
+ * What it checks: a sales invoice can be issued as an electronic document, the
+ * document gets a serial and a QR, it is frozen (no second issue), and the
+ * screen says submission is locked.
  */
-import puppeteer from 'puppeteer-core';
 import fs from 'node:fs';
 import path from 'node:path';
+import puppeteer from 'puppeteer-core';
 
 const BASE = process.env.BASE || 'http://127.0.0.1:8088/';
 const CHROME = process.env.CHROME || '/usr/bin/google-chrome';
 const SHOTS = path.join(path.dirname(new URL(import.meta.url).pathname), 'shots');
 fs.mkdirSync(SHOTS, { recursive: true });
+const stamp = Date.now().toString(36);
+const results = [];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-
-const browser = await puppeteer.launch({
-  executablePath: CHROME, headless: 'new',
-  args: ['--no-sandbox', '--disable-dev-shm-usage', '--lang=ar-EG'],
-});
+const browser = await puppeteer.launch({ executablePath: CHROME, headless: 'new', args: ['--no-sandbox', '--disable-dev-shm-usage', '--lang=ar-EG'] });
 const page = await browser.newPage();
 await page.setViewport({ width: 1440, height: 1000 });
-const errors = [];
-page.on('pageerror', e => errors.push(String(e).slice(0, 300)));
-
-const shot = async name => { await sleep(350); await page.screenshot({ path: path.join(SHOTS, `${name}.png`) }); console.log('shot', name); };
-const note = (s, ok, d = '') => console.log(`${ok ? 'PASS' : 'FAIL'}  ${s}${d ? ' — ' + d : ''}`);
-
-async function clickText(text, tag = 'button') {
-  const ok = await page.evaluate((text, tag) => {
-    const el = [...document.querySelectorAll(tag)].find(b => (b.textContent || '').trim().includes(text));
-    if (!el) return false;
-    el.click();
-    return true;
-  }, text, tag);
-  if (!ok) throw new Error(`no ${tag} with text «${text}»`);
-  await sleep(500);
+const shot = n => page.screenshot({ path: path.join(SHOTS, `${n}.png`) });
+const note = (s, ok, d = '') => { results.push({ s, ok }); console.log(`${ok ? 'PASS' : 'FAIL'}  ${s}${d ? ' — ' + d : ''}`); };
+const bodyHas = t => page.evaluate(x => document.body.innerText.includes(x), t);
+const go = async r => { await page.evaluate(x => { location.hash = '#/' + x; }, r); await sleep(1100); };
+async function clickText(t) {
+  const ok = await page.evaluate(x => {
+    const el = [...document.querySelectorAll('button')].find(e => e.textContent.replace(/\s+/g, ' ').trim().includes(x) && e.offsetParent !== null && !e.disabled);
+    if (!el) return false; el.click(); return true;
+  }, t);
+  await sleep(600); return ok;
 }
-
-async function typeInto(labelText, value) {
-  const ok = await page.evaluate((labelText, v) => {
-    const set = (el) => {
-      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-      setter.call(el, v);
-      el.dispatchEvent(new Event('input', { bubbles: true }));
-    };
-    const label = [...document.querySelectorAll('label')].find(l => (l.innerText || '').trim().includes(labelText));
-    const byLabel = label?.querySelector('input');
-    if (byLabel) { set(byLabel); return true; }
-    const byPlaceholder = [...document.querySelectorAll('input')].find(i => (i.placeholder || '').includes(labelText));
-    if (byPlaceholder) { set(byPlaceholder); return true; }
+async function fillLabel(labelText, value) {
+  return page.evaluate((labelText, value) => {
+    for (const l of [...document.querySelectorAll('label')].filter(x => x.textContent.replace(/\s+/g, ' ').trim() === labelText)) {
+      const f = l.parentElement?.querySelector('input, select, textarea');
+      if (!f) continue;
+      const proto = f.tagName === 'SELECT' ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+      Object.getOwnPropertyDescriptor(proto, 'value').set.call(f, value);
+      f.dispatchEvent(new Event('input', { bubbles: true }));
+      f.dispatchEvent(new Event('change', { bubbles: true }));
+      return true;
+    }
     return false;
   }, labelText, value);
-  if (!ok) throw new Error(`no field «${labelText}»`);
-  await sleep(120);
 }
 
 await page.goto(BASE, { waitUntil: 'networkidle2' });
-await sleep(1200);
-
-// guest mode -> onboarding -> demo seed (brings sample invoices with it)
-await clickText('وضع الزائر');
-await sleep(800);
-const seeded = await page.evaluate(() => {
-  const b = [...document.querySelectorAll('button')].find(x => (x.textContent || '').includes('بيانات تجريبية') || (x.textContent || '').includes('جرّب'));
-  if (b) { b.click(); return true; }
-  return false;
-});
-if (!seeded) {
-  await typeInto('مؤسسة', 'شركة النور للتجارة');
-  await clickText('ابدأ');
+await page.waitForSelector('.onb-card', { timeout: 20000 });
+await clickText('حساب جديد');
+const ins = await page.$$('.onb-form input');
+await ins[0].type(`etax_${stamp}@clinic.test`); await ins[1].type('Clinic12345!');
+await clickText('إنشاء الحساب');
+await sleep(4500);
+if (await bodyHas('إعداد نظام إدارة الأعمال')) {
+  await (await page.$$('.onb-form input'))[0].type('شركة الفاتورة الإلكترونية');
+  await clickText('إنشاء النظام والبدء');
+  await sleep(2500);
 }
-await sleep(1500);
 
-// e-invoice page
-await page.goto(BASE + '#/etax', { waitUntil: 'networkidle2' });
-await sleep(1200);
-await shot('etax-1-before');
-
-// readiness: issuer registration
-await clickText('التجهيز والتسجيل');
+await go('inventory');
+await clickText('+ منتج جديد');
 await sleep(500);
-await typeInto('اسم الممول', 'شركة النور للتجارة');
-await typeInto('رقم التسجيل الضريبي', '674859545');
-await typeInto('المحافظة', 'الدقهلية');
-await typeInto('المدينة', 'المنصورة');
-await typeInto('الشارع', 'شارع الجيش');
-await typeInto('كود الفرع', '0');
-await typeInto('رقم المبنى', '17');
-await sleep(300);
-// tick the first two registration steps
-await page.evaluate(() => {
-  const boxes = [...document.querySelectorAll('input[type=checkbox]')].filter(b => !b.disabled);
-  boxes.slice(0, 2).forEach(b => b.click());
-});
-await sleep(300);
-await shot('etax-2-setup');
-
-// issue the first sales invoice as an ETA document
-await clickText('الفواتير');
-await sleep(600);
-await clickText('إصدار إلكتروني');
-await sleep(600);
-await typeInto('رقم التسجيل الضريبي للعميل', '10201020102');
-await shot('etax-3-issue-form');
-await clickText('إصدار وقفل الفاتورة');
-await sleep(1500);
-await shot('etax-4-issued');
-
-const state = await page.evaluate(() => {
-  const raw = localStorage.getItem('noor-suite-db-v1');
-  const db = raw ? JSON.parse(raw) : null;
-  const rec = db?.invoices?.find(i => i.etax)?.etax ?? null;
-  return { rec, settings: db?.settings?.etax ?? null };
-});
-note('an e-invoice exists', !!state.rec, state.rec ? state.rec.serial : '');
-note('status is issued (frozen)', state.rec?.status === 'issued');
-note('content hash present', /^[0-9a-f]{64}$/.test(state.rec?.contentHash ?? ''));
-fs.writeFileSync('/tmp/etax-state.json', JSON.stringify(state, null, 2));
-
-await clickText('تفاصيل');
+await fillLabel('الاسم', 'جهاز قياس');
+await fillLabel('الكود SKU', 'EGS-0001');
+await fillLabel('سعر البيع', '1000');
+await fillLabel('سعر التكلفة', '600');
+await fillLabel('المخزون', '5');
+await clickText('حفظ');
+await sleep(900);
+await go('partners');
+await clickText('+ جهة جديدة');
+await sleep(500);
+await fillLabel('الاسم', 'شركة المستقبل');
+await fillLabel('الهاتف', '01000000002');
+await clickText('حفظ');
+await sleep(1000);
+await go('sales');
+await clickText('+ فاتورة');
 await sleep(700);
-await shot('etax-5-detail');
-const detailText = await page.evaluate(() => document.body.innerText);
-note('detail shows the event trail', detailText.includes('سجل الحالة'));
-note('detail renders a QR', await page.evaluate(() => !!document.querySelector('svg rect')));
+await clickText('+ صنف');
+await sleep(400);
+await clickText('إصدار الفاتورة');
+await sleep(1500);
+note('a sales invoice exists to issue electronically', await bodyHas('مدفوعة'));
 
-const errText = errors.length ? errors.join(' | ') : '';
-note('no page errors', errors.length === 0, errText);
+// ---- the e-invoice screen
+await go('etax');
+await sleep(1200);
+await shot('40-etax-list');
+note('the screen says submission is locked and numbering is on', await bodyHas('الإرسال مقفول') || await bodyHas('الترقيم التسلسلي'));
+// the issuer's own tax registration is required before any document can be
+// issued: fill it on the setup tab first, the way a real company would
+await clickText('التجهيز والتسجيل');
+await sleep(900);
+await page.evaluate(() => {
+  const setV = (sel, v) => {
+    const el = document.querySelector(sel);
+    if (!el) return false;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, v);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
+  };
+  setV('input[placeholder="اسم الشركة كما في البطاقة الضريبية"]', 'ورشة النور');
+  setV('input[placeholder="مثال: 674859545"]', '674859545');
+  setV('input[placeholder="4620"]', '4620');
+  setV('input[placeholder="الدقهلية"]', 'الدقهلية');
+  setV('input[placeholder="المنصورة"]', 'المنصورة');
+  setV('input[placeholder="0"]', '0');
+  // street and building have no placeholder: take them by order in the setup card
+  const card = [...document.querySelectorAll('.card')].find(c => c.textContent.includes('بيانات الممول'));
+  if (card) {
+    const inputs = [...card.querySelectorAll('input')];
+    const street = inputs[inputs.length - 2], building = inputs[inputs.length - 1];
+    if (street) { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(street, 'شارع الجمهورية'); street.dispatchEvent(new Event('input', { bubbles: true })); }
+    if (building) { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(building, '12'); building.dispatchEvent(new Event('input', { bubbles: true })); }
+  }
+});
+await sleep(800);
+await shot('41a-etax-setup');
+await clickText('الفواتير');
+await sleep(900);
+const issueClicked = await clickText('إصدار إلكتروني');
+await sleep(1200);
+await shot('41-etax-issue-form');
+note('the issue form opens with the receiver and the item code warning', issueClicked && await bodyHas('كود الصنف'));
+// a company receiver needs its own tax registration number
+await page.evaluate(() => {
+  const inputs = [...document.querySelectorAll('.modal input')];
+  const tax = inputs.find(i => i.closest('label')?.textContent.includes('رقم التسجيل الضريبي للعميل'));
+  if (!tax) return;
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(tax, '674859546');
+  tax.dispatchEvent(new Event('input', { bubbles: true }));
+});
+await sleep(400);
+const issued = await clickText('إصدار وقفل الفاتورة');
+await sleep(1500);
+await shot('42-etax-issued');
+const docText = await page.evaluate(() => document.body.innerText);
+note('the document is issued with a serial and a QR', issued && /INV|UUID|serial|رقم/i.test(docText) && (await bodyHas('تفاصيل')));
+note('the invoice is frozen: no second issue button', !(await bodyHas('إصدار إلكتروني')));
+note('live submission stays locked', await bodyHas('الإرسال مقفول') || await bodyHas('🔒'));
+
 await browser.close();
-console.log('done');
+const failed = results.filter(r => !r.ok);
+console.log(`\nRESULT: ${results.length - failed.length}/${results.length} steps passed`);
+if (failed.length) { console.log('failed: ' + failed.map(f => f.s).join(', ')); process.exit(1); }

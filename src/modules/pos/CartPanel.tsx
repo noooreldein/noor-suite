@@ -8,6 +8,7 @@ import { total as calcTotal } from '../../lib/money';
 import { num } from '../../lib/format';
 import { today } from '../../lib/dates';
 import { saleLines } from '../../lib/accounting';
+import { dueDateFor } from '../../lib/receivables';
 import { packOf, factorOf, priceOf, unitLabel, baseUnitName, toBaseQty, maxSellable } from '../../lib/units';
 import type { UnitKey } from '../../lib/units';
 import { printHTML } from '../../lib/print';
@@ -75,6 +76,7 @@ export function CartPanel({ cart, setQty, setUnit, clear, shiftOpen, shiftId }: 
       items,
       total: net,
       status,
+      dueDate: dueDateFor(today(), Number(data.partners.find((p: any) => p.id === (partnerId || ''))?.paymentTerms ?? 14)),
       paymentMethod: method,
       collected: method === 'credit' ? paidNow : Math.min(paidNow, net),
       shiftId: shiftId,
