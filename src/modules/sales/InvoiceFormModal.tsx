@@ -7,6 +7,8 @@ import { today } from '../../lib/dates';
 import { saleLines, purchaseLines } from '../../lib/accounting';
 import { total as calcTotal } from '../../lib/money';
 import { bstock, stockAfter } from '../../lib/branches';
+import { packOf, factorOf, priceOf, unitLabel, baseUnitName, toBaseQty, maxSellable } from '../../lib/units';
+import type { UnitKey } from '../../lib/units';
 
 /** Line-item invoice builder with live stock validation. */
 export function InvoiceFormModal({ kind, onClose }: { kind: 'sale' | 'purchase'; onClose: () => void }) {
@@ -17,15 +19,22 @@ export function InvoiceFormModal({ kind, onClose }: { kind: 'sale' | 'purchase';
   const [partnerId, setPartnerId] = useState(partners[0]?.id ?? '');
   const [date, setDate] = useState(today());
   const [status, setStatus] = useState<'paid' | 'unpaid'>('paid');
-  const [lines, setLines] = useState<{ productId: string; qty: number }[]>([]);
+  const [lines, setLines] = useState<{ productId: string; qty: number; unit?: UnitKey }[]>([]);
 
-  const addLine = () => setLines(l => [...l, { productId: products[0]?.id ?? '', qty: 1 }]);
+  const addLine = () => setLines(l => [...l, { productId: products[0]?.id ?? '', qty: 1, unit: 'base' }]);
   const setLine = (i: number, patch: any) => setLines(l => l.map((x, xi) => xi === i ? { ...x, ...patch } : x));
 
   const resolved = lines.map(l => {
     const p = data.products.find((x: any) => x.id === l.productId)!;
-    const price = kind === 'sale' ? p?.price ?? 0 : p?.cost ?? 0;
-    return { ...l, name: p?.name ?? '', price, stock: bstock(p, branch) };
+    const unit: UnitKey = l.unit === 'pack' ? 'pack' : 'base';
+    const factor = factorOf(p, unit);
+    // sale: the unit's own price; purchase: the base cost × how many base units it holds
+    const price = kind === 'sale' ? priceOf(p, unit) : (Number(p?.cost) || 0) * factor;
+    return {
+      ...l, unit, factor, price, name: p?.name ?? '', unitName: unitLabel(p, unit),
+      packName: packOf(p)?.name ?? '', baseName: baseUnitName(p), hasPack: !!packOf(p),
+      baseQty: toBaseQty(l.qty, factor), stock: maxSellable(bstock(p, branch), factor),
+    };
   });
   const total = calcTotal(resolved);
 
@@ -35,7 +44,7 @@ export function InvoiceFormModal({ kind, onClose }: { kind: 'sale' | 'purchase';
     const cogs = kind === 'sale'
       ? resolved.reduce((sum, r) => {
           const prod = data.products.find((x: any) => x.id === r.productId);
-          return sum + r.qty * (prod?.cost ?? 0);
+          return sum + r.baseQty * (prod?.cost ?? 0);
         }, 0)
       : 0;
     const jl = kind === 'sale'
@@ -45,20 +54,23 @@ export function InvoiceFormModal({ kind, onClose }: { kind: 'sale' | 'purchase';
     runOperation(() => {
       const invId = add('invoices', {
       kind, partnerId, date, status, branchId: kind === 'sale' ? branch : undefined,
-      items: resolved.map(r => ({ productId: r.productId, name: r.name, qty: r.qty, price: r.price })),
+      items: resolved.map(r => ({
+        productId: r.productId, name: r.name, qty: r.qty, price: r.price,
+        unit: r.unitName, factor: r.factor, baseQty: r.baseQty,
+      })),
       total,
     });
     if (kind === 'sale') {
       resolved.forEach(r => {
         const p = data.products.find((x: any) => x.id === r.productId)!;
-        update('products', r.productId, stockAfter(p, branch, -r.qty));
-        add('stockMoves', { type: 'sale', productId: r.productId, name: r.name, delta: -r.qty, ref: invId, branch });
+        update('products', r.productId, stockAfter(p, branch, -r.baseQty));
+        add('stockMoves', { type: 'sale', productId: r.productId, name: r.name, delta: -r.baseQty, ref: invId, branch });
       });
     } else {
       resolved.forEach(r => {
         const p = data.products.find((x: any) => x.id === r.productId)!;
-        update('products', r.productId, stockAfter(p, branch, r.qty));
-        add('stockMoves', { type: 'purchase', productId: r.productId, name: r.name, delta: r.qty, ref: invId, branch });
+        update('products', r.productId, stockAfter(p, branch, r.baseQty));
+        add('stockMoves', { type: 'purchase', productId: r.productId, name: r.name, delta: r.baseQty, ref: invId, branch });
       });
     }
     add('journals', kind === 'sale'
@@ -90,6 +102,12 @@ export function InvoiceFormModal({ kind, onClose }: { kind: 'sale' | 'purchase';
           <select style={{ flex: 2 }} value={l.productId} onChange={e => setLine(i, { productId: e.target.value })}>
             {products.map((p: any) => <option key={p.id} value={p.id}>{p.name} — {num(kind === 'sale' ? p.price : p.cost)} ج.م</option>)}
           </select>
+          {l.hasPack && (
+            <select style={{ width: 82 }} value={l.unit} onChange={e => setLine(i, { unit: e.target.value as UnitKey })}>
+              <option value="base">{l.baseName}</option>
+              <option value="pack">{l.packName}</option>
+            </select>
+          )}
           <input style={{ width: 80 }} type="number" min={1} max={l.stock} value={l.qty}
             onChange={e => setLine(i, { qty: Number(e.target.value) || 0 })} />
           <span className="mono" style={{ width: 90, textAlign: 'end' }}>{num(l.qty * l.price)}</span>

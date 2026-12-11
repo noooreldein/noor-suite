@@ -1,4 +1,6 @@
 import { bstock } from '../../lib/branches';
+import { matchBarcode, factorOf, unitLabel } from '../../lib/units';
+import type { UnitKey } from '../../lib/units';
 /** Point of Sale — barcode-ready grid, cashier shifts, cart panel. */
 import { useMemo, useRef, useState } from 'react';
 import { useStore } from '../../store/AppStore';
@@ -11,8 +13,9 @@ import { printHTML } from '../../lib/print';
 
 export function PosPage() {
   const { data, settings, add, update, toast, branch } = useStore();
+  // units: a carton barcode adds a carton, the item barcode adds a single unit
   const [q, setQ] = useState('');
-  const [cart, setCart] = useState<Record<string, number>>({});
+  const [cart, setCart] = useState<Record<string, { qty: number; unit: UnitKey }>>({});
   const [code, setCode] = useState('');
   const codeRef = useRef<HTMLInputElement>(null);
   const [shiftModal, setShiftModal] = useState<'open' | 'close' | null>(null);
@@ -26,12 +29,18 @@ export function PosPage() {
     [data.products, q]
   );
 
-  const addToCart = (id: string) => setCart(c => ({ ...c, [id]: (c[id] ?? 0) + 1 }));
+  const addToCart = (id: string, unit: UnitKey = 'base') => setCart(c => {
+    const cur = c[id];
+    // the same product in a different unit replaces the line: one line per item
+    if (cur && cur.unit === unit) return { ...c, [id]: { qty: cur.qty + 1, unit } };
+    return { ...c, [id]: { qty: (cur?.qty ?? 0) + 1, unit } };
+  });
   const setQty = (id: string, qty: number) => setCart(c => {
     const n = { ...c };
-    if (qty <= 0) delete n[id]; else n[id] = qty;
+    if (qty <= 0) delete n[id]; else n[id] = { qty, unit: c[id]?.unit ?? 'base' };
     return n;
   });
+  const setUnit = (id: string, unit: UnitKey) => setCart(c => ({ ...c, [id]: { qty: c[id]?.qty ?? 1, unit } }));
 
   const todayKey = new Date().toLocaleDateString('sv');
   const todaySales = useMemo(() => data.invoices.filter(i => i.kind === 'sale' && i.date === todayKey), [data.invoices, todayKey]);
@@ -42,12 +51,16 @@ export function PosPage() {
   const scan = () => {
     const v = code.trim().toLowerCase();
     if (!v) return;
-    const p = data.products.find(x => x.sku.toLowerCase() === v || (x.barcode ?? '').toString().toLowerCase() === v);
+    // a pack barcode (the carton) sells one pack; the item's own barcode sells one base unit
+    const hit = matchBarcode(data.products, code.trim())
+      ?? (() => { const p = data.products.find(x => x.sku.toLowerCase() === v); return p ? { product: p, unit: 'base' as UnitKey } : null; })();
     setCode('');
-    if (!p) return toast(`لا يوجد صنف بالكود "${v}"`, 'err');
-    if (bstock(p, branch) === 0) return toast(`${p.name} نفد في الفرع الحالي`, 'err');
-    addToCart(p.id);
-    toast(`+1 ${p.name}`);
+    if (!hit) return toast(`لا يوجد صنف بالكود "${v}"`, 'err');
+    const p = hit.product;
+    const need = factorOf(p, hit.unit);
+    if (bstock(p, branch) < need) return toast(`${p.name} — الرصيد في الفرع لا يكفي`, 'err');
+    addToCart(p.id, hit.unit);
+    toast(`+1 ${unitLabel(p, hit.unit)} ${p.name}`);
     codeRef.current?.focus();
   };
 
@@ -143,7 +156,7 @@ export function PosPage() {
           {!products.length && <div className="empty" style={{ gridColumn: '1/-1' }}>لا توجد نتائج</div>}
         </div>
       </div>
-      <CartPanel cart={cart} setQty={setQty} clear={() => setCart({})}
+      <CartPanel cart={cart} setQty={setQty} setUnit={setUnit} clear={() => setCart({})}
         shiftOpen={!!activeShift} shiftId={activeShift?.id ?? null} />
 
       {shiftModal === 'open' && (

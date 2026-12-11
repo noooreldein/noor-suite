@@ -9,12 +9,22 @@ export function ProductFormModal({ id, onClose }: { id: string | null; onClose: 
   const [form, setForm] = useState({
     name: p?.name ?? '', sku: p?.sku ?? '', category: p?.category ?? '',
     price: p?.price ?? 0, cost: p?.cost ?? 0, stock: p?.stock ?? 0, minStock: p?.minStock ?? 5, unit: p?.unit ?? 'قطعة',
+    barcode: p?.barcode ?? '',
+    packName: p?.packUnit?.name ?? '', packFactor: p?.packUnit?.factor ?? 0,
+    packPrice: p?.packUnit?.price ?? 0, packBarcode: p?.packUnit?.barcode ?? '',
   });
   const set = (k: string, v: any) => setForm(f => ({ ...f, [k]: v }));
 
   const submit = () => {
     if (!form.name.trim()) return toast('اسم المنتج مطلوب', 'err');
-    id ? update('products', id, form) : add('products', form);
+    const { packName, packFactor, packPrice, packBarcode, ...rest } = form;
+    // a pack only exists when it has a name and holds more than one base unit
+    const packUnit = packName.trim() && Number(packFactor) > 1
+      ? { name: packName.trim(), factor: Number(packFactor), price: Number(packPrice) || 0, barcode: packBarcode.trim() }
+      : undefined;
+    const payload: any = { ...rest, packUnit };
+    if (!packUnit) delete payload.packUnit;
+    id ? update('products', id, payload) : add('products', payload);
     toast('تم حفظ المنتج ✓');
     onClose();
   };
@@ -53,6 +63,30 @@ export function ProductFormModal({ id, onClose }: { id: string | null; onClose: 
         <div>
           <label className="field">حد إعادة الطلب</label>
           <input type="number" value={form.minStock} onChange={e => set('minStock', Number(e.target.value) || 0)} />
+        </div>
+        <div>
+          <label className="field">باركود الوحدة الأساسية</label>
+          <input value={form.barcode} onChange={e => set('barcode', e.target.value)} placeholder="اختياري" />
+        </div>
+      </div>
+
+      <div className="card-head" style={{ marginTop: 14 }}><h3 style={{ fontSize: 13 }}>وحدة أكبر (كرتونة / كيلو)</h3></div>
+      <div className="form-grid">
+        <div>
+          <label className="field">اسم الوحدة الكبيرة</label>
+          <input value={form.packName} onChange={e => set('packName', e.target.value)} placeholder="كرتونة" />
+        </div>
+        <div>
+          <label className="field">عدد الوحدات الأساسية في الوحدة الكبيرة</label>
+          <input type="number" min={0} value={form.packFactor || ''} onChange={e => set('packFactor', Number(e.target.value) || 0)} placeholder="12" />
+        </div>
+        <div>
+          <label className="field">سعر الوحدة الكبيرة</label>
+          <input type="number" value={form.packPrice || ''} onChange={e => set('packPrice', Number(e.target.value) || 0)} placeholder="اتركه فاضي = سعر الوحدة × العدد" />
+        </div>
+        <div>
+          <label className="field">باركود الوحدة الكبيرة</label>
+          <input value={form.packBarcode} onChange={e => set('packBarcode', e.target.value)} placeholder="اختياري" />
         </div>
       </div>
       <div className="modal-actions">

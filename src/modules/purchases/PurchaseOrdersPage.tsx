@@ -14,6 +14,8 @@ import { PurchaseOrder } from '../../types/entities';
 
 import { purchaseLines } from '../../lib/accounting';
 import { poLimitOf, poStatusFor, PO_APPROVAL_STATUS, PO_APPROVER_ROLES } from '../../lib/purchases';
+import { packOf, factorOf, unitLabel, toBaseQty, baseUnitName } from '../../lib/units';
+import type { UnitKey } from '../../lib/units';
 import { useOrg } from '../../org/Org';
 import { canDo } from '../../lib/permissions';
 import type { Role } from '../../lib/permissions';
@@ -68,13 +70,17 @@ export function PurchaseOrdersPage() {
     runOperation(() => {
       const rcvId = add('invoices', {
       kind: 'purchase', partnerId: po.supplierId, date: today(),
-      items: po.items.map((i: any) => ({ productId: i.productId, name: i.name, qty: i.qty, price: i.cost })),
+      items: po.items.map((i: any) => ({
+        productId: i.productId, name: i.name, qty: i.qty, price: i.cost,
+        unit: i.unit, factor: i.factor, baseQty: toBaseQty(i.qty, Number(i.factor) || 1),
+      })),
       total: po.total, status: 'unpaid', note: `أمر شراء #${po.number}`,
     });
     po.items.forEach((it: any) => {
       const prod = data.products.find(p => p.id === it.productId);
-      if (prod) update('products', it.productId, stockAfter(prod, branch, it.qty));
-      add('stockMoves', { type: 'purchase', productId: it.productId, name: it.name, delta: it.qty, ref: rcvId });
+      const into = toBaseQty(it.qty, Number(it.factor) || 1);
+      if (prod) update('products', it.productId, stockAfter(prod, branch, into));
+      add('stockMoves', { type: 'purchase', productId: it.productId, name: it.name, delta: into, ref: rcvId });
     });
     add('journals', { date: today(), note: `استلام أمر شراء #${po.number}`, ref: rcvId, source: 'purchase', lines: purchaseLines(po.total, 0) });
     update('purchaseOrders', po.id, { status: 'received' });
@@ -222,13 +228,13 @@ function POFormModal({ id, onClose }: { id: string | null; onClose: () => void }
   const [supplierId, setSupplierId] = useState(po?.supplierId ?? suppliers[0]?.id ?? '');
   const [expectedDate, setExpectedDate] = useState(po?.expectedDate ?? today());
   const [notes, setNotes] = useState(po?.notes ?? '');
-  const [lines, setLines] = useState<{ productId: string; qty: number; cost: number }[]>(
-    (po?.items ?? []).map((i: any) => ({ productId: i.productId, qty: i.qty, cost: i.cost })) ?? []
+  const [lines, setLines] = useState<{ productId: string; qty: number; cost: number; unit?: UnitKey }[]>(
+    (po?.items ?? []).map((i: any) => ({ productId: i.productId, qty: i.qty, cost: i.cost, unit: i.factor > 1 ? 'pack' as UnitKey : 'base' as UnitKey })) ?? []
   );
   const total = lines.reduce((s, l) => s + l.qty * l.cost, 0);
   const limit = poLimitOf(data.companySettings?.[0]);
 
-  const addLine = () => setLines(ls => [...ls, { productId: data.products[0]?.id ?? '', qty: 1, cost: data.products[0]?.cost ?? data.products[0]?.price ?? 0 }]);
+  const addLine = () => setLines(ls => [...ls, { productId: data.products[0]?.id ?? '', qty: 1, cost: data.products[0]?.cost ?? data.products[0]?.price ?? 0, unit: 'base' as UnitKey }]);
   const setLine = (i: number, patch: any) => setLines(ls => ls.map((l, x) => x === i ? { ...l, ...patch } : l));
 
   return (
@@ -252,10 +258,22 @@ function POFormModal({ id, onClose }: { id: string | null; onClose: () => void }
                 <td>
                   <select value={l.productId} onChange={e => {
                     const p = data.products.find(x => x.id === e.target.value);
-                    setLine(i, { productId: e.target.value, cost: p?.cost ?? p?.price ?? 0 });
+                    setLine(i, { productId: e.target.value, unit: 'base', cost: p?.cost ?? p?.price ?? 0 });
                   }}>
                     {data.products.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                   </select>
+                </td>
+                <td>
+                  {packOf(data.products.find(p => p.id === l.productId)) && (
+                    <select style={{ width: 82 }} value={l.unit ?? 'base'} onChange={e => {
+                      const unit = e.target.value as UnitKey;
+                      const prod = data.products.find(p => p.id === l.productId);
+                      setLine(i, { unit, cost: (Number(prod?.cost) || 0) * factorOf(prod, unit) });
+                    }}>
+                      <option value="base">{baseUnitName(data.products.find(p => p.id === l.productId))}</option>
+                      <option value="pack">{packOf(data.products.find(p => p.id === l.productId))!.name}</option>
+                    </select>
+                  )}
                 </td>
                 <td><input type="number" min={1} value={l.qty} style={{ width: 70 }} onChange={e => setLine(i, { qty: Number(e.target.value) || 0 })} /></td>
                 <td><input type="number" value={l.cost} style={{ width: 90 }} onChange={e => setLine(i, { cost: Number(e.target.value) || 0 })} /></td>
@@ -277,11 +295,16 @@ function POFormModal({ id, onClose }: { id: string | null; onClose: () => void }
         <Button onClick={() => {
           if (!supplierId) return toast('اختر المورد أولاً', 'err');
           if (!lines.length) return toast('أضف صنفاً واحداً على الأقل', 'err');
-          const items = lines.map(l => ({
-            productId: l.productId,
-            name: data.products.find(p => p.id === l.productId)?.name ?? '',
-            qty: l.qty, cost: l.cost,
-          }));
+          const items = lines.map(l => {
+            const prod = data.products.find(p => p.id === l.productId);
+            const unit: UnitKey = l.unit === 'pack' ? 'pack' : 'base';
+            return {
+              productId: l.productId,
+              name: prod?.name ?? '',
+              qty: l.qty, cost: l.cost, unit: unitLabel(prod, unit),
+              factor: factorOf(prod, unit), baseQty: toBaseQty(l.qty, factorOf(prod, unit)),
+            };
+          });
           const payload = {
             number: po?.number ?? `PO-${Date.now().toString(36).slice(-4).toUpperCase()}`,
             supplierId, date: po?.date ?? today(), expectedDate,

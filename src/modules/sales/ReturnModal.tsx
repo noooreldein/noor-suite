@@ -7,6 +7,7 @@ import { num } from '../../lib/format';
 import { today } from '../../lib/dates';
 import { returnLines } from '../../lib/accounting';
 import { stockAfter, MAIN_BRANCH } from '../../lib/branches';
+import { lineBaseQty } from '../../lib/units';
 
 export function ReturnModal({ invoiceId, onClose }: { invoiceId: string; onClose: () => void }) {
   const { data, add, update, toast, runOperation, cashBlocked } = useStore();
@@ -30,7 +31,7 @@ export function ReturnModal({ invoiceId, onClose }: { invoiceId: string; onClose
     if (!picked.length) return toast('حدد الكميات المرتجعة', 'err');
     const cogs = picked.reduce((sum: number, l: any) => {
       const prod = data.products.find((x: any) => x.id === l.productId);
-      return sum + l.q * (prod?.cost ?? 0);
+      return sum + lineBaseQty({ qty: l.q, factor: l.factor }) * (prod?.cost ?? 0);
     }, 0);
     const jl = returnLines(total, false, cogs);
     if (cashBlocked(jl)) return;
@@ -42,8 +43,9 @@ export function ReturnModal({ invoiceId, onClose }: { invoiceId: string; onClose
     });
     picked.forEach((l: any) => {
       const p = data.products.find((x: any) => x.id === l.productId);
-      if (p) update('products', l.productId, stockAfter(p, inv.branchId || MAIN_BRANCH, l.q));
-      add('stockMoves', { type: 'return', productId: l.productId, name: l.name, delta: l.q, ref: retId });
+      const back = lineBaseQty({ qty: l.q, factor: l.factor });
+      if (p) update('products', l.productId, stockAfter(p, inv.branchId || MAIN_BRANCH, back));
+      add('stockMoves', { type: 'return', productId: l.productId, name: l.name, delta: back, ref: retId });
     });
     add('journals', { date: today(), note: 'مرتجع مبيعات', ref: retId, source: 'return', lines: jl });
     });

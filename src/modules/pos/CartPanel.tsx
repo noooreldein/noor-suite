@@ -8,6 +8,8 @@ import { total as calcTotal } from '../../lib/money';
 import { num } from '../../lib/format';
 import { today } from '../../lib/dates';
 import { saleLines } from '../../lib/accounting';
+import { packOf, factorOf, priceOf, unitLabel, baseUnitName, toBaseQty, maxSellable } from '../../lib/units';
+import type { UnitKey } from '../../lib/units';
 import { printHTML } from '../../lib/print';
 
 const METHODS = [
@@ -16,9 +18,10 @@ const METHODS = [
   { key: 'credit', label: 'آجل' },
 ] as const;
 
-export function CartPanel({ cart, setQty, clear, shiftOpen, shiftId }: {
-  cart: Record<string, number>;
+export function CartPanel({ cart, setQty, setUnit, clear, shiftOpen, shiftId }: {
+  cart: Record<string, { qty: number; unit: UnitKey }>;
   setQty: (id: string, qty: number) => void;
+  setUnit: (id: string, unit: UnitKey) => void;
   clear: () => void;
   shiftOpen: boolean;
   shiftId: string | null;
@@ -30,10 +33,19 @@ export function CartPanel({ cart, setQty, clear, shiftOpen, shiftId }: {
   const [method, setMethod] = useState<'cash' | 'card' | 'credit'>('cash');
   const [collected, setCollected] = useState<number | ''>('');
 
-  const lines = useMemo(() => Object.entries(cart).map(([pid, qty]) => {
+  // stock is held in base units; a line may be priced and counted in a pack
+  const lines = useMemo(() => Object.entries(cart).map(([pid, l]) => {
     const p = data.products.find(x => x.id === pid)!;
-    return { pid, name: p.name, qty, price: p.price, stock: bstock(p, branch) };
-  }), [cart, data.products]);
+    const factor = factorOf(p, l.unit);
+    const stockBase = bstock(p, branch);
+    const pack = packOf(p);
+    return {
+      pid, name: p.name, qty: l.qty, unit: l.unit, factor, stockBase,
+      price: priceOf(p, l.unit), unitName: unitLabel(p, l.unit),
+      baseName: baseUnitName(p), packName: pack?.name ?? '',
+      hasPack: !!pack, max: maxSellable(stockBase, factor),
+    };
+  }), [cart, data.products, branch]);
 
   const gross = calcTotal(lines);
   const net = Math.max(0, gross - discount);
@@ -42,13 +54,16 @@ export function CartPanel({ cart, setQty, clear, shiftOpen, shiftId }: {
 
   const finish = () => {
     if (!lines.length) return;
-    const items = lines.map(l => ({ productId: l.pid, name: l.name, qty: l.qty, price: l.price }));
+    const items = lines.map(l => ({
+      productId: l.pid, name: l.name, qty: l.qty, price: l.price,
+      unit: l.unitName, factor: l.factor, baseQty: toBaseQty(l.qty, l.factor),
+    }));
     const status = method === 'credit'
       ? (paidNow > 0 ? 'partial' : 'unpaid')
       : (paidNow >= net ? 'paid' : paidNow > 0 ? 'partial' : 'unpaid');
     const cogs = lines.reduce((sum, l) => {
       const p = data.products.find(x => x.id === l.pid);
-      return sum + l.qty * (p?.cost ?? 0);
+      return sum + toBaseQty(l.qty, l.factor) * (p?.cost ?? 0);
     }, 0);
     const jl = saleLines(net, Math.min(paidNow, net), method, cogs);
     if (cashBlocked(jl)) return;
@@ -67,8 +82,9 @@ export function CartPanel({ cart, setQty, clear, shiftOpen, shiftId }: {
     });
     lines.forEach(l => {
       const p = data.products.find(x => x.id === l.pid)!;
-      update('products', l.pid, stockAfter(p, branch, -l.qty));
-      add('stockMoves', { type: 'sale', productId: l.pid, name: l.name, delta: -l.qty, ref: invId, branch: branch });
+      const out = toBaseQty(l.qty, l.factor);
+      update('products', l.pid, stockAfter(p, branch, -out));
+      add('stockMoves', { type: 'sale', productId: l.pid, name: l.name, delta: -out, ref: invId, branch: branch });
     });
     add('journals', { date: today(), note: `فاتورة نقطة بيع (${METHODS.find(m => m.key === method)?.label})`, ref: invId, source: 'pos', lines: jl });
     });
@@ -77,7 +93,7 @@ export function CartPanel({ cart, setQty, clear, shiftOpen, shiftId }: {
     toast(status === 'paid' ? 'تم إتمام البيع ✓' : status === 'partial' ? 'تم البيع — دفعة جزئية مسجلة ✓' : 'تم البيع آجل — مسجل على العميل ✓');
     printHTML('إيصال بيع', `
       <h1>${data.settings.companyName}</h1><div class="muted">إيصال نقطة بيع</div>
-      <table><tbody>${items.map(i => `<tr><td>${i.name} ×${i.qty}</td><td>${num(i.qty * i.price)}</td></tr>`).join('')}</tbody></table>
+      <table><tbody>${items.map(i => `<tr><td>${i.name} ×${i.qty} ${i.unit ?? ''}</td><td>${num(i.qty * i.price)}</td></tr>`).join('')}</tbody></table>
       <div class="tot"><span>الإجمالي</span><span>${num(net)} ج.م</span></div>
       <div class="tot"><span>طريقة الدفع</span><span>${METHODS.find(m => m.key === method)?.label}</span></div>
       ${method !== 'credit' ? `<div class="tot"><span>المحصل</span><span>${num(Math.min(paidNow, net))} ج.م</span></div>
@@ -94,8 +110,14 @@ export function CartPanel({ cart, setQty, clear, shiftOpen, shiftId }: {
         {lines.map(l => (
           <div key={l.pid} className="row" style={{ marginBottom: 10 }}>
             <span style={{ flex: 1, fontSize: 13 }}>{l.name}</span>
-            <input type="number" style={{ width: 62 }} value={l.qty} min={1} max={l.stock}
-              onChange={e => setQty(l.pid, Math.min(Number(e.target.value) || 0, l.stock))} />
+            {l.hasPack && (
+              <select style={{ width: 76 }} value={l.unit} onChange={e => setUnit(l.pid, e.target.value as UnitKey)}>
+                <option value="base">{l.baseName}</option>
+                <option value="pack">{l.packName}</option>
+              </select>
+            )}
+            <input type="number" style={{ width: 62 }} value={l.qty} min={1} max={l.max}
+              onChange={e => setQty(l.pid, Math.min(Number(e.target.value) || 0, l.max))} />
             <span className="mono" style={{ width: 70, textAlign: 'end', fontSize: 12.5 }}>{num(l.qty * l.price)}</span>
             <button className="btn btn-sm btn-danger" onClick={() => setQty(l.pid, 0)}>✕</button>
           </div>
