@@ -1,0 +1,11 @@
+# Madar Suite behind the license gate, with certificates.
+#
+# Only used when the copy is provisioned with a domain:
+#   ./deploy/provision.sh MS-XXXX-XXXX-XXXX suite.example.com
+#
+# Caddy terminates TLS and forwards everything to the gate, which keeps the
+# single-origin rule: the app, /auth/v1 and /rest/v1 all answer on this host.
+{$SITE_HOST} {
+	encode gzip
+	reverse_proxy gate:8080
+}

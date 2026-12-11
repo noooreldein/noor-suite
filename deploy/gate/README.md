@@ -30,10 +30,23 @@ docker compose -f docker-compose.yml -f docker-compose.gate.yml up -d
 ### تجهيز نسخة لعميل بأمر واحد
 
 ```bash
-LICENSE_CODE=MS-XXXX-XXXX-XXXX docker compose -f docker-compose.yml -f docker-compose.gate.yml up -d
+./deploy/provision.sh MS-XXXX-XXXX-XXXX                 # http://<server-ip>:8080
+./deploy/provision.sh MS-XXXX-XXXX-XXXX suite.acme.com  # https على 80/443
 ```
 
-الـ gate بيتفعّل لوحده أول ما يقوم بالكود اللي في `LICENSE_CODE`.
+السكربت ده بيعمل كل حاجة لوحده:
+
+1. بيعمل `deploy/.env` بأول مرة ويولّد كل الأسرار فيه (قاعدة البيانات، JWT، ومفاتيح
+   الـ anon/service_role المشتقة منه).
+2. بيحط الكود في `LICENSE_CODE` فالـ gate بيتفعّل لوحده أول ما يقوم.
+3. بيبني ويشغّل الستاك كله (قاعدة البيانات، Auth، PostgREST، التطبيق، الـ gate).
+4. بيستنى لحد ما النسخة ترد على `/__madar/health` وبيطبع العنوان والكود.
+
+من غير دومين النسخة بتشتغل على HTTP والبورت 8080. لو بتحط دومين، Caddy بيقوم
+لوحده (`--profile tls`) ويجيب الشهادة، والـ gate بيبقى على 8081 للتصحيح.
+
+تشغيل السكربت تاني بكود جديد بيغيّر الكود بس؛ مفيش داتا بتتمسح.
+`PROVISION_DRY_RUN=1` بيوريك الأوامر من غير ما يشغّل حاجة.
 
 ## المتغيرات
 

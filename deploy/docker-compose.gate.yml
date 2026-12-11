@@ -40,5 +40,26 @@ services:
   web:
     profiles: ["web"]
 
+  # Certificates only. Started by provision.sh when the copy has a domain:
+  # Caddy gets the certificate and forwards everything to the gate, so the app,
+  # /auth/v1 and /rest/v1 keep answering on one origin.
+  tls:
+    profiles: ["tls"]
+    image: caddy:2.11-alpine
+    restart: unless-stopped
+    depends_on:
+      - gate
+    environment:
+      SITE_HOST: ${SITE_HOST:?provision with a domain to use the tls profile}
+    volumes:
+      - ./Caddyfile.gate:/etc/caddy/Caddyfile:ro
+      - tls-data:/data
+      - tls-config:/config
+    ports:
+      - "80:80"
+      - "443:443"
+
 volumes:
   gate-data:
+  tls-data:
+  tls-config:
