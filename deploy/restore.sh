@@ -22,6 +22,8 @@ docker compose exec -T db pg_restore -U postgres -d "$POSTGRES_DB" \
 files="${file%.dump}-files.tar"
 if [ -f "$files" ]; then
   echo "restore: putting the files back"
+  # after a clean start the storage gateway needs a moment: this waits for it
+  docker compose run --rm --no-deps -T files-init >/dev/null
   tar -C backups -xf "$files"
   dir=$(tar -tf "$files" | head -1 | cut -d/ -f1)
   docker compose run --rm --no-deps -T --user "$(id -u):$(id -g)" -v "$PWD/backups:/backup" --entrypoint aws files-init \
