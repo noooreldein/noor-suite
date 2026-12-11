@@ -16,12 +16,11 @@ const CHROME = process.env.CHROME || '/usr/bin/google-chrome';
 const PASS = process.env.PASS || 'Demo12345!';
 const PG = ['-h', process.env.PGHOST || '127.0.0.1', '-U', process.env.PGUSER || 'postgres', '-d', process.env.PGDATABASE || 'postgres', '-qtA', '-F', '|'];
 
-const COMPANIES = [
-  { email: 'demo_nile2@madar.demo', org: 'org_19048369f89069bb' },
-  { email: 'demo_big@madar.demo', org: 'org_884385fc8c52dcb1' },
-];
+const COMPANIES = ['demo_nile2@madar.demo', 'demo_big@madar.demo'];
 
 const q = (sql) => execFileSync('psql', [...PG, '-c', sql], { encoding: 'utf8' }).trim();
+const orgOf = (email) => q(`SELECT m.org_id FROM ns_members m JOIN auth.users u ON u.id = m.user_id
+  WHERE u.email = '${email}' ORDER BY m.org_id LIMIT 1`);
 const num = (n) => Number(n).toLocaleString('en-US', { maximumFractionDigits: 3 });
 const dig = (t) => String(t).replace(/[,\s]/g, '');
 
@@ -66,7 +65,9 @@ const check = (ok, who, label, shown) => {
 };
 
 const browser = await puppeteer.launch({ executablePath: CHROME, headless: 'new', args: ['--no-sandbox', '--disable-dev-shm-usage', '--lang=ar-EG'] });
-for (const c of COMPANIES) {
+for (const email of COMPANIES) {
+  const c = { email, org: orgOf(email) };
+  if (!c.org) { console.log(`SKIP  ${email}  no company for this login`); continue; }
   const led = ledger(c.org);
   const inv = invoices(c.org);
   const page = await browser.newPage();

@@ -11,7 +11,7 @@ const EMAIL = process.env.DEMO_EMAIL || 'demo_nile2@madar.demo';
 const PASSWORD = process.env.DEMO_PASSWORD || 'Demo12345!';
 
 const t = () => Number(process.hrtime.bigint() / 1000n) / 1000;
-const TABLES = ['products','partners','invoices','leads','employees','attendance','tasks','ledger','purchase_orders','notifications','stock_moves','shifts','accounts','journals','branches','company_settings','payroll_runs','advances','leaves','activity','work_orders'];
+const TABLES = ['products','partners','invoices','leads','employees','attendance','ledger','purchase_orders','stock_moves','shifts','accounts','journals','branches','company_settings','payroll_runs','advances','leaves','activity','work_orders'];
 
 const si = await (await fetch(`${BASE}/auth/v1/token?grant_type=password`, {
   method: 'POST', headers: { 'content-type': 'application/json', apikey: ANON },
@@ -34,6 +34,14 @@ for (const tbl of TABLES) {
   const text = await r.text();
   bytes += Buffer.byteLength(text);
   try { rows[tbl] = JSON.parse(text); } catch { rows[tbl] = []; }
+}
+// the collections that live in columns now, read the way the app reads them
+// (newest-first, capped), so the payload is the payload the app actually pays
+for (const [table, cap, orderCol] of [['ns_biz_notifications', 200, 'created_date'], ['ns_biz_tasks', null, 'created_date']]) {
+  const r = await fetch(`${BASE}/rest/v1/${table}?select=*${cap ? `&order=${orderCol}.desc&limit=${cap}` : ''}`, { headers: H });
+  const text = await r.text();
+  bytes += Buffer.byteLength(text);
+  try { rows[table] = JSON.parse(text); } catch { rows[table] = []; }
 }
 const loadMs = t() - started;
 

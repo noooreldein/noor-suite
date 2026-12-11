@@ -47,7 +47,13 @@ export async function loadAll(): Promise<DBData | null> {
     const ported = PORTED[c];
     const cap = LOAD_LIMITS[c];
     if (ported) {
-      const { data, error } = await sb.from(ported.table).select('*');
+      // a ported collection can be capped too: notifications are a feed, and a
+      // feed of every alert the company ever raised is not what a bell needs.
+      // The timestamp column differs per table (reminders keep created_at), so
+      // the shape says which one to order by.
+      let pq = sb.from(ported.table).select('*');
+      if (cap) pq = pq.order(ported.orderCol ?? 'created_at', { ascending: false }).limit(cap);
+      const { data, error } = await pq;
       if (error) throw new Error(error.message);
       out[c] = (data ?? []).map((r: any) => ported.fromRow(r));
       lastMeta[c] = Object.fromEntries((data ?? []).map((r: any) => [r.id, r.updated_date]));
@@ -86,14 +92,14 @@ export async function loadAll(): Promise<DBData | null> {
  *  still in the database and is reached through a report function. */
 const LOAD_LIMITS: Partial<Record<Coll, number>> = {
   invoices: 400, journals: 400, stockMoves: 300, activity: 200, ledger: 300, attendance: 300,
-  reminders: 200,
+  reminders: 200, notifications: 200,
 };
 
 // ---- collections that live in columns, not in a data blob -------------------
 // Same business object, one shape: the ported tables replace the JSONB ones for
 // tasks and notifications. The sales invoice keeps its own table because it is a
 // different object from the ported billing invoice (see docs/merge/ci-notes.md).
-type PortedShape = { table: string; toRow: (e: any, uid: string) => any; fromRow: (r: any) => any };
+type PortedShape = { table: string; orderCol?: string; toRow: (e: any, uid: string) => any; fromRow: (r: any) => any };
 const isUuid = (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v || '');
 export const PORTED: Partial<Record<Coll, PortedShape>> = {
   tasks: {
@@ -162,6 +168,7 @@ export const PORTED: Partial<Record<Coll, PortedShape>> = {
   },
   notifications: {
     table: 'ns_biz_notifications',
+    orderCol: 'created_date',
     toRow: (e, uid) => ({
       id: e.id, org_id: activeOrg, owner_user_id: uid, created_by_user_id: uid,
       title: e.title ?? '', message: e.body ?? '', type: e.kind ?? 'info', read: !!e.read,
@@ -257,6 +264,13 @@ export async function dashboardFigures(months = 6): Promise<any | null> {
   const { data, error } = await sb.rpc('ns_dashboard_figures', { p_months: months });
   if (error || !data) return null;
   return data;
+}
+
+/** Unread alerts, counted by the database over every alert. */
+export async function notificationsUnreadRemote(): Promise<number | null> {
+  const { data, error } = await sb.rpc('ns_notifications_unread');
+  if (error || data === null || data === undefined) return null;
+  return Number(data);
 }
 
 /** Updates only the fields that changed, on a collection that lives in columns.

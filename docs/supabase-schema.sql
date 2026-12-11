@@ -2159,7 +2159,8 @@ DROP FUNCTION IF EXISTS public.ns_dashboard_figures(integer);
 CREATE OR REPLACE FUNCTION public.ns_dashboard_figures(p_months integer DEFAULT 6)
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
   WITH inv AS (
-    SELECT (i.data->>'id') AS id,
+    SELECT i.org_id AS org_id,
+           (i.data->>'id') AS id,
            (i.data->>'kind') AS kind,
            (i.data->>'status') AS status,
            (i.data->>'partnerId') AS partner_id,
@@ -2174,8 +2175,12 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $
       AND d::date >= (date_trunc('month', CURRENT_DATE) - ((p_months - 1) || ' months')::interval)::date
     GROUP BY 1
   ), late AS (
-    SELECT id, partner_id, d, total,
-           (CURRENT_DATE - d::date) AS days
+    SELECT inv.id, inv.partner_id, inv.d, inv.total,
+           (CURRENT_DATE - inv.d::date) AS days,
+           -- the name comes with the row: the browser's partner list is a
+           -- separate window and the two do not always arrive together
+           (SELECT p.data->>'name' FROM public.ns_partners p
+             WHERE p.org_id = inv.org_id AND p.data->>'id' = inv.partner_id LIMIT 1) AS partner
     FROM inv
     WHERE kind = 'sale' AND status = 'unpaid' AND d ~ '^[0-9]{4}-[0-9]{2}'
       AND d::date < CURRENT_DATE - 14
@@ -2187,10 +2192,22 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $
     'unpaid_count', (SELECT count(*) FROM inv WHERE status = 'unpaid'),
     'overdue_count', (SELECT count(*) FROM inv WHERE kind = 'sale' AND status = 'unpaid'
                         AND d ~ '^[0-9]{4}-[0-9]{2}' AND d::date < CURRENT_DATE - 14),
-    'overdue', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', id, 'partner_id', partner_id, 'date', d, 'total', total, 'days', days) ORDER BY d) FROM late), '[]'::jsonb),
+    'overdue', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', id, 'partner_id', partner_id, 'partner', partner, 'date', d, 'total', total, 'days', days) ORDER BY d) FROM late), '[]'::jsonb),
     'monthly', COALESCE((SELECT jsonb_agg(jsonb_build_object('month', month, 'total', total) ORDER BY month) FROM monthly), '[]'::jsonb)
   );
 $$;
+
+-- The bell shows how many alerts are unread. The feed it lists is capped at the
+-- newest 200, so a count taken from the feed would undercount.
+DROP FUNCTION IF EXISTS public.ns_notifications_unread();
+CREATE OR REPLACE FUNCTION public.ns_notifications_unread()
+RETURNS integer LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT count(*)::int FROM public.ns_biz_notifications n
+  WHERE n.org_id IN (SELECT public.ns_my_orgs()) AND n.read = false;
+$$;
+
+REVOKE ALL ON FUNCTION public.ns_notifications_unread() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.ns_notifications_unread() TO authenticated;
 
 REVOKE ALL ON FUNCTION public.ns_dashboard_figures(integer) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.ns_dashboard_figures(integer) TO authenticated;

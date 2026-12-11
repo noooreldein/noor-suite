@@ -28,10 +28,10 @@ const iso = d => d.toISOString().slice(0, 10);
 
 // ---- api ----------------------------------------------------------------
 let TOKEN = '', UID = '';
-async function call(path, body, method = 'POST', token = TOKEN) {
+async function call(path, body, method = 'POST', token = TOKEN, prefer = '') {
   const r = await fetch(`${BASE}${path}`, {
     method,
-    headers: { 'content-type': 'application/json', apikey: ANON, authorization: `Bearer ${token}` },
+    headers: { 'content-type': 'application/json', apikey: ANON, authorization: `Bearer ${token}`, ...(prefer ? { prefer } : {}) },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const text = await r.text();
@@ -51,13 +51,31 @@ const CATEGORIES = ['إلكترونيات','ملحقات','قطع غيار','و�
 const PRODUCT_NAMES = ['لابتوب Dell i7','شاشة Samsung 24','كيبورد ميكانيكي','ماوس لاسلكي','سماعة رأس Pro','هارد SSD 1TB','كبل HDMI 2م','حبر طابعة HP','طابعة ليزر Canon','راوتر TP-Link','شاشة LG 27','جهاز عرض Epson','بطارية لابتوب','قاعدة تبريد','ويب كام HD','حافظة لابتوب','ماوس باد','شاحن USB-C','رام DDR4 16GB','معجون حراري','ورق A4 رزمة','ورق A3 رزمة','أظرف أبيض','دفتر تحضير','أقلام جاف','كرتون تغليف صغير','كرتون تغليف كبير','شرينك حراري','لاصق شفاف','مقص مكتبي','دباسة كبيرة','ملف حافظات','سلك نحاس 1مم','سلك نحاس 2مم','لمبة LED 12واط','كشاف طوارئ','مفتاح كهربائي','فيشة ثلاثية','قابس صناعي','شريط لحام'];
 const EMPLOYEES = ['سارة محمود','يوسف عادل','مريم خالد','حسن علي','نورا سمير','أحمد فتحي','منى إبراهيم','خالد رمضان','هدى مصطفى','طارق سعيد','رنا يوسف','عمرو جمال'];
 
-const out = { org: 'org_' + crypto.randomBytes(8).toString('hex'), products: [], partners: [], invoices: [], journals: [], stockMoves: [], employees: [], payrollRuns: [], activity: [], branches: [], leads: [], tasks: [], workOrders: [] };
+const out = { org: 'org_' + crypto.randomBytes(8).toString('hex'), accounts: [], products: [], partners: [], invoices: [], journals: [], stockMoves: [], employees: [], payrollRuns: [], activity: [], branches: [], leads: [], tasks: [], workOrders: [] };
+
+// the same chart the app ships with, so the statements have something to name
+const COA = [
+  ['1','الأصول','asset',null,true],['11','الأصول المتداولة','asset','1',true],
+  ['1101','الصندوق (نقدية)','asset','11'],['1102','البنك / بطاقات','asset','11'],
+  ['1103','المخزون','asset','11'],['1104','العملاء (مدينون)','asset','11'],['1105','سلف الموظفين','asset','11'],
+  ['12','الأصول الثابتة','asset','1',true],['1201','أثاث ومفروشات','asset','12'],['1202','أجهزة ومعدات','asset','12'],
+  ['2','الخصوم','liability',null,true],['2101','الموردون (دائنون)','liability','2'],
+  ['2102','ضريبة القيمة المضافة','liability','2'],['2103','قروض','liability','2'],
+  ['3','حقوق الملكية','equity',null,true],['3101','رأس المال','equity','3'],['3102','أرباح مرحلة','equity','3'],
+  ['4','الإيرادات','revenue',null,true],['4101','المبيعات','revenue','4'],['4102','إيرادات أخرى','revenue','4'],
+  ['5','المصروفات','expense',null,true],['5101','تكلفة المبيعات','expense','5'],
+  ['5201','الرواتب والأجور','expense','5'],['5202','الإيجار','expense','5'],
+  ['5203','المرافق (كهرباء/مياه)','expense','5'],['5204','مصروفات أخرى','expense','5'],
+];
 
 async function main() {
   // ---- account
-  const su = await call('/auth/v1/signup', { email: EMAIL, password: PASSWORD }, 'POST', '');
-  TOKEN = su.access_token;
-  UID = su.user?.id;
+  // an address that already has a company is not an error: a rerun adds another
+  // company to the same demo login
+  let su = null;
+  try { su = await call('/auth/v1/signup', { email: EMAIL, password: PASSWORD }, 'POST', ''); } catch { su = null; }
+  TOKEN = su?.access_token ?? '';
+  UID = su?.user?.id;
   if (!TOKEN) {
     const si = await call('/auth/v1/token?grant_type=password', { email: EMAIL, password: PASSWORD }, 'POST', '');
     TOKEN = si.access_token; UID = si.user?.id;
@@ -67,8 +85,19 @@ async function main() {
   const ORG = out.org;
   await call('/rest/v1/ns_orgs', { id: ORG, name: COMPANY, owner_id: UID });
   await call('/rest/v1/ns_members', { id: 'mem_' + ORG, org_id: ORG, user_id: UID, role: 'owner' });
-  await call('/rest/v1/ns_settings', { id: `settings_${UID}`, user_id: UID, data: { companyName: COMPANY, currency: 'ج.م', vatRate: 14, lang: 'ar', theme: 'light' } });
+  // the settings row is per user, so a rerun must update it rather than insert it
+  await call('/rest/v1/ns_settings', { id: `settings_${UID}`, user_id: UID, data: { companyName: COMPANY, currency: 'ج.م', vatRate: 14, lang: 'ar', theme: 'light' } }, 'POST', TOKEN, 'resolution=merge-duplicates');
   console.log(`company ${ORG} for ${EMAIL}`);
+
+  // ---- chart of accounts
+  for (const [code, name, type, parent, isGroup] of COA) {
+    const aid = 'acc_' + code;
+    const data = { id: aid, code, name, type };
+    if (parent) data.parent = parent;
+    if (isGroup) data.isGroup = true;
+    out.accounts.push({ id: `${ORG}_${aid}`, org_id: ORG, user_id: UID, data });
+  }
+  await bulk('ns_accounts', out.accounts);
 
   // ---- branches
   for (const [i, b] of [['الفرع الرئيسي', 'المنصورة'], ['فرع القاهرة', 'مدينة نصر'], ['فرع الإسكندرية', 'سموحة']].entries()) {
@@ -140,25 +169,39 @@ async function main() {
 
   const terms = (partner) => partner.data.terms ?? 30;
 
+  // A trading year is not the same every month: two of them are weak, most are
+  // ordinary, one is the good month. A staircase of equal bars reads as generated
+  // data, and a company whose purchases exceed its sales reads as a business that
+  // is failing even when the arithmetic is perfect.
+  const SEASON = [0.72, 1.0, 1.18, 0.9, 1.05, 1.3, 0.78, 1.0, 1.12, 0.95, 1.22, 0.86];
+
   for (let m = 0; m < MONTHS; m++) {
     const monthStart = new Date(start); monthStart.setMonth(start.getMonth() + m);
     const days = new Date(monthStart.getFullYear(), monthStart.getMonth() + 1, 0).getDate();
+    const factor = SEASON[m % SEASON.length] * (0.92 + rnd() * 0.16);
 
-    // purchases: 4-8 orders a month
-    const poCount = between(4, 8);
-    for (let i = 0; i < poCount; i++) {
-      const d = new Date(monthStart); d.setDate(between(1, days));
+    // purchases: restock what the shelves are missing, at cost. Buying more than
+    // is sold fills the warehouse and makes the year look like a loss.
+    const bySupplier = new Map();
+    for (const p of out.products) {
+      const target = p.data.minStock * 3 + 14;
+      const need = target - stock.get(p.id);
+      if (need <= 0) continue;
       const supplier = pick(suppliers);
-      const items = [];
+      const qty = Math.min(need, between(10, 40));
+      const d = new Date(monthStart); d.setDate(between(1, days));
+      const list = bySupplier.get(supplier) ?? [];
+      list.push({ p, qty, d, price: money(p.data.cost * (0.97 + rnd() * 0.06)) });
+      bySupplier.set(supplier, list);
+    }
+    for (const [supplier, lines] of bySupplier) {
+      const d = lines[0].d;
+      const items = lines.map(l => ({ productId: l.p.id, name: l.p.data.name, qty: l.qty, price: l.price }));
       let subtotal = 0;
-      for (let k = 0; k < between(2, 6); k++) {
-        const p = pick(out.products);
-        const qty = between(10, 60);
-        const price = money(p.data.cost * (0.95 + rnd() * 0.1));
-        items.push({ productId: p.id, name: p.data.name, qty, price });
-        subtotal += qty * price;
-        stock.set(p.id, stock.get(p.id) + qty);
-        out.stockMoves.push({ id: id('stm'), org_id: ORG, user_id: UID, data: { id: id('stm'), date: iso(d), productId: p.id, qty, type: 'in', ref: 'PO', branchId: pick(branchIds) } });
+      for (const l of lines) {
+        subtotal += l.qty * l.price;
+        stock.set(l.p.id, stock.get(l.p.id) + l.qty);
+        out.stockMoves.push({ id: id('stm'), org_id: ORG, user_id: UID, data: { id: id('stm'), date: iso(d), productId: l.p.id, qty: l.qty, type: 'in', ref: 'PO', branchId: pick(branchIds) } });
       }
       const vat = money(subtotal * 0.14);
       const total = money(subtotal + vat);
@@ -171,8 +214,8 @@ async function main() {
       ], iid);
     }
 
-    // sales: 25-45 a month
-    const salesCount = between(25, 45);
+    // sales: 25-45 a month, shaped by the month
+    const salesCount = Math.max(8, Math.round(between(25, 45) * factor));
     for (let i = 0; i < salesCount; i++) {
       const d = new Date(monthStart); d.setDate(between(1, days));
       const customer = pick(customers);
@@ -268,6 +311,13 @@ async function main() {
 
   // ---- write it all
   await bulk('ns_branches', out.branches);
+  // the product row carries the quantity the movements left on the shelf, so the
+  // stock screens and the stock-by-category chart are not blank
+  for (const p of out.products) {
+    const qty = stock.get(p.id) ?? 0;
+    p.data.stock = qty;
+    p.data.branchStock = Object.fromEntries(branchIds.map(b => [b, b === 'main' ? qty : 0]));
+  }
   await bulk('ns_products', out.products);
   await bulk('ns_partners', out.partners);
   await bulk('ns_employees', out.employees);

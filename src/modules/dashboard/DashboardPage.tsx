@@ -56,7 +56,7 @@ export function DashboardPage() {
   const overdue: any[] = useMemo(() => {
     if (figs && Array.isArray(figs.overdue)) {
       return figs.overdue.map((r: any) => ({
-        id: r.id, partnerId: r.partner_id, date: r.date, total: Number(r.total ?? 0), days: Number(r.days ?? 0),
+        id: r.id, partnerId: r.partner_id, partner: r.partner ?? null, date: r.date, total: Number(r.total ?? 0), days: Number(r.days ?? 0),
       }));
     }
     return sales.filter(i => i.status === 'unpaid' && (Date.now() - new Date(i.date).getTime()) > 14 * 864e5)
@@ -94,7 +94,11 @@ export function DashboardPage() {
         </div>
         <div className="card">
           <div className="card-head"><h3>توزيع المخزون بالتصنيف</h3></div>
-          <div className="card-body"><DonutChart data={byCategory} /></div>
+          <div className="card-body">
+            {byCategory.some(c => c.value > 0)
+              ? <DonutChart data={byCategory} />
+              : <div className="empty">لا توجد كميات مخزون مسجّلة بعد — تُحسب من حركات المخزون وكمية كل منتج</div>}
+          </div>
         </div>
       </div>
 
@@ -104,7 +108,7 @@ export function DashboardPage() {
           <div className="card-body">
             {overdue.map(i => (
               <div key={i.id} className="row" style={{ justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid #fecaca' }}>
-                <span>#{shortId(i.id)} — {partnerName(data, i.partnerId)}</span>
+                <span>#{shortId(i.id)} — {i.partner ?? partnerName(data, i.partnerId)}</span>
                 <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                   <b>{num(i.total)}</b>
                   <Badge tone="red">{i.days ?? Math.floor((Date.now() - new Date(i.date).getTime()) / 864e5)} يوم</Badge>
