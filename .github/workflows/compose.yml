@@ -63,7 +63,13 @@ jobs:
           # bucket init waits for it, so wait for the bucket init
           docker compose run --rm --no-deps -T files-init
           # and wait until the door itself reports healthy
-          docker compose up -d --wait files-api || docker compose up -d --wait --force-recreate files-api
+          if ! docker compose up -d --wait files-api; then
+            echo "== the door never became healthy; here is everything about it"
+            docker compose logs --no-color --tail=200 files-api || true
+            docker compose ps -a || true
+            docker inspect --format '{{json .State}}' "$(docker compose ps -aq files-api)" || true
+            exit 1
+          fi
           cd .. && sh tests/e2e/compose-files.sh http://localhost:8080
 
       - name: Dump -> wipe -> restore brings back a real uploaded file
