@@ -13,6 +13,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import os from 'node:os';
 import { renderActivation } from './activation.js';
+import { checkWrite } from './limits.mjs';
 
 const PORT = Number(process.env.PORT || 8080);
 const DIST = process.env.DIST_DIR || path.resolve('dist');
@@ -179,6 +180,23 @@ function sendActivation(res, state, statusCode = 200) {
   }), { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
 }
 
+function readRaw(req) {
+  return new Promise((resolve) => {
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', () => resolve(Buffer.concat(chunks)));
+  });
+}
+
+/** The caller's own credentials, so the count is scoped by RLS to their org. */
+function restHeaders(req) {
+  const out = {};
+  if (req.headers.authorization) out.authorization = req.headers.authorization;
+  if (req.headers.apikey) out.apikey = req.headers.apikey;
+  return out;
+}
+
 function readBody(req) {
   return new Promise((resolve) => {
     let raw = '';
@@ -187,11 +205,14 @@ function readBody(req) {
   });
 }
 
-async function proxy(req, res, base, prefix) {
+async function proxy(req, res, base, prefix, preBody) {
   const target = new URL(req.url.slice(prefix.length) || '/', base);
-  const chunks = [];
-  for await (const chunk of req) chunks.push(chunk);
-  const body = Buffer.concat(chunks);
+  let body = preBody;
+  if (!body) {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    body = Buffer.concat(chunks);
+  }
   const headers = {};
   for (const [k, v] of Object.entries(req.headers)) {
     if (['host', 'connection', 'content-length', 'accept-encoding'].includes(k)) continue;
@@ -270,7 +291,27 @@ const server = http.createServer(async (req, res) => {
     if (wantsHtml) return sendActivation(res, st, 200);
     return sendJson(res, 402, { ok: false, error: 'license_required', reason: st.reason, message_ar: 'النسخة محتاجة تفعيل.' });
   }
-  if (REST_URL && p.startsWith('/rest/v1/')) return proxy(req, res, REST_URL, '/rest/v1');
+  if (REST_URL && p.startsWith('/rest/v1/')) {
+    // Package limits are checked here, on the way to the data, not in the
+    // browser: PostgREST is only reachable through this door.
+    const body = await readRaw(req);
+    if (req.method !== 'GET' && req.method !== 'HEAD' && body.length) {
+      let parsed = null;
+      try { parsed = JSON.parse(body.toString('utf8')); } catch { parsed = null; }
+      const refusal = await checkWrite({
+        base: REST_URL, headers: restHeaders(req), license: st.license,
+        method: req.method, pathname: p, body: parsed,
+      }).catch((err) => {
+        console.log(`[gate] limit check failed, allowing the write: ${err && err.message}`);
+        return null;
+      });
+      if (refusal) {
+        console.log(`[gate] refused a write: ${refusal.body.limit} cap ${refusal.body.cap}, used ${refusal.body.used}`);
+        return sendJson(res, refusal.status, refusal.body);
+      }
+    }
+    return proxy(req, res, REST_URL, '/rest/v1', body);
+  }
   if (AUTH_URL && p.startsWith('/auth/v1/')) return proxy(req, res, AUTH_URL, '/auth/v1');
   if (UPSTREAM) return proxy(req, res, UPSTREAM, '');
   serveStatic(req, res, p);

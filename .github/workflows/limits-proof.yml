@@ -1,0 +1,76 @@
+# Proves a customer gets exactly the limits of the package they bought.
+#
+# The copy is installed with a real code for the smallest package (5 users,
+# 1 branch, 150 invoices a month) against the live license service, then the
+# test tries to go over each limit over real HTTP through the gate:
+# the extra member, the extra branch and the extra invoice must all come back
+# 402 from the server, not from the screen.
+name: Package Limits — Refused On The Server
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: limits-proof
+  cancel-in-progress: false
+
+jobs:
+  limits:
+    name: install a 5-user package and try to exceed it
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The code is present
+        env:
+          CODE: ${{ secrets.MADAR_LIMITS_CODE }}
+        run: |
+          if [ -z "$CODE" ]; then echo "MADAR_LIMITS_CODE is not set"; exit 1; fi
+          echo "::add-mask::$CODE"
+
+      - name: Docker and Compose versions
+        run: |
+          docker version --format '{{.Server.Version}}'
+          docker compose version
+
+      - name: Unit tests for the limit rules
+        run: node --test tests/limits/limits.test.mjs
+
+      - name: Install a copy on the smallest package
+        env:
+          LICENSE_CODE: ${{ secrets.MADAR_LIMITS_CODE }}
+          LICENSE_API: https://madar-license.madar-tech.workers.dev
+        run: |
+          cd deploy
+          ./provision.sh "$LICENSE_CODE"
+          cd ..
+          for i in $(seq 1 60); do
+            if curl -fsS -o /dev/null http://localhost:8080/__madar/health; then break; fi
+            [ "$i" = 60 ] && { echo "the copy never answered"; exit 1; }
+            sleep 2
+          done
+          curl -fsS http://localhost:8080/__madar/state | python3 -c 'import json,sys; d=json.load(sys.stdin); print("plan:", d["license"]["plan"]["id"], "limits:", d["license"]["plan"]["limits"])'
+
+      - name: Try to exceed every limit
+        env:
+          BASE_URL: http://localhost:8080
+          SEATS: "5"
+          BRANCHES: "1"
+          INVOICES: "150"
+        run: node tests/limits/live-limits.mjs
+
+      - name: Gate log (only when something failed)
+        if: failure()
+        run: |
+          docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.gate.yml \
+            logs --no-color --tail=120 gate || true
+
+      - name: Tear down
+        if: always()
+        run: |
+          docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.gate.yml \
+            down -v --remove-orphans || true

@@ -15,7 +15,7 @@ RUN npm run build
 FROM node:22-alpine
 WORKDIR /gate
 COPY deploy/gate/package.json ./
-COPY deploy/gate/server.mjs deploy/gate/activation.js deploy/gate/public.pem ./
+COPY deploy/gate/server.mjs deploy/gate/activation.js deploy/gate/limits.mjs deploy/gate/public.pem ./
 COPY --from=build /app/dist /srv
 ENV PORT=8080 DIST_DIR=/srv DATA_DIR=/data
 VOLUME /data
