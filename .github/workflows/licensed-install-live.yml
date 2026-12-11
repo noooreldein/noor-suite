@@ -1,0 +1,59 @@
+# Proves provision.sh against the LIVE license service, with a real code.
+#
+# This is the line that decides whether a customer's install registers: the gate
+# in the installed copy talks to the real service, sends the real code, and
+# verifies the real signature. The code comes from a repository secret, never
+# from the workflow file, and it is masked in the log.
+#
+# The copy runs on plain HTTP on the runner: no domain, no TLS, nothing
+# published, nothing costs money.
+name: Licensed Install — Live Service
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: licensed-install-live
+  cancel-in-progress: false
+
+jobs:
+  live:
+    name: provision, activate against the live service, restart
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The code is present
+        env:
+          CODE: ${{ secrets.MADAR_LIVE_CODE }}
+        run: |
+          if [ -z "$CODE" ]; then echo "MADAR_LIVE_CODE is not set"; exit 1; fi
+          echo "::add-mask::$CODE"
+          echo "code length: ${#CODE}"
+
+      - name: Docker and Compose versions
+        run: |
+          docker version --format '{{.Server.Version}}'
+          docker compose version
+
+      - name: Run the live install test
+        env:
+          LICENSE_CODE: ${{ secrets.MADAR_LIVE_CODE }}
+          LICENSE_API: https://madar-license.madar-tech.workers.dev
+        run: bash tests/licensed-install/run-live.sh
+
+      - name: Container logs (only when something failed)
+        if: failure()
+        run: |
+          docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.gate.yml \
+            logs --no-color --tail=200 || true
+
+      - name: Tear down
+        if: always()
+        run: |
+          docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.gate.yml \
+            down -v --remove-orphans || true
