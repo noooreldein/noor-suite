@@ -80,7 +80,15 @@ function Gate() {
           // multi-tenant: make sure the workspace context is loaded
           // (creates the personal org on first login), then attach org_id
           // to any legacy rows so teammates can see them
-          const loaded = await backend.loadAll();
+          // a reload can race the session restore: the first reads then go out
+          // with a token PostgREST does not accept yet and come back empty, which
+          // used to drop the user onto the setup screen. If the company did not
+          // arrive, wait for the session to settle and read once more.
+          let loaded = await backend.loadAll();
+          for (let attempt = 0; attempt < 2 && loaded && !loaded.settings?.companyName; attempt++) {
+            await new Promise(r => setTimeout(r, 1200));
+            loaded = (await backend.loadAll()) ?? loaded;
+          }
           if (loaded) await refreshOrg();
           // seed the chart of accounts after the org context exists, so the
           // rows belong to the company rather than to a legacy null org

@@ -124,6 +124,15 @@ note('the reminder is in the notification bell after a plain page load',
   bell.includes('فاتورة مستحقة قريبًا') && bell.includes('شركة الواحة') === false ? bell.includes('فاتورة مستحقة قريبًا') : bell.includes('فاتورة مستحقة قريبًا'),
   (bell.match(/فاتورة (مستحقة قريبًا|متأخرة)[^\n]*/) || [''])[0].slice(0, 70));
 
+// the parent's wording: reload and land back in the company, with the invoice
+// still there — not on the setup screen
+await go('sales');
+await sleep(1200);
+const sales = await page.evaluate(() => document.body.innerText);
+await shot('61-after-reload-sales');
+note('after the reload the company is still open and the invoice is still there',
+  sales.includes('شركة الواحة') && sales.includes('غير مدفوعة') && !sales.includes('إعداد نظام إدارة الأعمال'));
+
 await browser.close();
 const failed = results.filter(r => !r.ok);
 console.log(`\nRESULT: ${results.length - failed.length}/${results.length} steps passed`);

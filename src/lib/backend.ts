@@ -51,15 +51,20 @@ export async function loadAll(): Promise<DBData | null> {
     out[c] = (data ?? []).map((r: any) => ({ ...r.data, id: r.data?.id ?? r.id, rowId: r.id, orgId: r.org_id ?? null }));
       lastMeta[c] = Object.fromEntries((data ?? []).map((r: any) => [r.id, r.updated_at]));
   }
+  // select('data') returns the row, so the settings live one level down at
+  // row.data — reading the row itself left settings empty and dropped a
+  // returning user back onto the setup screen
   const { data: st } = await sb.from('ns_settings').select('data').eq('id', `settings_${user.id}`).maybeSingle();
-  if (!st?.data) {
+  const cloud = (st as any)?.data ?? null;
+  if (!cloud) {
     // legacy global row (only readable by whoever owns it)
     const { data: old } = await sb.from('ns_settings').select('data').eq('id', 'settings').maybeSingle();
-    if (old?.data) {
-      out.settings = old.data as Settings;
-      await saveSettings(old.data as Settings); // re-key it to this user
+    const legacy = (old as any)?.data ?? null;
+    if (legacy) {
+      out.settings = legacy as Settings;
+      await saveSettings(legacy as Settings); // re-key it to this user
     }
-  } else out.settings = st.data as Settings;
+  } else out.settings = cloud as Settings;
   return out as DBData;
 }
 
