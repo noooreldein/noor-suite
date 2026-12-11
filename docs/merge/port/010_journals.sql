@@ -108,9 +108,29 @@ BEGIN
     ref = EXCLUDED.ref, updated_at = now();
 
   DELETE FROM public.ns_journal_lines WHERE entry_id = p_e->>'id';
+  -- the same two shapes the backfill accepts: {code, debit, credit} and the
+  -- older {a, d, c} that names its account by an alias
   INSERT INTO public.ns_journal_lines (org_id, entry_id, position, code, debit, credit)
-  SELECT p_org, p_e->>'id', (l.ord - 1), l.line->>'code',
-         COALESCE((l.line->>'debit')::numeric, 0), COALESCE((l.line->>'credit')::numeric, 0)
+  SELECT p_org, p_e->>'id', (l.ord - 1),
+         COALESCE(NULLIF(l.line->>'code', ''),
+                  CASE l.line->>'a'
+                    WHEN 'cash' THEN '1101'
+                    WHEN 'bank' THEN '1102'
+                    WHEN 'inventory' THEN '1103'
+                    WHEN 'receivable' THEN '1104'
+                    WHEN 'payable' THEN '2101'
+                    WHEN 'vat' THEN '2102'
+                    WHEN 'capital' THEN '3101'
+                    WHEN 'revenue' THEN '4101'
+                    WHEN 'sales' THEN '4101'
+                    WHEN 'cogs' THEN '5101'
+                    WHEN 'purchases' THEN '1103'
+                    WHEN 'salaries' THEN '5201'
+                    WHEN 'rent' THEN '5202'
+                    WHEN 'utilities' THEN '5203'
+                    ELSE '5204' END),
+         COALESCE((l.line->>'debit')::numeric, (l.line->>'d')::numeric, 0),
+         COALESCE((l.line->>'credit')::numeric, (l.line->>'c')::numeric, 0)
   FROM jsonb_array_elements(COALESCE(p_e->'lines', '[]'::jsonb)) WITH ORDINALITY AS l(line, ord);
 END;
 $$;
