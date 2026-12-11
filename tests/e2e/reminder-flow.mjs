@@ -133,6 +133,29 @@ await shot('61-after-reload-sales');
 note('after the reload the company is still open and the invoice is still there',
   sales.includes('شركة الواحة') && sales.includes('غير مدفوعة') && !sales.includes('إعداد نظام إدارة الأعمال'));
 
+// the reminder list, and the two things a person does with one
+await go('reminders');
+await sleep(1200);
+await shot('84-reminders');
+const listText = await page.evaluate(() => document.body.innerText);
+note('the reminder list shows the customer and what kind it is',
+  listText.includes('شركة الواحة') && listText.includes('مستحقة قريبًا'), listText.replace(/\s+/g, ' ').slice(0, 70));
+
+await clickText('تأجيل ٧ أيام');
+await sleep(1500);
+const afterSnooze = await page.evaluate(() => document.body.innerText);
+note('a snoozed reminder leaves the list', afterSnooze.includes('لا تذكيرات'));
+
+const remRow = await page.evaluate(async (anon) => {
+  const key = Object.keys(localStorage).find(k => k.includes('auth-token'));
+  const sess = JSON.parse(localStorage.getItem(key) || '{}');
+  const token = sess?.access_token || sess?.currentSession?.access_token;
+  const r = await fetch('/rest/v1/ns_reminders?select=kind,snoozed_until,done_at', { headers: { apikey: anon, authorization: 'Bearer ' + token } });
+  return await r.json();
+}, process.env.SUPABASE_ANON_KEY || '');
+note('the snooze is recorded on the row, not just hidden in the browser',
+  Array.isArray(remRow) && !!remRow[0]?.snoozed_until, JSON.stringify(remRow?.[0] || {}));
+
 await browser.close();
 const failed = results.filter(r => !r.ok);
 console.log(`\nRESULT: ${results.length - failed.length}/${results.length} steps passed`);

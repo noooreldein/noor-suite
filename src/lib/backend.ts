@@ -17,8 +17,8 @@ let mode: Mode = 'local';
 export const getMode = () => mode;
 export const setMode = (m: Mode) => { mode = m; };
 
-export type Coll = 'products' | 'partners' | 'invoices' | 'leads' | 'employees' | 'attendance' | 'tasks' | 'ledger' | 'purchaseOrders' | 'notifications' | 'stockMoves' | 'shifts' | 'accounts' | 'journals' | 'branches' | 'companySettings' | 'payrollRuns' | 'advances' | 'leaves' | 'activity' | 'workOrders' | 'quotations' | 'projects' | 'files';
-const COLLS: Coll[] = ['products', 'partners', 'invoices', 'leads', 'employees', 'attendance', 'tasks', 'ledger', 'purchaseOrders', 'notifications', 'stockMoves', 'shifts', 'accounts', 'journals', 'branches', 'companySettings', 'payrollRuns', 'advances', 'leaves', 'activity', 'workOrders', 'quotations', 'projects', 'files'];
+export type Coll = 'products' | 'partners' | 'invoices' | 'leads' | 'employees' | 'attendance' | 'tasks' | 'ledger' | 'purchaseOrders' | 'notifications' | 'stockMoves' | 'shifts' | 'accounts' | 'journals' | 'branches' | 'companySettings' | 'payrollRuns' | 'advances' | 'leaves' | 'activity' | 'workOrders' | 'quotations' | 'projects' | 'files' | 'reminders';
+const COLLS: Coll[] = ['products', 'partners', 'invoices', 'leads', 'employees', 'attendance', 'tasks', 'ledger', 'purchaseOrders', 'notifications', 'stockMoves', 'shifts', 'accounts', 'journals', 'branches', 'companySettings', 'payrollRuns', 'advances', 'leaves', 'activity', 'workOrders', 'quotations', 'projects', 'files', 'reminders'];
 
 export type Role = 'owner' | 'manager' | 'accountant' | 'cashier' | 'warehouse' | 'sales';
 export interface OrgInfo { id: string; name: string; role: Role; }
@@ -95,6 +95,16 @@ export const PORTED: Partial<Record<Coll, PortedShape>> = {
     fromRow: r => ({ id: r.id, title: r.title, description: r.description ?? undefined,
       stage: r.status, priority: r.priority, assignee: r.assignee_name ?? undefined,
       due: r.due_date ?? undefined, createdAt: r.created_date }),
+  },
+  reminders: {
+    table: 'ns_reminders',
+    toRow: (e) => ({
+      id: e.id, org_id: activeOrg, invoice_id: e.invoice_id, kind: e.kind,
+      due_date: e.due_date ?? null, run_for: e.run_for,
+      snoozed_until: e.snoozed_until ?? null, done_at: e.done_at ?? null,
+    }),
+    fromRow: r => ({ id: r.id, invoice_id: r.invoice_id, kind: r.kind, due_date: r.due_date,
+      run_for: r.run_for, snoozed_until: r.snoozed_until, done_at: r.done_at }),
   },
   files: {
     table: 'ns_files',
@@ -202,6 +212,16 @@ export async function applyOperation(op: Operation): Promise<ApplyOutcome> {
   if (outcome.status === 'unreachable')
     { queue.push({ coll: 'invoices', kind: 'op', entity: op }); persistQueue(); }
   return outcome;
+}
+
+/** Updates only the fields that changed, on a collection that lives in columns.
+ *  A full-row upsert is the wrong tool there: it rewrites every column from
+ *  whatever the browser happens to hold. */
+export async function updateRow(c: Coll, id: string, patch: any): Promise<boolean> {
+  const ported = PORTED[c];
+  if (!ported) return false;
+  const { error } = await sb.from(ported.table).update(patch).eq('id', id);
+  return !error;
 }
 
 /** Uploads through the one door, which enforces the session, the company and

@@ -941,10 +941,17 @@ CREATE TABLE IF NOT EXISTS public.ns_reminders (
   created_at timestamptz DEFAULT now(),
   UNIQUE (org_id, invoice_id, kind, run_for)
 );
+-- a reminder can be put off or dealt with; both are recorded, never deleted
+ALTER TABLE public.ns_reminders ADD COLUMN IF NOT EXISTS snoozed_until date;
+ALTER TABLE public.ns_reminders ADD COLUMN IF NOT EXISTS done_at timestamptz;
 ALTER TABLE public.ns_reminders ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS ns_select ON public.ns_reminders;
 CREATE POLICY ns_select ON public.ns_reminders FOR SELECT USING (org_id IN (SELECT public.ns_my_orgs()));
-GRANT SELECT ON public.ns_reminders TO authenticated;
+DROP POLICY IF EXISTS ns_update ON public.ns_reminders;
+CREATE POLICY ns_update ON public.ns_reminders FOR UPDATE
+  USING (org_id IN (SELECT public.ns_my_orgs()))
+  WITH CHECK (org_id IN (SELECT public.ns_my_orgs()));
+GRANT SELECT, UPDATE ON public.ns_reminders TO authenticated;
 
 /** One pass of the reminder job. Idempotent per day: running it twice on the
  *  same day writes one reminder per invoice, never two. Callable by the cron

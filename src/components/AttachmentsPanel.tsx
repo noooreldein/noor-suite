@@ -9,6 +9,11 @@ import * as backend from '../lib/backend';
 
 const MAX = 10 * 1024 * 1024;
 
+/** Bytes below a kilobyte are shown as bytes: rounding 69 bytes to "0 KB" makes
+ *  a real file look empty. */
+const sizeLabel = (n: number) =>
+  n < 1024 ? `${n} بايت` : n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} كيلوبايت` : `${(n / 1048576).toFixed(1)} ميجابايت`;
+
 export function AttachmentsPanel({ refId }: { refId: string }) {
   const { data, append, remove, toast } = useStore();
   const { org } = useOrg();
@@ -41,7 +46,7 @@ export function AttachmentsPanel({ refId }: { refId: string }) {
       {files.map(f => (
         <div className="row" key={f.id} style={{ justifyContent: 'space-between', borderTop: '1px solid var(--line)', padding: '6px 0' }}>
           <span style={{ fontSize: 12.5 }}>{f.filename}</span>
-          <span className="mono" style={{ fontSize: 11.5, color: 'var(--soft)' }}>{Math.round(Number(f.size || 0) / 1024)} KB</span>
+          <span className="mono" style={{ fontSize: 11.5, color: 'var(--soft)' }}>{sizeLabel(Number(f.size || 0))}</span>
           <a href={`/files/${f.id}`} target="_blank" rel="noreferrer" style={{ fontSize: 12 }}>فتح</a>
           <Button size="sm" variant="danger" onClick={() => remove('files' as any, f.id)}>✕</Button>
         </div>

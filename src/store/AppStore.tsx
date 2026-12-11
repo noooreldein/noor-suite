@@ -93,8 +93,13 @@ export function AppStoreProvider({ children, seedFn }: { children: React.ReactNo
       else if (merged) opBatch.current.upserts.push({ c: col as any, e: merged });
       return;
     }
-    if (backend.getMode() === 'cloud' && merged)
-      backend.upsert(col as any, merged).then(ok => { if (!ok) toast('تعذر الحفظ السحابي — سيُعاد تلقائيًا عند الاتصال', 'err'); });
+    if (backend.getMode() === 'cloud' && merged) {
+      // collections that live in columns take the changed fields only
+      const write = backend.PORTED[col]
+        ? backend.updateRow(col as any, id, patch)
+        : backend.upsert(col as any, merged);
+      write.then(ok => { if (!ok) toast('تعذر الحفظ السحابي — سيُعاد تلقائيًا عند الاتصال', 'err'); });
+    }
   }, [commit, data]);
 
   const remove = useCallback((col: Collection, id: string) => {

@@ -19,7 +19,7 @@ const groups: { label: string; items: RoutePath[] }[] = [
   { label: 'الرئيسية', items: ['dashboard', 'pos'] },
   { label: 'المبيعات', items: ['sales', 'etax', 'workshop', 'crm', 'partners'] },
   { label: 'المخازن', items: ['inventory', 'purchaseOrders', 'purchases'] },
-  { label: 'الإدارة', items: ['hr', 'projects', 'pipeline', 'quotations', 'accounting'] },
+  { label: 'الإدارة', items: ['hr', 'projects', 'pipeline', 'quotations', 'reminders', 'accounting'] },
   { label: 'التحليلات', items: ['reports', 'bi', 'calendar', 'settings', 'team'] },
 ];
 

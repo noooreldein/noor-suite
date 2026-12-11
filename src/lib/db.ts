@@ -31,6 +31,7 @@ export interface DBData {
   quotations: any[];
   projects: any[];
   files: any[];
+  reminders: any[];
   settings: any;
   meta: { version: number; seededAt?: string; legacyMigrated?: boolean };
 }
@@ -79,6 +80,7 @@ export function empty(): DBData {
     quotations: [],
     projects: [],
     files: [],
+    reminders: [],
     settings: null,
     meta: { version: 2 },
   };

@@ -32,7 +32,8 @@ export type Collection =
   | 'workOrders'
   | 'quotations'
   | 'projects'
-  | 'files';
+  | 'files'
+  | 'reminders';
 
 export interface Settings {
   companyName: string;
