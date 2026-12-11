@@ -26,7 +26,7 @@ const GRACE_DAYS = Number(process.env.OFFLINE_GRACE_DAYS || 7);
 const HEARTBEAT_MS = Number(process.env.HEARTBEAT_HOURS || 6) * 3600e3;
 // Revocation must not wait for the 6-hour heartbeat: before serving a page the
 // gate re-checks with the license service at most once every few minutes.
-const CHECK_MS = Number(process.env.CHECK_MINUTES || 5) * 60e3;
+const CHECK_MS = Number(process.env.CHECK_MINUTES || 1) * 60e3;
 let lastCheck = 0;
 // Optional upstreams: the gate can sit in front of the data stack (PostgREST)
 // and auth (Supabase Auth) so a single origin serves the whole product.
@@ -84,7 +84,7 @@ function verifySaved(saved) {
 function status() {
   const saved = readJson(LICENSE_FILE);
   const lic = verifySaved(saved);
-  if (!lic) return { activated: false, valid: false, reason: 'none', install_id: install.install_id, license: null };
+  if (!lic) return { activated: false, valid: false, reason: install.last_error || 'none', install_id: install.install_id, license: null };
   if (saved.revoked) return { activated: true, valid: false, reason: 'revoked', install_id: install.install_id, license: lic, saved };
   if (lic.expires_on < todayCairo()) return { activated: true, valid: false, reason: 'expired', install_id: install.install_id, license: lic, saved };
   const lastOk = saved.last_ok_at ? Date.parse(saved.last_ok_at) : Date.now();
@@ -201,6 +201,7 @@ async function proxy(req, res, base, prefix) {
   if (!prefix && status().valid) {
     const saved = readJson(LICENSE_FILE);
     if (saved?.payload) headers['x-madar-license'] = saved.payload;
+    if (saved?.sig) headers['x-madar-license-sig'] = saved.sig;
     headers['x-madar-install'] = install.install_id;
   }
   try {
@@ -279,6 +280,10 @@ server.listen(PORT, async () => {
   if (BOOT_CODE && !status().activated) {
     const out = await activate(BOOT_CODE);
     console.log(`[gate] boot activation with LICENSE_CODE: ${out.ok ? 'ok' : out.error}`);
+    // remember why the code was refused, so the activation page can say
+    // "your subscription ended" instead of a generic "needs activation"
+    install.last_error = out.ok ? null : (out.error || null);
+    writeJson(INSTALL_FILE, install);
   }
   const st = status();
   console.log(`[gate] ${PRODUCT_NAME} on :${PORT} — ${st.valid ? 'licensed' : 'not activated (' + st.reason + ')'} — license api ${API}${UPSTREAM ? ' — proxying ' + UPSTREAM : ''}`);
