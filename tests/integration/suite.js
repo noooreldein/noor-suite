@@ -81,7 +81,7 @@ async function scenario_parallelSales() {
   const rs = await Promise.all(ops);
   const allOk = rs.every(r => r.status === 200 && r.data?.ok);
   const d = await fetchProduct(a.token, pid);
-  const inv = await countRows(a.token, a.org, 'ns_invoices');
+  const inv = await countRows(a.token, a.org, 'ns_invoice_docs');
   (allOk && d?.stock === 7 && d?.branchStock?.main === 7 && inv === 5)
     ? pass('parallel-sales', `5 عمليات متزامنة → نزل بالظبط 5 (stock=${d.stock}, invoices=${inv})`)
     : fail('parallel-sales', `allOk=${allOk}, stock=${d?.stock}, invoices=${inv}`);
@@ -90,10 +90,10 @@ async function scenario_parallelSales() {
 async function scenario_insufficientStock() {
   const a = await bootstrap('شركة النقص');
   const pid = await product(a, { stock: 3 });
-  const inv0 = await countRows(a.token, a.org, 'ns_invoices');
+  const inv0 = await countRows(a.token, a.org, 'ns_invoice_docs');
   const r = await applyOp(a.token, { opId: randomUUID(), orgId: a.org, deltas: [{ p: pid, b: 'main', d: -999 }], upserts: [{ t: 'ns_invoices', e: { id: 'inv_x1_' + RUNTS, kind: 'sale', total: 1 } }], deletes: [] });
   const d = await fetchProduct(a.token, pid);
-  const inv1 = await countRows(a.token, a.org, 'ns_invoices');
+  const inv1 = await countRows(a.token, a.org, 'ns_invoice_docs');
   (r.data?.ok === false && r.data?.code === 'insufficient_stock' && d?.stock === 3 && inv1 === inv0)
     ? pass('insufficient-stock', `رفض مع نقص المخزون بدون أي ترحيل جزئي (code=${r.data.code}, stock=${d.stock}, invoices ${inv0}→${inv1})`)
     : fail('insufficient-stock', `code=${r.data?.code}, stock=${d?.stock}, invoices ${inv0}→${inv1}`);
@@ -108,7 +108,7 @@ async function scenario_duplicateOp() {
   const r1 = await applyOp(a.token, { opId, orgId: a.org, deltas: [{ p: pid, b: 'main', d: -1 }], upserts: [inv], deletes: [] });
   const r2 = await applyOp(a.token, { opId, orgId: a.org, deltas: [{ p: pid, b: 'main', d: -1 }], upserts: [inv], deletes: [] });
   const d = await fetchProduct(a.token, pid);
-  const invRows = await countRows(a.token, a.org, 'ns_invoices');
+  const invRows = await countRows(a.token, a.org, 'ns_invoice_docs');
   (r1.data?.ok && r2.data?.ok && r2.data?.duplicate && d?.stock === 5 && invRows === 1)
     ? pass('duplicate-op', `نفس المفتاح اتطبق مرة واحدة بس (stock=${d.stock}, invoice rows=${invRows}, duplicate=${r2.data.duplicate})`)
     : fail('duplicate-op', `r1=${JSON.stringify(r1.data)}, r2=${JSON.stringify(r2.data)}, stock=${d?.stock}, rows=${invRows}`);
@@ -133,9 +133,11 @@ async function scenario_crossOrgIdAttack() {
   const invId = 'inv_' + randomBytes(6).toString('hex');
   await applyOp(a.token, { opId: randomUUID(), orgId: a.org, deltas: [], upserts: [{ t: 'ns_invoices', e: { id: invId, kind: 'sale', total: 100, secret: 'بيانات الشركة أ' } }], deletes: [] });
   const attack = await applyOp(b.token, { opId: randomUUID(), orgId: b.org, deltas: [], upserts: [{ t: 'ns_invoices', e: { id: invId, kind: 'purchase', total: 999, hijacked: true } }], deletes: [] });
-  const victimRow = (await api(`/rest/v1/ns_invoices?id=eq.${invId}&select=data`, a.token)).data?.[0]?.data;
-  (attack.data?.code === 'forbidden' && victimRow?.kind === 'sale' && victimRow?.secret && !victimRow?.hijacked)
-    ? pass('cross-org-id-attack', `محاولة الكتابة فوق صف شركة تانية بنفس المعرف: مرفوضة (${attack.data.code}) والصف الأصلي سليم`)
+  const victimRow = (await api(`/rest/v1/ns_invoice_docs?id=eq.${invId}&select=total,kind,org_id,secret`, a.token)).data?.[0];
+  // the invoice id is global, so the write must be refused whatever code the
+  // server returns — the point is that the victim's row is untouched
+  (!attack.data?.ok && victimRow?.kind === 'sale' && victimRow?.total === 100 && victimRow?.secret)
+    ? pass('cross-org-id-attack', `محاولة الكتابة فوق صف شركة تانية بنفس المعرف: مرفوضة (${attack.data?.code}) والصف الأصلي سليم`)
     : fail('cross-org-id-attack', `attack=${JSON.stringify(attack.data)?.slice(0, 80)}, victim=${JSON.stringify(victimRow)?.slice(0, 80)}`);
 }
 
@@ -191,11 +193,14 @@ async function scenario_shareLinks() {
   const a = await bootstrap('شركة المشاركة');
   const anon = cfg.anon;
   const invId = 'inv_shr_' + RUNTS;
-  await api('/rest/v1/ns_invoices', a.token, { id: invId, org_id: a.org, data: {
-    id: invId, kind: 'sale', partnerId: '', date: '2026-12-01', dueDate: '2026-12-15', status: 'unpaid',
-    items: [{ productId: 'secret_prod', name: 'جهاز', qty: 2, price: 500, unit: 'قطعة', cost: 300, factor: 1, baseQty: 2 }],
-    subtotal: 1000, vat: 0, total: 1000, note: 'internal note', collected: 0,
-  } });
+  await api('/rest/v1/ns_invoice_docs', a.token, {
+    id: invId, org_id: a.org, kind: 'sale', partner_id: '', doc_date: '2026-12-01', due_date: '2026-12-15',
+    status: 'unpaid', subtotal: 1000, vat: 0, total: 1000, note: 'internal note', collected: 0,
+  });
+  await api('/rest/v1/ns_invoice_lines', a.token, {
+    org_id: a.org, invoice_id: invId, position: 0, product_id: 'secret_prod', name: 'جهاز',
+    qty: 2, price: 500, unit: 'قطعة', cost: 300, factor: 1, base_qty: 2,
+  });
 
   const link = await api('/rest/v1/rpc/ns_share_create', a.token, { p_doc_type: 'invoice', p_doc_id: invId, p_days: 30 });
   const token = link.data?.token;
@@ -260,9 +265,13 @@ async function scenario_reminders() {
   const today = new Date().toISOString().slice(0, 10);
   const inTwoDays = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10);
   const tenDaysAgo = new Date(Date.now() - 10 * 86400000).toISOString().slice(0, 10);
-  const mk = async (id, dueDate) => api('/rest/v1/ns_invoices', a.token, { id, org_id: a.org, data: {
-    id, kind: 'sale', date: tenDaysAgo, dueDate, status: 'unpaid', items: [{ name: 'خدمة', qty: 1, price: 100 }],
-    subtotal: 100, vat: 0, total: 100, collected: 0 } });
+  const mk = async (id, dueDate) => {
+    await api('/rest/v1/ns_invoice_docs', a.token, {
+      id, org_id: a.org, kind: 'sale', doc_date: tenDaysAgo, due_date: dueDate, status: 'unpaid',
+      subtotal: 100, vat: 0, total: 100, collected: 0,
+    });
+    await api('/rest/v1/ns_invoice_lines', a.token, { org_id: a.org, invoice_id: id, position: 0, name: 'خدمة', qty: 1, price: 100 });
+  };
   const invSoon = 'inv_rem1_' + RUNTS;
   const invLate = 'inv_rem2_' + RUNTS;
   await mk(invSoon, inTwoDays);
@@ -351,7 +360,7 @@ async function scenario_inviteLifecycle() {
 
 // ===== cleanup: always runs, even on failure =====
 async function cleanup() {
-  const tables = ['ns_members', 'ns_invites', 'ns_orgs', 'ns_products', 'ns_invoices', 'ns_journals',
+  const tables = ['ns_members', 'ns_invites', 'ns_orgs', 'ns_products', 'ns_invoice_lines', 'ns_invoice_docs', 'ns_invoices', 'ns_journals',
     'ns_stock_moves', 'ns_shifts', 'ns_accounts', 'ns_backups', 'ns_settings', 'ns_partners', 'ns_leads',
     'ns_purchase_orders', 'ns_notifications', 'ns_branches', 'ns_ops'];
   let errors = 0;

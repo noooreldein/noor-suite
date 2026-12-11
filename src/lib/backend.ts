@@ -202,7 +202,7 @@ export function pendingCount() { return queue.length; }
  * upserts/deletes in ONE database transaction (no lost updates, no partial
  * sales). Falls back to the retry queue like any other write. */
 export type ApplyOutcome =
-  | { status: 'applied' }
+  | { status: 'applied'; invoices?: { id: string; no: string }[] }
   | { status: 'rejected'; msg: string }
   | { status: 'unreachable' };
 
@@ -222,7 +222,7 @@ async function rawApplyOp(op: Operation): Promise<ApplyOutcome> {
   try { ({ data, error } = await sb.rpc('ns_apply_op', { p_op })); } catch { return { status: 'unreachable' }; }
   if (error) return { status: 'unreachable' }; // transport/server down -> safe to retry (idempotent)
   if (data && data.ok === false) return { status: 'rejected', msg: data.msg ?? 'تم رفض العملية' };
-  return { status: 'applied' };
+  return { status: 'applied', invoices: Array.isArray(data?.invoices) ? data.invoices : [] };
 }
 
 /** Apply a composite operation atomically.

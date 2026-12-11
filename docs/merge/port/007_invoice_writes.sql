@@ -10,6 +10,12 @@
 CREATE OR REPLACE FUNCTION public.ns_invoice_save(p_e jsonb, p_user uuid, p_org text)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 BEGIN
+  -- the id is global, so an invoice id that belongs to another company must be
+  -- refused here: the ON CONFLICT below would otherwise rewrite that row
+  IF EXISTS (SELECT 1 FROM public.ns_invoice_docs WHERE id = p_e->>'id' AND org_id <> p_org) THEN
+    RAISE EXCEPTION 'invoice % belongs to another company', p_e->>'id' USING ERRCODE = 'insufficient_privilege';
+  END IF;
+
   INSERT INTO public.ns_invoice_docs (
     id, org_id, user_id, kind, partner_id, branch_id, doc_date, due_date, subtotal, vat,
     total, collected, status, note, payment_method, shift_id, work_order_id, secret, etax,

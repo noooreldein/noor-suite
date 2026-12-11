@@ -126,6 +126,21 @@ export function AppStoreProvider({ children, seedFn }: { children: React.ReactNo
           toast(r.msg, 'err');
           const remote = await backend.loadAll();
           if (remote) ingest(remote);
+        } else if (r.status === 'applied' && r.invoices?.length) {
+          // the database allocated the invoice numbers: show them now, not after
+          // a reload
+          const nums = new Map(r.invoices.map(x => [x.id, x.no]));
+          commit(d => ({
+            ...d,
+            invoices: ((d as any).invoices ?? []).map((i: any) => nums.has(i.id) ? { ...i, no: nums.get(i.id) } : i),
+            // the server stamps the journal note with the number too; the screen
+            // should say the same thing before a reload
+            journals: ((d as any).journals ?? []).map((j: any) => {
+              const no = nums.get(j.ref);
+              if (!no || (j.note ?? '').includes(no)) return j;
+              return { ...j, note: `${j.note ?? ''} — ${no}` };
+            }),
+          }));
         } else if (r.status === 'unreachable') {
           toast('تعذر تنفيذ العملية سحابيًا — سيُعاد تلقائيًا عند الاتصال', 'err');
         }

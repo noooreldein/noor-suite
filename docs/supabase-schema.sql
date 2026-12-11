@@ -385,7 +385,7 @@ DECLARE
   v_id text; v_br text; v_dlt numeric; v_new numeric;
   v_prev jsonb; v_bs jsonb; v_entry jsonb; v_computed jsonb; v_tot numeric;
   v_row_org text; v_row_user uuid; v_req text[];
-  v_no text;
+  v_no text; v_inv jsonb;
   pr record;
 BEGIN
   IF v_user IS NULL THEN RETURN jsonb_build_object('ok', false, 'code', 'unauthenticated'); END IF;
@@ -538,7 +538,13 @@ BEGIN
 
   INSERT INTO public.ns_ops (id, org_id, user_id, created_at) VALUES (v_opid, v_org, v_user, now());
   DELETE FROM public.ns_ops WHERE created_at < now() - interval '30 days';
-  RETURN jsonb_build_object('ok', true);
+  -- the numbers this operation took, so the screen can show them without a reload
+  SELECT COALESCE(jsonb_agg(jsonb_build_object('id', d.id, 'no', d.doc_no)), '[]'::jsonb) INTO v_inv
+    FROM public.ns_invoice_docs d
+   WHERE d.org_id = v_org
+     AND d.id IN (SELECT u2->'e'->>'id' FROM jsonb_array_elements(COALESCE(p_op->'upserts','[]'::jsonb)) u2
+                   WHERE u2->>'t' = 'ns_invoices');
+  RETURN jsonb_build_object('ok', true, 'invoices', COALESCE(v_inv, '[]'::jsonb));
 END $fn$;
 
 REVOKE ALL ON FUNCTION public.ns_apply_op(jsonb) FROM PUBLIC, anon;
@@ -790,7 +796,18 @@ BEGIN
   IF v_org IS NULL THEN RETURN jsonb_build_object('ok', false, 'code', 'forbidden'); END IF;
 
   IF p_doc_type = 'invoice' THEN
-    SELECT data INTO v_doc FROM public.ns_invoices WHERE id = p_doc_id AND org_id = v_org;
+    -- the share snapshot is frozen at creation, so it is rebuilt from the
+    -- document and its lines exactly as the app would show them
+    SELECT to_jsonb(d) || jsonb_build_object('id', d.id, 'no', d.doc_no, 'kind', d.kind,
+             'partnerId', d.partner_id, 'date', d.doc_date, 'dueDate', d.due_date,
+             'subtotal', d.subtotal, 'vat', d.vat, 'total', d.total, 'collected', d.collected,
+             'status', d.status, 'note', d.note,
+             'items', COALESCE((SELECT jsonb_agg(jsonb_build_object(
+                 'productId', l.product_id, 'name', l.name, 'qty', l.qty, 'price', l.price,
+                 'unit', l.unit, 'factor', l.factor, 'baseQty', l.base_qty) ORDER BY l.position)
+               FROM public.ns_invoice_lines l WHERE l.invoice_id = d.id), '[]'::jsonb))
+      INTO v_doc
+      FROM public.ns_invoice_docs d WHERE d.id = p_doc_id AND d.org_id = v_org;
   END IF;
   IF v_doc IS NULL THEN RETURN jsonb_build_object('ok', false, 'code', 'document_not_found'); END IF;
 
@@ -985,15 +1002,15 @@ DECLARE
   r record; v_n int := 0; v_days int; v_kind text; v_title text; v_body text;
 BEGIN
   FOR r IN
-    SELECT i.org_id, i.id, i.data, p.data->>'name' AS customer,
-           COALESCE((i.data->>'dueDate')::date, (i.data->>'date')::date + 14) AS due
-    FROM public.ns_invoices i
+    SELECT i.org_id, i.id, i.doc_no, i.total, p.data->>'name' AS customer,
+           COALESCE(i.due_date, i.doc_date + 14) AS due
+    FROM public.ns_invoice_docs i
     LEFT JOIN public.ns_partners p
-      ON p.org_id = i.org_id AND p.data->>'id' = i.data->>'partnerId'
-    WHERE i.data->>'kind' = 'sale'
-      AND COALESCE(i.data->>'status','') NOT IN ('paid','returned')
-      AND COALESCE((i.data->>'total')::numeric, 0) > 0
-      AND COALESCE(((i.data->>'total')::numeric - COALESCE((i.data->>'collected')::numeric, 0)), 0) > 0
+      ON p.org_id = i.org_id AND p.data->>'id' = i.partner_id
+    WHERE i.kind = 'sale'
+      AND COALESCE(i.status,'') NOT IN ('paid','returned','cancelled')
+      AND i.total > 0
+      AND (i.total - i.collected) > 0
   LOOP
     v_days := r.due - p_today;
     IF v_days BETWEEN 0 AND 3 THEN v_kind := 'due_soon';
@@ -1010,7 +1027,7 @@ BEGIN
     v_title := CASE WHEN v_kind = 'due_soon' THEN 'فاتورة مستحقة قريبًا' ELSE 'فاتورة متأخرة' END;
     -- the customer and the amount, not an internal id
     v_body := COALESCE('«' || r.customer || '» ', '')
-              || 'فاتورة بمبلغ ' || to_char(COALESCE((r.data->>'total')::numeric, 0), 'FM999G999G999G999')
+              || 'فاتورة ' || COALESCE(r.doc_no || ' ', '') || 'بمبلغ ' || to_char(r.total, 'FM999G999G999G999')
               || CASE WHEN v_kind = 'due_soon'
                       THEN ' مستحقة في ' || r.due::text
                       ELSE ' متأخرة ' || abs(v_days)::text || ' يوم' END;
