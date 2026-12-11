@@ -1,0 +1,52 @@
+/** Attachments for one record. The bytes go to the storage service through the
+ *  one door (/files), which checks the session, the company and the size cap;
+ *  the row is in ns_files and is scoped to the company like everything else. */
+import { useRef, useState } from 'react';
+import { useStore } from '../store/AppStore';
+import { useOrg } from '../org/Org';
+import { Button } from './ui/Button';
+import * as backend from '../lib/backend';
+
+const MAX = 10 * 1024 * 1024;
+
+export function AttachmentsPanel({ refId }: { refId: string }) {
+  const { data, append, remove, toast } = useStore();
+  const { org } = useOrg();
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+
+  const files: any[] = ((data as any).files ?? []).filter((f: any) => (f.ref ?? null) === refId);
+
+  const pick = async (file: File) => {
+    if (file.size > MAX) { toast('الحد الأقصى للملف 10 ميجابايت', 'err'); return; }
+    if (!org?.id) { toast('لا توجد شركة مفتوحة', 'err'); return; }
+    setBusy(true);
+    const row = await backend.uploadFile(file, org.id, refId);
+    setBusy(false);
+    if (!row) { toast('تعذر رفع الملف', 'err'); return; }
+    append('files' as any, { id: row.id, filename: row.filename, size: row.size, mime: row.mime, ref: refId, created_at: new Date().toISOString() });
+    toast('تم رفع الملف');
+  };
+
+  return (
+    <div>
+      <div className="row" style={{ justifyContent: 'space-between', marginBottom: 8 }}>
+        <b style={{ fontSize: 13 }}>المرفقات ({files.length})</b>
+        <Button size="sm" variant="outline" disabled={busy} onClick={() => input.current?.click()}>
+          {busy ? 'جارٍ الرفع…' : '+ ملف'}
+        </Button>
+        <input ref={input} type="file" style={{ display: 'none' }}
+          onChange={e => { const f = e.target.files?.[0]; if (f) void pick(f); e.target.value = ''; }} />
+      </div>
+      {files.map(f => (
+        <div className="row" key={f.id} style={{ justifyContent: 'space-between', borderTop: '1px solid var(--line)', padding: '6px 0' }}>
+          <span style={{ fontSize: 12.5 }}>{f.filename}</span>
+          <span className="mono" style={{ fontSize: 11.5, color: 'var(--soft)' }}>{Math.round(Number(f.size || 0) / 1024)} KB</span>
+          <a href={`/files/${f.id}`} target="_blank" rel="noreferrer" style={{ fontSize: 12 }}>فتح</a>
+          <Button size="sm" variant="danger" onClick={() => remove('files' as any, f.id)}>✕</Button>
+        </div>
+      ))}
+      {!files.length && <div className="empty" style={{ fontSize: 12.5 }}>لا مرفقات</div>}
+    </div>
+  );
+}

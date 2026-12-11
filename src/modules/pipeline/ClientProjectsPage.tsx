@@ -6,6 +6,7 @@ import { useStore } from '../../store/AppStore';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { Modal } from '../../components/ui/Modal';
+import { AttachmentsPanel } from '../../components/AttachmentsPanel';
 import { fmtDate } from '../../lib/dates';
 
 // the ported table separates two things the old screen mixed: `stage` is how
@@ -22,6 +23,7 @@ export function ClientProjectsPage() {
   const { data, add, update, remove, toast } = useStore();
   const projects: any[] = (data as any).projects ?? [];
   const [open, setOpen] = useState(false);
+  const [attachTo, setAttachTo] = useState<string | null>(null);
   const [form, setForm] = useState({ name: '', idea: '', industry: '', budget: '', stage: 'idea' });
 
   const save = () => {
@@ -60,6 +62,7 @@ export function ClientProjectsPage() {
                 <td className="mono">{fmtDate((p.created_date || '').slice(0, 10))}</td>
                 <td>
                   {p.status === 'draft' && <Button size="sm" variant="outline" onClick={() => update('projects' as any, p.id, { status: 'submitted', submitted_date: new Date().toISOString() })}>تقديم</Button>}
+                  <Button size="sm" variant="outline" onClick={() => setAttachTo(p.id)}>📎</Button>
                   <Button size="sm" variant="danger" onClick={() => remove('projects' as any, p.id)}>✕</Button>
                 </td>
               </tr>
@@ -68,6 +71,12 @@ export function ClientProjectsPage() {
           </tbody>
         </table>
       </div>
+
+      {attachTo && (
+        <Modal title="مرفقات المشروع" onClose={() => setAttachTo(null)}>
+          <AttachmentsPanel refId={attachTo} />
+        </Modal>
+      )}
 
       {open && (
         <Modal title="مشروع جديد" onClose={() => setOpen(false)}>

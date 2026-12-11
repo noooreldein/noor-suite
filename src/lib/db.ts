@@ -30,6 +30,7 @@ export interface DBData {
   workOrders: any[];
   quotations: any[];
   projects: any[];
+  files: any[];
   settings: any;
   meta: { version: number; seededAt?: string; legacyMigrated?: boolean };
 }
@@ -77,6 +78,7 @@ export function empty(): DBData {
     workOrders: [],
     quotations: [],
     projects: [],
+    files: [],
     settings: null,
     meta: { version: 2 },
   };

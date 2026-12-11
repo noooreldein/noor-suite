@@ -21,7 +21,7 @@
 		reverse_proxy {$REST_UPSTREAM:rest:3000}
 	}
 
-	handle /files/* {
+	handle /files* {
 		reverse_proxy {$FILES_UPSTREAM:files-api:8090}
 	}
 

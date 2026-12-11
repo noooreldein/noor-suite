@@ -17,8 +17,8 @@ let mode: Mode = 'local';
 export const getMode = () => mode;
 export const setMode = (m: Mode) => { mode = m; };
 
-export type Coll = 'products' | 'partners' | 'invoices' | 'leads' | 'employees' | 'attendance' | 'tasks' | 'ledger' | 'purchaseOrders' | 'notifications' | 'stockMoves' | 'shifts' | 'accounts' | 'journals' | 'branches' | 'companySettings' | 'payrollRuns' | 'advances' | 'leaves' | 'activity' | 'workOrders' | 'quotations' | 'projects';
-const COLLS: Coll[] = ['products', 'partners', 'invoices', 'leads', 'employees', 'attendance', 'tasks', 'ledger', 'purchaseOrders', 'notifications', 'stockMoves', 'shifts', 'accounts', 'journals', 'branches', 'companySettings', 'payrollRuns', 'advances', 'leaves', 'activity', 'workOrders', 'quotations', 'projects'];
+export type Coll = 'products' | 'partners' | 'invoices' | 'leads' | 'employees' | 'attendance' | 'tasks' | 'ledger' | 'purchaseOrders' | 'notifications' | 'stockMoves' | 'shifts' | 'accounts' | 'journals' | 'branches' | 'companySettings' | 'payrollRuns' | 'advances' | 'leaves' | 'activity' | 'workOrders' | 'quotations' | 'projects' | 'files';
+const COLLS: Coll[] = ['products', 'partners', 'invoices', 'leads', 'employees', 'attendance', 'tasks', 'ledger', 'purchaseOrders', 'notifications', 'stockMoves', 'shifts', 'accounts', 'journals', 'branches', 'companySettings', 'payrollRuns', 'advances', 'leaves', 'activity', 'workOrders', 'quotations', 'projects', 'files'];
 
 export type Role = 'owner' | 'manager' | 'accountant' | 'cashier' | 'warehouse' | 'sales';
 export interface OrgInfo { id: string; name: string; role: Role; }
@@ -95,6 +95,15 @@ export const PORTED: Partial<Record<Coll, PortedShape>> = {
     fromRow: r => ({ id: r.id, title: r.title, description: r.description ?? undefined,
       stage: r.status, priority: r.priority, assignee: r.assignee_name ?? undefined,
       due: r.due_date ?? undefined, createdAt: r.created_date }),
+  },
+  files: {
+    table: 'ns_files',
+    toRow: (e, uid) => ({
+      id: e.id, org_id: activeOrg, user_id: uid, key: e.key ?? '', filename: e.filename ?? '',
+      mime: e.mime ?? null, size: e.size ?? 0, data: { ref: e.ref ?? null },
+    }),
+    fromRow: r => ({ id: r.id, filename: r.filename, mime: r.mime, size: Number(r.size || 0),
+      key: r.key, ref: r.data?.ref ?? null, created_at: r.created_at }),
   },
   projects: {
     table: 'ns_projects',
@@ -193,6 +202,25 @@ export async function applyOperation(op: Operation): Promise<ApplyOutcome> {
   if (outcome.status === 'unreachable')
     { queue.push({ coll: 'invoices', kind: 'op', entity: op }); persistQueue(); }
   return outcome;
+}
+
+/** Uploads through the one door, which enforces the session, the company and
+ *  the 10 MB cap. Returns the stored row, or null if the door refused. */
+export async function uploadFile(file: File, orgId: string, ref?: string): Promise<any | null> {
+  const { data: sess } = await sb.auth.getSession();
+  const token = sess.session?.access_token;
+  if (!token) return null;
+  const qs = new URLSearchParams({ org: orgId, name: file.name, ...(ref ? { ref } : {}) });
+  // in the deployed stack the door is behind the same origin; a local run can
+  // point straight at it
+  const base = (import.meta as any).env?.VITE_FILES_URL || '';
+  const r = await fetch(`${base}/files?${qs.toString()}`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token}`, 'content-type': file.type || 'application/octet-stream' },
+    body: file,
+  });
+  if (!r.ok) return null;
+  return r.json();
 }
 
 /** A quotation is created through the server function, never by a direct
