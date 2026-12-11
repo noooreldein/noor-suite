@@ -59,7 +59,9 @@ done
 say "license state after boot"
 state="$(curl -fsS "$BASE/__madar/state")"
 echo "$state" | grep -q '"valid":true' || fail "the copy did not activate: $state"
-echo "$state" | grep -q "$TEST_CODE" || fail "the stored license is not the code we provisioned: $state"
+# the gate stores and reports the code without separators
+CODE_PLAIN="$(printf '%s' "$TEST_CODE" | tr -cd 'A-Z0-9')"
+echo "$state" | grep -q "\"code\":\"$CODE_PLAIN\"" || fail "the stored license is not the code we provisioned: $state"
 
 say "the app is served, not the activation screen"
 html="$(curl -fsS "$BASE/")"
