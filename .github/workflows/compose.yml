@@ -76,8 +76,8 @@ jobs:
 
           echo "== a transaction, so the database has something to lose"
           ( cd .. && sh tests/e2e/compose-smoke.sh http://localhost:8080 >/dev/null )
-          rows_before=$(docker compose exec -T db psql -U postgres -d "$POSTGRES_DB" -tAc "select count(*) from ns_invoices")
-          echo "invoices before: $rows_before"
+          rows_before=$(docker compose exec -T db psql -U postgres -d "$POSTGRES_DB" -tAc "select count(*) from ns_journals")
+          echo "journals before: $rows_before"
 
           echo "== backup (database + files)"
           ./backup.sh
@@ -100,10 +100,10 @@ jobs:
           after=$(sha256sum /tmp/back.bin | cut -d' ' -f1)
           echo "after:  $after"
           [ "$before" = "$after" ] || { echo "the restored file differs from the uploaded one" >&2; exit 1; }
-          rows_after=$(docker compose exec -T db psql -U postgres -d "$POSTGRES_DB" -tAc "select count(*) from ns_invoices")
-          echo "invoices after: $rows_after"
+          rows_after=$(docker compose exec -T db psql -U postgres -d "$POSTGRES_DB" -tAc "select count(*) from ns_journals")
+          echo "journals after: $rows_after"
           [ "$rows_after" -ge "$rows_before" ] || { echo "the database lost rows in the restore" >&2; exit 1; }
-          echo "RESTORE PROOF OK: file $before, invoices $rows_before -> $rows_after"
+          echo "RESTORE PROOF OK: file $before, journals $rows_before -> $rows_after"
 
       - name: Container logs (only when something failed)
         if: failure()

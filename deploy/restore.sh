@@ -24,7 +24,7 @@ if [ -f "$files" ]; then
   echo "restore: putting the files back"
   tar -C backups -xf "$files"
   dir=$(tar -tf "$files" | head -1 | cut -d/ -f1)
-  docker compose run --rm --no-deps -T -v "$PWD/backups:/backup" --entrypoint aws files-init \
+  docker compose run --rm --no-deps -T --user "$(id -u):$(id -g)" -v "$PWD/backups:/backup" --entrypoint aws files-init \
     --endpoint-url http://files:8333 s3 sync "/backup/$dir" s3://noor-files --only-show-errors
   rm -rf "backups/$dir"
 else
