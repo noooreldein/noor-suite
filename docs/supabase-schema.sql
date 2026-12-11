@@ -985,10 +985,9 @@ BEGIN
                       THEN ' مستحقة في ' || r.due::text
                       ELSE ' متأخرة ' || abs(v_days)::text || ' يوم' END;
 
-    INSERT INTO public.ns_notifications (id, user_id, org_id, data)
-    SELECT 'ntf_' || encode(gen_random_bytes(8),'hex'), m.user_id, r.org_id,
-           jsonb_build_object('title', v_title, 'body', v_body, 'read', false,
-                              'kind','invoice_reminder','invoiceId', r.id, 'dueDate', r.due)
+    -- notifications live in the ported table now, as columns
+    INSERT INTO public.ns_biz_notifications (org_id, owner_user_id, created_by_user_id, title, message, type, read)
+    SELECT r.org_id, m.user_id, m.user_id, v_title, v_body, 'invoice_reminder', false
     FROM public.ns_members m
     WHERE m.org_id = r.org_id AND m.role IN ('owner','manager');
   END LOOP;
