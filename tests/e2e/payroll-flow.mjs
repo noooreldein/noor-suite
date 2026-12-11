@@ -89,6 +89,37 @@ for (const [name, salary, allow] of [['سامي فتحي', '5000', '500'], ['ن�
 }
 note('two employees are on the books', await bodyHas('سامي فتحي') && await bodyHas('نادية عمر'));
 
+// ---- leave: a request waits for a manager, and approval is what moves the balance
+const d0 = new Date(); const d2 = new Date(Date.now() + 2 * 86400000);
+const iso = d => d.toISOString().slice(0, 10);
+await clickText('المرتبات والسلف');
+await sleep(900);
+await clickText('+ طلب إجازة');
+await sleep(700);
+await fillLabel('من', iso(d0));
+await fillLabel('إلى', iso(d2));
+await clickText('إرسال');
+await sleep(1200);
+note('leave: a request starts as waiting for approval', await bodyHas('بانتظار الموافقة'));
+await shot('24-leave-pending');
+const approved = await page.evaluate(() => {
+  const row = [...document.querySelectorAll('tbody tr')].find(r => r.textContent.includes('بانتظار الموافقة'));
+  const btn = row && [...row.querySelectorAll('button')].find(b => b.textContent.trim() === 'موافقة');
+  if (!btn) return false;
+  btn.click();
+  return true;
+});
+await sleep(1200);
+// 21 days of entitlement, three approved days, so the balance reads 18
+const balanceDropped = await page.evaluate(() => {
+  const row = [...document.querySelectorAll('tbody tr')].find(r => r.textContent.includes('معتمدة'));
+  if (!row) return '';
+  const cells = [...row.querySelectorAll('td')].map(td => td.textContent.trim());
+  return cells.join('|');
+});
+note('leave: approval drops the balance from 21 to 18', approved && /\|18(\||$)/.test(balanceDropped), balanceDropped.slice(0, 90));
+await shot('25-leave-approved');
+
 // ---- run the month
 await clickText('المرتبات والسلف');
 await sleep(900);

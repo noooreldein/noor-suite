@@ -160,6 +160,31 @@ async function scenario_roleMatrix() {
     : fail('role-matrix-attacks', `joined=${joined.status}, r1=${JSON.stringify(r1.data)?.slice(0, 60)}, r2=${JSON.stringify(r2.data)?.slice(0, 60)}, r3=${JSON.stringify(r3.data)?.slice(0, 60)}, journals=${jRows}`);
 }
 
+/** Salaries are the owner's and managers' business: a cashier may neither write
+ *  a payroll run, an advance or a leave request, nor read them back. */
+async function scenario_payrollRoles() {
+  const a = await bootstrap('شركة مرتبات');
+  const cashierEmail = `it_${Date.now()}_pr@integration.noor`;
+  const cashier = await signup(cashierEmail);
+  created.push({ email: cashierEmail, token: cashier });
+  const code = 'PAY' + randomBytes(4).toString('hex');
+  await api('/rest/v1/ns_invites', a.token, { id: 'invp_' + randomBytes(4).toString('hex'), org_id: a.org, code, role: 'cashier', used: false, expires_at: new Date(Date.now() + 86400000).toISOString() });
+  await api('/rest/v1/rpc/ns_join_org', cashier, { p_code: code });
+
+  const run = await api('/rest/v1/ns_payroll_runs', cashier, { id: 'pay_atk_' + RUNTS, org_id: a.org, data: { month: '2026-01', total: 5000 } });
+  const adv = await api('/rest/v1/ns_advances', cashier, { id: 'adv_atk_' + RUNTS, org_id: a.org, data: { employeeId: 'x', amount: 100, remaining: 100 } });
+  const leave = await api('/rest/v1/ns_leaves', cashier, { id: 'lev_atk_' + RUNTS, org_id: a.org, data: { employeeId: 'x', days: 3, status: 'approved' } });
+  const ownerRun = await api('/rest/v1/ns_payroll_runs', a.token, { id: 'pay_ok_' + RUNTS, org_id: a.org, data: { month: '2026-01', total: 5000 } });
+  const cashierRead = await api(`/rest/v1/ns_payroll_runs?org_id=eq.${a.org}&select=id`, cashier);
+  const ownerRead = await api(`/rest/v1/ns_payroll_runs?org_id=eq.${a.org}&select=id`, a.token);
+  const blocked = [run, adv, leave].every(r => r.status >= 400);
+  const ownerOk = ownerRun.status < 300 && (ownerRead.data?.length ?? 0) === 1;
+  const cashierBlind = (cashierRead.data?.length ?? 0) === 0;
+  blocked && ownerOk && cashierBlind
+    ? pass('payroll-roles', `كاشير مرفوض من كتابة المرتبات والسلف والإجازات (${run.status}/${adv.status}/${leave.status}) ومايشوفش المرتبات (${cashierRead.data?.length ?? 0} صف)، والمالك بيكتب ويقرا (${ownerRun.status})`)
+    : fail('payroll-roles', `run=${run.status}, adv=${adv.status}, leave=${leave.status}, ownerRun=${ownerRun.status}, ownerRead=${ownerRead.data?.length}, cashierRead=${cashierRead.data?.length}`);
+}
+
 async function scenario_compositeFlows() {
   const a = await bootstrap('شركة التدفقات');
   const pid = await product(a, { stock: 6 });
@@ -268,6 +293,7 @@ async function cleanup() {
     await scenario_orgIsolation();
     await scenario_crossOrgIdAttack();
     await scenario_roleMatrix();
+    await scenario_payrollRoles();
     await scenario_compositeFlows();
     await scenario_backupRestore();
     await scenario_inviteLifecycle();

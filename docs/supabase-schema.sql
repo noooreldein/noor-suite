@@ -547,10 +547,10 @@ BEGIN
     EXECUTE format('DROP TRIGGER IF EXISTS ns_touch ON public.%I', t);
     EXECUTE format('CREATE TRIGGER ns_touch BEFORE UPDATE ON public.%I
       FOR EACH ROW EXECUTE FUNCTION public.ns_touch()', t);
+    -- salaries are not for every role: only the owner and managers read or write them
     EXECUTE format('DROP POLICY IF EXISTS ns_select ON public.%I', t);
     EXECUTE format('CREATE POLICY ns_select ON public.%I FOR SELECT USING (
-      (org_id IS NULL AND user_id = auth.uid()) OR org_id IN (SELECT public.ns_my_orgs()))', t);
-    -- salaries are not for every role: only the owner and managers write them
+      org_id IN (SELECT public.ns_orgs_with_roles(''{owner,manager}'')) OR (org_id IS NULL AND user_id = auth.uid()))', t);
     EXECUTE format('DROP POLICY IF EXISTS ns_insert ON public.%I', t);
     EXECUTE format('CREATE POLICY ns_insert ON public.%I FOR INSERT WITH CHECK (
       org_id IN (SELECT public.ns_orgs_with_roles(''{owner,manager}'')) OR (org_id IS NULL AND user_id = auth.uid()))', t);
