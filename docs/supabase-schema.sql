@@ -2126,14 +2126,17 @@ $$;
 DROP FUNCTION IF EXISTS public.ns_trial_balance();
 CREATE OR REPLACE FUNCTION public.ns_trial_balance(p_from date DEFAULT NULL, p_to date DEFAULT NULL)
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
-  WITH lines AS (
-    SELECT l->>'code' AS code,
-           COALESCE((l->>'debit')::numeric,0) AS debit,
-           COALESCE((l->>'credit')::numeric,0) AS credit
-    FROM public.ns_journals j, jsonb_array_elements(j.data->'lines') l
+  WITH entries AS (
+    SELECT j.data
+    FROM public.ns_journals j
     WHERE j.org_id IN (SELECT public.ns_my_orgs())
       AND (p_from IS NULL OR (j.data->>'date')::date >= p_from)
       AND (p_to IS NULL OR (j.data->>'date')::date <= p_to)
+  ), lines AS (
+    SELECT l->>'code' AS code,
+           COALESCE((l->>'debit')::numeric,0) AS debit,
+           COALESCE((l->>'credit')::numeric,0) AS credit
+    FROM entries e, jsonb_array_elements(e.data->'lines') l
   ), per_acct AS (
     SELECT code, SUM(debit) AS debit, SUM(credit) AS credit FROM lines GROUP BY code
   )
@@ -2141,7 +2144,10 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $
     'rows', COALESCE(jsonb_agg(jsonb_build_object(
       'code', code, 'debit', debit, 'credit', credit, 'balance', debit - credit) ORDER BY code), '[]'::jsonb),
     'debit', COALESCE(SUM(debit),0), 'credit', COALESCE(SUM(credit),0),
-    'difference', COALESCE(SUM(debit) - SUM(credit), 0)
+    'difference', COALESCE(SUM(debit) - SUM(credit), 0),
+    -- how many entries the figures were computed over, so a windowed list can
+    -- say what it is a window of
+    'entries', (SELECT count(*) FROM entries)
   ) FROM per_acct;
 $$;
 
@@ -2179,7 +2185,8 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $
     'revenue', COALESCE((SELECT SUM(total) FROM inv WHERE kind = 'sale'), 0),
     'spend', COALESCE((SELECT SUM(total) FROM inv WHERE kind = 'purchase'), 0),
     'unpaid_count', (SELECT count(*) FROM inv WHERE status = 'unpaid'),
-    'overdue_count', (SELECT count(*) FROM late),
+    'overdue_count', (SELECT count(*) FROM inv WHERE kind = 'sale' AND status = 'unpaid'
+                        AND d ~ '^[0-9]{4}-[0-9]{2}' AND d::date < CURRENT_DATE - 14),
     'overdue', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', id, 'partner_id', partner_id, 'date', d, 'total', total, 'days', days) ORDER BY d) FROM late), '[]'::jsonb),
     'monthly', COALESCE((SELECT jsonb_agg(jsonb_build_object('month', month, 'total', total) ORDER BY month) FROM monthly), '[]'::jsonb)
   );

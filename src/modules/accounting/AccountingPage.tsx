@@ -229,7 +229,7 @@ export function AccountingPage() {
 
       {tab === 'journal' && (
         <div className="card">
-          <div className="card-head"><h3>اليومية العامة <span className="muted">({data.journals.length} قيد)</span></h3>
+          <div className="card-head"><h3>اليومية العامة <span className="muted">{remoteTb && Number(remoteTb.entries) > data.journals.length ? `(آخر ${num(data.journals.length)} من ${num(Number(remoteTb.entries))} قيد)` : `(${data.journals.length} قيد)`}</span></h3>
             <Button variant="outline" size="sm" onClick={() => download('journals.csv', toCSV(data.journals.map((j: any) => ({
               date: j.date, note: j.note, source: SOURCE_LABEL[j.source] ?? j.source,
               debit: j.lines.reduce((s: number, l: JLine) => s + l.debit, 0),

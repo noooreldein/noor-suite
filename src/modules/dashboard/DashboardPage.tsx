@@ -100,7 +100,7 @@ export function DashboardPage() {
 
       {overdue.length > 0 && (
         <div className="card" style={{ marginTop: 16, border: '1px solid #fca5a5', background: '#fef2f2' }}>
-          <div className="card-head"><h3 style={{ color: '#b91c1c' }}>فواتير متأخرة عن السداد (أكثر من ١٤ يوم)</h3><Badge tone="red">{overdue.length}</Badge></div>
+          <div className="card-head"><h3 style={{ color: '#b91c1c' }}>فواتير متأخرة عن السداد (أكثر من ١٤ يوم)</h3><Badge tone="red">{figs ? num(Number(figs.overdue_count ?? overdue.length)) : overdue.length}</Badge></div>
           <div className="card-body">
             {overdue.map(i => (
               <div key={i.id} className="row" style={{ justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid #fecaca' }}>
@@ -111,6 +111,11 @@ export function DashboardPage() {
                 </span>
               </div>
             ))}
+            {figs && Number(figs.overdue_count) > overdue.length && (
+              <div className="muted" style={{ fontSize: 12, marginTop: 10 }}>
+                تُعرض أقدم {num(overdue.length)} فاتورة من {num(Number(figs.overdue_count))} — القائمة الكاملة في فواتير المبيعات
+              </div>
+            )}
             <button className="btn" style={{ marginTop: 12, border: '1px solid #fca5a5' }} onClick={() => navigate('sales')}>مراجعة فواتير المبيعات</button>
           </div>
         </div>
