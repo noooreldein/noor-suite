@@ -47,11 +47,8 @@ say "license state after boot"
 state="$(curl -fsS "$BASE/__madar/state")"
 echo "$state" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(json.dumps({k:d.get(k) for k in ("valid","activated","reason","offline","offline_days")}, ensure_ascii=False))'
 echo "$state" | grep -q '"valid":true' || fail "the copy did not activate against the live service: $state"
-CODE_PLAIN="$(printf '%s' "$TEST_CODE" | tr -cd 'A-Z0-9')"
-echo "$state" | grep -q "\"code\":\"$CODE_PLAIN\"" || fail "the stored license is not the code we provisioned: $state"
-
 say "what the live service signed"
-python3 - "$state" <<'PY'
+python3 - "$state" "$TEST_CODE" <<'PY'
 import base64, json, sys
 st = json.loads(sys.argv[1])
 payload = base64.urlsafe_b64decode(st["saved"]["payload"] + "=" * (-len(st["saved"]["payload"]) % 4))
@@ -68,6 +65,12 @@ print(json.dumps({
     "install_id": lic.get("install_id"),
 }, ensure_ascii=False, indent=1))
 open("/tmp/live-license.json", "w").write(json.dumps(lic))
+# the state endpoint redacts the code, so the code is checked in the signed payload
+want = "".join(ch for ch in sys.argv[2] if ch.isalnum())
+got = "".join(ch for ch in str(lic.get("code") or "") if ch.isalnum())
+if want and got != want:
+    raise SystemExit("the stored license is not the code we provisioned")
+print("code in the signed payload matches the code provisioned")
 PY
 
 say "the app is served, not the activation screen"
