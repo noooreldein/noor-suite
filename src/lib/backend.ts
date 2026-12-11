@@ -17,8 +17,8 @@ let mode: Mode = 'local';
 export const getMode = () => mode;
 export const setMode = (m: Mode) => { mode = m; };
 
-export type Coll = 'products' | 'partners' | 'invoices' | 'leads' | 'employees' | 'attendance' | 'tasks' | 'ledger' | 'purchaseOrders' | 'notifications' | 'stockMoves' | 'shifts' | 'accounts' | 'journals' | 'branches' | 'companySettings' | 'payrollRuns' | 'advances' | 'leaves' | 'activity' | 'workOrders';
-const COLLS: Coll[] = ['products', 'partners', 'invoices', 'leads', 'employees', 'attendance', 'tasks', 'ledger', 'purchaseOrders', 'notifications', 'stockMoves', 'shifts', 'accounts', 'journals', 'branches', 'companySettings', 'payrollRuns', 'advances', 'leaves', 'activity', 'workOrders'];
+export type Coll = 'products' | 'partners' | 'invoices' | 'leads' | 'employees' | 'attendance' | 'tasks' | 'ledger' | 'purchaseOrders' | 'notifications' | 'stockMoves' | 'shifts' | 'accounts' | 'journals' | 'branches' | 'companySettings' | 'payrollRuns' | 'advances' | 'leaves' | 'activity' | 'workOrders' | 'quotations';
+const COLLS: Coll[] = ['products', 'partners', 'invoices', 'leads', 'employees', 'attendance', 'tasks', 'ledger', 'purchaseOrders', 'notifications', 'stockMoves', 'shifts', 'accounts', 'journals', 'branches', 'companySettings', 'payrollRuns', 'advances', 'leaves', 'activity', 'workOrders', 'quotations'];
 
 export type Role = 'owner' | 'manager' | 'accountant' | 'cashier' | 'warehouse' | 'sales';
 export interface OrgInfo { id: string; name: string; role: Role; }
@@ -96,6 +96,23 @@ export const PORTED: Partial<Record<Coll, PortedShape>> = {
       stage: r.status, priority: r.priority, assignee: r.assignee_name ?? undefined,
       due: r.due_date ?? undefined, createdAt: r.created_date }),
   },
+  quotations: {
+    table: 'ns_quotations',
+    toRow: (e, uid) => ({
+      id: e.id, org_id: activeOrg, created_by_user_id: uid, owner_user_id: uid,
+      owner_name: e.owner_name ?? '', reference: e.reference ?? null,
+      service_request_id: e.service_request_id || null, project_name: e.project_name ?? null,
+      items: e.items ?? [], subtotal: e.subtotal ?? 0, tax_rate: e.tax_rate ?? 14,
+      tax_amount: e.tax_amount ?? 0, total: e.total ?? 0, currency: e.currency ?? 'ج.م',
+      status: e.status ?? 'draft', revision: e.revision ?? 1, history: e.history ?? [],
+      notes: e.notes ?? null,
+    }),
+    fromRow: r => ({ id: r.id, owner_name: r.owner_name, reference: r.reference,
+      service_request_id: r.service_request_id, project_name: r.project_name, items: r.items ?? [],
+      subtotal: Number(r.subtotal || 0), tax_rate: Number(r.tax_rate || 0), tax_amount: Number(r.tax_amount || 0),
+      total: Number(r.total || 0), currency: r.currency, status: r.status, revision: r.revision,
+      history: r.history ?? [], notes: r.notes, created_date: r.created_date }),
+  },
   notifications: {
     table: 'ns_biz_notifications',
     toRow: (e, uid) => ({
@@ -160,6 +177,17 @@ export async function applyOperation(op: Operation): Promise<ApplyOutcome> {
   if (outcome.status === 'unreachable')
     { queue.push({ coll: 'invoices', kind: 'op', entity: op }); persistQueue(); }
   return outcome;
+}
+
+/** A quotation is created through the server function, never by a direct
+ *  insert: the table's write policy is false on purpose. */
+export async function createQuotation(payload: { orgId: string; customer: string; items: any[]; serviceRequest?: string; vat?: number }): Promise<any | null> {
+  const { data, error } = await sb.rpc('ns_quotation_create', {
+    p_org: payload.orgId, p_customer: payload.customer, p_items: payload.items,
+    p_service_request: payload.serviceRequest ?? null, p_vat: payload.vat ?? 14,
+  });
+  if (error || !data?.ok) return null;
+  return data.quotation;
 }
 
 async function rawUpsert(c: Coll, e: any): Promise<boolean> {

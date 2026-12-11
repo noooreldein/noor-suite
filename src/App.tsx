@@ -15,6 +15,7 @@ import { PartnersPage } from './modules/partners/PartnersPage';
 import { CrmPage } from './modules/crm/CrmPage';
 import { HrPage } from './modules/hr/HrPage';
 import { ProjectsPage } from './modules/projects/ProjectsPage';
+import { QuotationsPage } from './modules/quotations/QuotationsPage';
 import { WorkOrdersPage } from './modules/workshop/WorkOrdersPage';
 import { AccountingPage } from './modules/accounting/AccountingPage';
 import { BiPage } from './modules/bi/BiPage';
@@ -56,6 +57,7 @@ const pages: Record<string, () => JSX.Element> = {
   hr: HrPage,
   workshop: WorkOrdersPage,
   projects: ProjectsPage,
+  quotations: QuotationsPage,
   accounting: AccountingPage,
   reports: ReportsPage,
   bi: BiPage,

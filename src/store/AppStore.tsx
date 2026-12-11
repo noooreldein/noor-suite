@@ -26,6 +26,8 @@ interface StoreCtx {
   toast: (msg: string, kind?: 'ok' | 'err') => void;
   reseed: () => void;
   ingest: (remote: db.DBData) => void;
+  /** add a row that the server already wrote (through a function) */
+  append: (col: Collection, rec: any) => void;
   runOperation: (fn: () => void) => void;
   enterCloud: () => void;
   enterLocal: () => void;
@@ -131,6 +133,10 @@ export function AppStoreProvider({ children, seedFn }: { children: React.ReactNo
       backend.saveSettings(merged).then(ok => { if (!ok) toast('تعذر حفظ الإعدادات سحابيًا — سيُعاد تلقائيًا', 'err'); });
   }, [commit, data]);
 
+  const append = useCallback((col: Collection, rec: any) => {
+    commit(d => ({ ...d, [col]: [...((d as any)[col] ?? []), rec] }));
+  }, [commit]);
+
   const ingest = useCallback((remote: db.DBData) => {
     // normalize() re-applies the structural rows (chart of accounts, main
     // branch) that every company needs, whatever the server sent
@@ -170,8 +176,8 @@ export function AppStoreProvider({ children, seedFn }: { children: React.ReactNo
 
   const value = useMemo(() => ({
     data, settings: data.settings, setSettings, add, update, remove, cashBlocked,
-    toasts, toast, reseed, exportAll, importAll, ingest, enterCloud, enterLocal, branch, setBranch, runOperation,
-  }), [data, setSettings, add, update, remove, cashBlocked, toasts, toast, reseed, exportAll, importAll, ingest, enterCloud, enterLocal, branch, setBranch, runOperation]);
+    toasts, toast, reseed, exportAll, importAll, ingest, append, enterCloud, enterLocal, branch, setBranch, runOperation,
+  }), [data, setSettings, add, update, remove, cashBlocked, toasts, toast, reseed, exportAll, importAll, ingest, append, enterCloud, enterLocal, branch, setBranch, runOperation]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

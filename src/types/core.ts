@@ -29,7 +29,8 @@ export type Collection =
   | 'advances'
   | 'leaves'
   | 'activity'
-  | 'workOrders';
+  | 'workOrders'
+  | 'quotations';
 
 export interface Settings {
   companyName: string;

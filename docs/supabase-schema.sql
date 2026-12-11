@@ -1199,7 +1199,7 @@ CREATE TABLE IF NOT EXISTS ns_project_activitys (
   "updated_date" timestamptz NOT NULL DEFAULT now(),
   "created_by_user_id" uuid,
   "org_id" text NOT NULL,
-  "project_id" uuid NOT NULL,
+  "project_id" uuid,
   "owner_user_id" uuid,
   "type" text,
   "message" text NOT NULL,
@@ -1219,7 +1219,7 @@ CREATE TABLE IF NOT EXISTS ns_blueprints (
   "updated_date" timestamptz NOT NULL DEFAULT now(),
   "created_by_user_id" uuid,
   "org_id" text NOT NULL,
-  "project_id" uuid NOT NULL,
+  "project_id" uuid,
   "owner_user_id" uuid,
   "title" text NOT NULL,
   "language" text DEFAULT 'ar',
@@ -1253,7 +1253,7 @@ CREATE TABLE IF NOT EXISTS ns_agent_runs (
   "updated_date" timestamptz NOT NULL DEFAULT now(),
   "created_by_user_id" uuid,
   "org_id" text NOT NULL,
-  "project_id" uuid NOT NULL,
+  "project_id" uuid,
   "owner_user_id" uuid,
   "agent_id" text NOT NULL,
   "agent_name" text,
@@ -1281,7 +1281,7 @@ CREATE TABLE IF NOT EXISTS ns_service_requests (
   "updated_date" timestamptz NOT NULL DEFAULT now(),
   "created_by_user_id" uuid,
   "org_id" text NOT NULL,
-  "project_id" uuid NOT NULL,
+  "project_id" uuid,
   "project_name" text,
   "owner_user_id" uuid,
   "owner_name" text,
@@ -1334,7 +1334,7 @@ CREATE TABLE IF NOT EXISTS ns_quotations (
   "updated_date" timestamptz NOT NULL DEFAULT now(),
   "created_by_user_id" uuid,
   "org_id" text NOT NULL,
-  "project_id" uuid NOT NULL,
+  "project_id" uuid,
   "project_name" text,
   "service_request_id" uuid,
   "owner_user_id" uuid,
@@ -1374,7 +1374,7 @@ CREATE TABLE IF NOT EXISTS ns_billing_invoices (
   "created_date" timestamptz NOT NULL DEFAULT now(),
   "updated_date" timestamptz NOT NULL DEFAULT now(),
   "created_by_user_id" uuid,
-  "project_id" uuid NOT NULL,
+  "project_id" uuid,
   "project_name" text,
   "quotation_id" uuid,
   "owner_user_id" uuid,
@@ -1407,7 +1407,7 @@ CREATE TABLE IF NOT EXISTS ns_subscriptions (
   "updated_date" timestamptz NOT NULL DEFAULT now(),
   "created_by_user_id" uuid,
   "org_id" text NOT NULL,
-  "project_id" uuid NOT NULL,
+  "project_id" uuid,
   "project_name" text,
   "quotation_id" uuid,
   "owner_user_id" uuid,
@@ -1570,7 +1570,7 @@ CREATE TABLE IF NOT EXISTS ns_workflows (
   "updated_date" timestamptz NOT NULL DEFAULT now(),
   "created_by_user_id" uuid,
   "org_id" text NOT NULL,
-  "project_id" uuid NOT NULL,
+  "project_id" uuid,
   "owner_user_id" uuid,
   "name" text NOT NULL,
   "description" text,
@@ -2012,3 +2012,56 @@ BEGIN
   END LOOP;
 END $$;
 
+
+-- Quotations are created by staff through this function and never by a direct
+-- insert: the write policy on ns_quotations is false on purpose, so the only way
+-- in is here, where the role, the reference and the tax line are decided.
+CREATE OR REPLACE FUNCTION public.ns_quotation_create(
+  p_org text, p_customer text, p_items jsonb, p_service_request text DEFAULT NULL, p_vat numeric DEFAULT 14)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_uid uuid := auth.uid();
+  v_role text;
+  v_sub numeric := 0;
+  v_tax numeric;
+  v_total numeric;
+  v_ref text;
+  v_id uuid;
+  v_row public.ns_quotations;
+  it jsonb;
+BEGIN
+  IF v_uid IS NULL THEN RETURN jsonb_build_object('ok', false, 'code', 'unauthorized'); END IF;
+  SELECT m.role INTO v_role FROM public.ns_members m WHERE m.org_id = p_org AND m.user_id = v_uid;
+  IF v_role IS NULL OR v_role NOT IN ('owner','manager','admin') THEN
+    RETURN jsonb_build_object('ok', false, 'code', 'staff_only');
+  END IF;
+  IF p_items IS NULL OR jsonb_array_length(p_items) = 0 THEN
+    RETURN jsonb_build_object('ok', false, 'code', 'no_items');
+  END IF;
+
+  FOR it IN SELECT * FROM jsonb_array_elements(p_items) LOOP
+    v_sub := v_sub + (COALESCE((it->>'qty')::numeric, 0) * COALESCE((it->>'price')::numeric, 0));
+  END LOOP;
+  v_sub := round(v_sub, 2);
+  v_tax := round(v_sub * COALESCE(p_vat, 14) / 100, 2);
+  v_total := round(v_sub + v_tax, 2);
+
+  -- QTN- plus six characters, unique per company
+  LOOP
+    v_ref := 'QTN-' || upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 6));
+    EXIT WHEN NOT EXISTS (SELECT 1 FROM public.ns_quotations q WHERE q.org_id = p_org AND q.reference = v_ref);
+  END LOOP;
+
+  INSERT INTO public.ns_quotations
+    (org_id, created_by_user_id, owner_user_id, owner_name, reference, service_request_id,
+     items, subtotal, tax_rate, tax_amount, total, currency, status, revision, history)
+  VALUES
+    (p_org, v_uid, v_uid, p_customer, v_ref, NULLIF(p_service_request, '')::uuid,
+     p_items, v_sub, COALESCE(p_vat, 14), v_tax, v_total, 'ج.م', 'draft', 1,
+     jsonb_build_array(jsonb_build_object('at', now(), 'what', 'created', 'by', v_role)))
+  RETURNING * INTO v_row;
+
+  RETURN jsonb_build_object('ok', true, 'quotation', to_jsonb(v_row));
+END $$;
+REVOKE ALL ON FUNCTION public.ns_quotation_create(text, text, jsonb, text, numeric) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.ns_quotation_create(text, text, jsonb, text, numeric) TO authenticated;
