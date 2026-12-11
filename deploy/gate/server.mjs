@@ -28,6 +28,9 @@ const HEARTBEAT_MS = Number(process.env.HEARTBEAT_HOURS || 6) * 3600e3;
 // and auth (Supabase Auth) so a single origin serves the whole product.
 const REST_URL = (process.env.REST_URL || '').replace(/\/+$/, '');
 const AUTH_URL = (process.env.AUTH_URL || '').replace(/\/+$/, '');
+// Server-rendered systems (HMS, the projects platform) are proxied whole: the
+// gate becomes their front door instead of serving a static dist folder.
+const UPSTREAM = (process.env.PROXY_TARGET || '').replace(/\/+$/, '');
 // Set only for CI/local smoke tests of the stack itself. Never on a sold copy.
 const ENFORCE = process.env.LICENSE_ENFORCE !== 'false';
 // Provisioning convenience: a stack started with LICENSE_CODE activates itself.
@@ -189,6 +192,12 @@ async function proxy(req, res, base, prefix) {
     if (['host', 'connection', 'content-length', 'accept-encoding'].includes(k)) continue;
     headers[k] = v;
   }
+  // A proxied app reads its package, limits and expiry from this header.
+  if (!prefix && status().valid) {
+    const saved = readJson(LICENSE_FILE);
+    if (saved?.payload) headers['x-madar-license'] = saved.payload;
+    headers['x-madar-install'] = install.install_id;
+  }
   try {
     const upstream = await fetch(target, { method: req.method, headers, body: body.length ? body : undefined, redirect: 'manual' });
     const buf = Buffer.from(await upstream.arrayBuffer());
@@ -250,6 +259,7 @@ const server = http.createServer(async (req, res) => {
   }
   if (REST_URL && p.startsWith('/rest/v1/')) return proxy(req, res, REST_URL, '/rest/v1');
   if (AUTH_URL && p.startsWith('/auth/v1/')) return proxy(req, res, AUTH_URL, '/auth/v1');
+  if (UPSTREAM) return proxy(req, res, UPSTREAM, '');
   serveStatic(req, res, p);
 });
 
@@ -259,7 +269,7 @@ server.listen(PORT, async () => {
     console.log(`[gate] boot activation with LICENSE_CODE: ${out.ok ? 'ok' : out.error}`);
   }
   const st = status();
-  console.log(`[gate] ${PRODUCT_NAME} on :${PORT} — ${st.valid ? 'licensed' : 'not activated (' + st.reason + ')'} — license api ${API}`);
+  console.log(`[gate] ${PRODUCT_NAME} on :${PORT} — ${st.valid ? 'licensed' : 'not activated (' + st.reason + ')'} — license api ${API}${UPSTREAM ? ' — proxying ' + UPSTREAM : ''}`);
   if (!ENFORCE) console.log('[gate] WARNING: LICENSE_ENFORCE=false — activation is NOT enforced (CI/smoke tests only)');
   if (st.valid) heartbeat();
   setInterval(heartbeat, HEARTBEAT_MS).unref();
