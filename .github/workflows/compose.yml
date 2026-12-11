@@ -75,7 +75,7 @@ jobs:
           grep -q 'ETag' /tmp/head.json
 
           echo "== a transaction, so the database has something to lose"
-          sh ../tests/e2e/compose-smoke.sh http://localhost:8080 >/dev/null
+          ( cd .. && sh tests/e2e/compose-smoke.sh http://localhost:8080 >/dev/null )
           rows_before=$(docker compose exec -T db psql -U postgres -d "$POSTGRES_DB" -tAc "select count(*) from ns_invoices")
           echo "invoices before: $rows_before"
 
