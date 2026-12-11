@@ -11,6 +11,7 @@ on:
       - 'deploy/**'
       - 'docs/supabase-schema.sql'
       - 'tests/e2e/compose-smoke.sh'
+      - 'tests/e2e/compose-files.sh'
       - '.github/workflows/compose.yml'
 
 permissions:
