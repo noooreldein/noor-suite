@@ -292,6 +292,34 @@ async function scenario_reminders() {
     : fail('reminders', `first=${JSON.stringify(first.data)}, second=${JSON.stringify(second.data)}, notes=${reminderNotes.length}, kinds=${[...kinds].join(',')}`);
 }
 
+async function scenario_shiftClose() {
+  const a = await bootstrap('شركة الورديات');
+  const shiftId = 'shf_' + randomBytes(6).toString('hex');
+  await api('/rest/v1/ns_shifts', a.token, { id: shiftId, org_id: a.org, data: { id: shiftId, openedAt: new Date().toISOString(), openingCash: 500, closedAt: null } });
+
+  // two sales on the shift
+  let sum = 0;
+  for (const total of [120, 80]) {
+    sum += total;
+    await applyOp(a.token, { opId: randomUUID(), orgId: a.org, deltas: [], deletes: [], upserts: [
+      { t: 'ns_invoices', e: { id: 'inv_shf_' + randomBytes(5).toString('hex'), kind: 'sale', total, shiftId, paymentMethod: 'cash', collected: total, status: 'paid', date: new Date().toISOString().slice(0, 10) } },
+    ] });
+  }
+
+  const close = await api('/rest/v1/rpc/ns_shift_close', a.token, { p_shift_id: shiftId, p_counted_cash: 500 + sum });
+  const okClose = close.data?.ok === true && Number(close.data.sales_count) === 2 && Number(close.data.sales_total) === sum && Number(close.data.diff) === 0;
+
+  // a sale after the close must be refused: its cash would be reconciled nowhere
+  const late = await applyOp(a.token, { opId: randomUUID(), orgId: a.org, deltas: [], deletes: [], upserts: [
+    { t: 'ns_invoices', e: { id: 'inv_late_' + randomBytes(5).toString('hex'), kind: 'sale', total: 50, shiftId, status: 'paid', collected: 50 } },
+  ] });
+  const second = await api('/rest/v1/rpc/ns_shift_close', a.token, { p_shift_id: shiftId, p_counted_cash: 700 });
+
+  (okClose && late.data?.ok !== true && second.data?.code === 'already_closed')
+    ? pass('shift-close', `الوردية تتقفل من السيرفر: ٢ فواتير = ${sum}، العدّ مطابق؛ بيع بعد الإغلاق مرفوض؛ إغلاق تاني مرفوض`)
+    : fail('shift-close', `close=${JSON.stringify(close.data)?.slice(0, 90)}, late=${JSON.stringify(late.data)?.slice(0, 60)}, second=${JSON.stringify(second.data)?.slice(0, 60)}`);
+}
+
 async function scenario_compositeFlows() {
   const a = await bootstrap('شركة التدفقات');
   const pid = await product(a, { stock: 6 });
@@ -403,6 +431,7 @@ async function cleanup() {
     await scenario_payrollRoles();
     await scenario_shareLinks();
     await scenario_reminders();
+    await scenario_shiftClose();
     await scenario_compositeFlows();
     await scenario_backupRestore();
     await scenario_inviteLifecycle();

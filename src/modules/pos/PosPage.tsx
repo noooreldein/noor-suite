@@ -102,13 +102,27 @@ export function PosPage() {
   const shiftTotal = remoteShift ? remoteShift.total : shiftSales.reduce((s: number, i: any) => s + i.total, 0);
   const shiftCount = remoteShift ? remoteShift.count : shiftSales.length;
 
-  const closeShift = () => {
-    const expected = (activeShift?.openingCash ?? 0) + shiftCash;
-    const diff = countedCash - expected;
-    update('shifts', activeShift.id, {
-      closedAt: new Date().toISOString(), salesCount: shiftCount, salesTotal: shiftTotal,
-      expectedCash: expected, countedCash, diff,
-    });
+  const closeShift = async () => {
+    // the server closes the shift: it locks the row, counts the documents and
+    // refuses a second close, so the number written into the record is the
+    // number the database counted — not the one this screen happened to hold
+    const res = backend.getMode() === 'cloud'
+      ? await backend.shiftClose(activeShift.id, countedCash)
+      : null;
+    if (res && res.ok === false) {
+      toast(res.code === 'already_closed' ? 'الوردية مقفولة بالفعل — افتح وردية جديدة' : (res.msg ?? 'تعذر إغلاق الوردية'), 'err');
+      return;
+    }
+    const expected = res ? Number(res.expected_cash) : (activeShift?.openingCash ?? 0) + shiftCash;
+    const diff = res ? Number(res.diff ?? countedCash - expected) : countedCash - expected;
+    const finalCount = res ? Number(res.sales_count) : shiftCount;
+    const finalTotal = res ? Number(res.sales_total) : shiftTotal;
+    if (!res) {
+      update('shifts', activeShift.id, {
+        closedAt: new Date().toISOString(), salesCount: finalCount, salesTotal: finalTotal,
+        expectedCash: expected, countedCash, diff,
+      });
+    }
     setShiftModal(null);
     setCountedCash(0);
     toast(diff === 0 ? 'تم إغلاق الوردية — العدّ مطابق ✓' : `تم إغلاق الوردية — فرق ${num(diff)} ج.م`);
@@ -117,8 +131,8 @@ export function PosPage() {
       <div style="color:#555">إغلاق وردية — ${new Date().toLocaleString('ar-EG')}</div>
       <table>
         <tr><td>نقدية بداية الوردية</td><td><b>${num(activeShift?.openingCash ?? 0)} ج.م</b></td></tr>
-        <tr><td>عدد فواتير الوردية</td><td><b>${shiftCount}</b></td></tr>
-        <tr><td>إجمالي مبيعات الوردية</td><td><b>${num(shiftTotal)} ج.م</b></td></tr>
+        <tr><td>عدد فواتير الوردية</td><td><b>${finalCount}</b></td></tr>
+        <tr><td>إجمالي مبيعات الوردية</td><td><b>${num(finalTotal)} ج.م</b></td></tr>
         <tr><td>نقدية متوقعة بالدرج</td><td><b>${num(expected)} ج.م</b></td></tr>
         <tr><td>النقدية المعدودة فعلياً</td><td><b>${num(countedCash)} ج.م</b></td></tr>
         <tr><td><b>الفرق</b></td><td><b>${num(diff)} ج.م</b></td></tr>

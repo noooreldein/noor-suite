@@ -332,6 +332,14 @@ export async function partnerTotals(partnerId: string): Promise<any | null> {
   return data;
 }
 
+/** Close a shift: the database locks it, counts its documents and refuses a
+ *  second close. Returns the record it wrote. */
+export async function shiftClose(shiftId: string, countedCash: number | null): Promise<any | null> {
+  const { data, error } = await sb.rpc('ns_shift_close', { p_shift_id: shiftId, p_counted_cash: countedCash });
+  if (error) return { ok: false, code: 'error', msg: error.message };
+  return data;
+}
+
 /** What a POS shift sold, counted by the database. */
 export async function shiftTotals(shiftId: string): Promise<{ count: number; total: number; cash: number } | null> {
   const { data, error } = await sb.rpc('ns_shift_totals', { p_shift_id: shiftId });
