@@ -29,7 +29,7 @@ export function Onboarding() {
   return (
     <div className="onboarding">
       <div className="onb-card">
-        <div className="onb-badge">N</div>
+        <div className="onb-badge">M</div>
         <h1 className="onb-title">{lang === 'ar' ? 'إعداد نظام إدارة الأعمال' : 'Business Suite Setup'}</h1>
         <p className="onb-sub">
           {lang === 'ar' ? 'خطوة واحدة وتبدأ إدارة مخزونك وفواتيرك وفريقك' : 'One step and you are ready to run your business'}
@@ -37,7 +37,7 @@ export function Onboarding() {
 
         <div className="onb-form">
           <label>{lang === 'ar' ? 'اسم الشركة / المؤسسة' : 'Company name'}</label>
-          <input value={name} onChange={e => setName(e.target.value)} placeholder={lang === 'ar' ? 'مثال: مؤسسة النور التجارية' : 'e.g. Noor Trading'} />
+          <input value={name} onChange={e => setName(e.target.value)} placeholder={lang === 'ar' ? 'مثال: مؤسسة الأفق التجارية' : 'e.g. Horizon Trading'} />
           <div className="onb-row">
             <div>
               <label>{lang === 'ar' ? 'العملة' : 'Currency'}</label>
@@ -66,7 +66,7 @@ export function Onboarding() {
         <button className="btn btn-primary onb-cta" disabled={busy || (!name.trim())} onClick={() => finish(false)}>
           {lang === 'ar' ? 'إنشاء النظام والبدء' : 'Create and start'}
         </button>
-        <button className="onb-demo" disabled={busy} onClick={() => { setSettings({ companyName: 'مؤسسة نور التجارية', currency: 'ج.م', vatRate: 14, lang, theme: 'light' } as any); reseed(); }}>
+        <button className="onb-demo" disabled={busy} onClick={() => { setSettings({ companyName: 'مؤسسة الأفق التجارية', currency: 'ج.م', vatRate: 14, lang, theme: 'light' } as any); reseed(); }}>
           {lang === 'ar' ? 'استكشاف سريع ببيانات تجريبية' : 'Explore with demo data'}
         </button>
         <p className="onb-note">{lang === 'ar' ? 'بياناتك تُخزن على جهازك — تصدير واستيراد كامل من الإعدادات' : 'Data stays on your device — full export/import from settings'}</p>

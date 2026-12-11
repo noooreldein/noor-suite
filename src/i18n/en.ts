@@ -1,7 +1,7 @@
 import type { Dict } from './ar';
 
 export const en: Dict = {
-  app_name: 'Noor Suite',
+  app_name: 'Madar Suite',
   app_sub: 'All-in-One Business Management',
   save: 'Save',
   cancel: 'Cancel',

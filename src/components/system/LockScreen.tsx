@@ -17,8 +17,8 @@ export function LockScreen({ onUnlock }: { onUnlock: () => void }) {
   return (
     <div className="onboarding">
       <div className="onb-card">
-        <div className="onb-badge">N</div>
-        <h1 className="onb-title">{settings?.companyName ?? 'Noor Suite'}</h1>
+        <div className="onb-badge">M</div>
+        <h1 className="onb-title">{settings?.companyName ?? 'مدار سويت'}</h1>
         <p className="onb-sub">النظام مقفل — أدخل كلمة مرور المسؤول للمتابعة</p>
         <div className="onb-form">
           <input type="password" value={pw} autoFocus

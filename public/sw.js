@@ -1,5 +1,5 @@
 /* Noor Suite service worker — app shell caching for installable PWA */
-const CACHE = 'noor-suite-v1';
+const CACHE = 'madar-suite-v2';
 self.addEventListener('install', e => { self.skipWaiting(); });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));

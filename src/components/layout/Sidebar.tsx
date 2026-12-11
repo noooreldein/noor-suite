@@ -33,7 +33,7 @@ export function Sidebar({ route, onNavigate }: Props) {
     <>
       <aside className={`sidebar ${open ? 'open' : ''}`}>
         <div className="brand">
-          <div className="brand-badge">N</div>
+          <div className="brand-badge">M</div>
           <div>
             <div className="brand-name">{t('app_name')}</div>
             <div className="brand-sub">{t('app_sub')}</div>

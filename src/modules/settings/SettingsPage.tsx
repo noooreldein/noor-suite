@@ -96,7 +96,7 @@ export function SettingsPage() {
               البيانات محفوظة محلياً في المتصفح. صدّر نسخة JSON للاحتياط أو لنقل البيانات.
             </p>
             <div className="row">
-              <Button onClick={() => { download(`noor-suite-backup-${new Date().toISOString().slice(0, 10)}.json`, exportAll(), 'application/json'); toast('تم تصدير النسخة ✓'); }}>⬇ تصدير</Button>
+              <Button onClick={() => { download(`madar-suite-backup-${new Date().toISOString().slice(0, 10)}.json`, exportAll(), 'application/json'); toast('تم تصدير النسخة ✓'); }}>⬇ تصدير</Button>
               <CloudBackups />
               <Button variant="outline" onClick={() => fileRef.current?.click()}>⬆ استيراد</Button>
               <div className="card" style={{ marginTop: 16 }}>
@@ -139,7 +139,7 @@ export function SettingsPage() {
       {tab === 'about' && (
         <div className="card" style={{ maxWidth: 560 }}>
           <div className="card-body">
-            <h3 style={{ fontSize: 16 }}>نور سويت v2.6.0</h3>
+            <h3 style={{ fontSize: 16 }}>مدار سويت v2.6.0</h3>
             <p style={{ color: 'var(--soft)', margin: '6px 0 16px' }}>نظام إدارة أعمال متكامل مبني بـ React + TypeScript بدون أي مكتبات إضافية.</p>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
               {counts.map(([label, count]) => (
@@ -207,7 +207,7 @@ function CloudBackups() {
             <span style={{ fontSize: 13 }}>{new Date(b.created_at).toLocaleString('ar-EG')} · {(b.size / 1024).toFixed(1)} KB</span>
             <span className="row">
               <Button variant="outline" disabled={busy} onClick={() => restore(b.id)}>استعادة</Button>
-              <Button variant="outline" disabled={busy} onClick={() => { backend.fetchBackup(b.id).then(r => { if (r?.data) download(`noor-cloud-${b.id}.json`, JSON.stringify(r.data, null, 2), 'application/json'); }); }}>تحميل</Button>
+              <Button variant="outline" disabled={busy} onClick={() => { backend.fetchBackup(b.id).then(r => { if (r?.data) download(`madar-cloud-${b.id}.json`, JSON.stringify(r.data, null, 2), 'application/json'); }); }}>تحميل</Button>
               <Button variant="danger" disabled={busy} onClick={() => { if (confirm('حذف النسخة؟')) { backend.deleteBackup(b.id).then(reload); } }}>حذف</Button>
             </span>
           </div>

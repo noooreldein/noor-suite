@@ -1,6 +1,6 @@
 /** Arabic dictionary. */
 export const ar = {
-  app_name: 'نور سويت',
+  app_name: 'مدار سويت',
   app_sub: 'نظام إدارة الأعمال المتكامل',
   save: 'حفظ',
   cancel: 'إلغاء',

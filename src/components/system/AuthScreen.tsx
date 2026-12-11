@@ -21,8 +21,8 @@ export function AuthScreen({ onDone, onGuest }: { onDone: () => void; onGuest: (
   return (
     <div className="onboarding">
       <div className="onb-card">
-        <div className="onb-badge">N</div>
-        <h1 className="onb-title">Noor Suite — حسابك</h1>
+        <div className="onb-badge">M</div>
+        <h1 className="onb-title">مدار سويت — حسابك</h1>
         <p className="onb-sub">سجّل الدخول لمزامنة بياناتك على كل أجهزتك (سحابة مشفرة، معزولة لكل حساب)</p>
 
         <div className="auth-tabs">

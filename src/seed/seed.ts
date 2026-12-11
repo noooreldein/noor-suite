@@ -6,7 +6,7 @@ export function seed(): db.DBData {
   const d = db.empty();
   const mk = (o: any) => ({ ...o, createdAt: new Date().toISOString() });
 
-  d.settings = { companyName: 'مؤسسة نور التجارية', currency: 'ج.م', vatRate: 14, lang: 'ar', theme: 'light' };
+  d.settings = { companyName: 'مؤسسة الأفق التجارية', currency: 'ج.م', vatRate: 14, lang: 'ar', theme: 'light' };
 
   d.products = [
     { id: 'prd_1', name: 'لابتوب Dell i7', sku: 'LP-001', category: 'إلكترونيات', price: 32000, cost: 27000, stock: 12, minStock: 3, unit: 'جهاز' },
@@ -37,7 +37,7 @@ export function seed(): db.DBData {
 
   d.leads = [
     { id: 'ld_1', name: 'م. مصطفى كامل', company: 'شركة الأفق', phone: '01011122233', stage: 'new', value: 15000 },
-    { id: 'ld_2', name: 'هدى عبد الرحمن', company: 'مدرسة النور', phone: '01122233344', stage: 'contacted', value: 8000 },
+    { id: 'ld_2', name: 'هدى عبد الرحمن', company: 'مدرسة الأفق', phone: '01122233344', stage: 'contacted', value: 8000 },
     { id: 'ld_3', name: 'كريم فؤاد', company: 'مطعم الذوق', phone: '01233344455', stage: 'proposal', value: 25000 },
     { id: 'ld_4', name: 'نادية شريف', company: 'صيدلية الشفاء', phone: '01044455566', stage: 'won', value: 12000 },
     { id: 'ld_5', name: 'طارق منير', company: 'أفرول بلاي', phone: '01155566677', stage: 'lost', value: 5000 },

@@ -1,4 +1,4 @@
-/** Core shared types for Noor Suite */
+/** Core shared types for Madar Suite */
 
 export type ID = string;
 

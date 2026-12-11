@@ -191,7 +191,7 @@ export function TeamPage() {
           <div className="row" style={{ justifyContent: 'center', gap: 8 }}>
             <Button variant="outline" onClick={() => { navigator.clipboard?.writeText(newCode); toast('تم نسخ الكود'); }}>نسخ</Button>
             <Button variant="outline" onClick={async () => {
-              const url = `https://wa.me/?text=${encodeURIComponent(`انضم لفريقنا على نور سويت — كود الدعوة: ${newCode}`)}`;
+              const url = `https://wa.me/?text=${encodeURIComponent(`انضم لفريقنا على مدار سويت — كود الدعوة: ${newCode}`)}`;
               window.open(url, '_blank');
             }}>مشاركة واتساب</Button>
           </div>
