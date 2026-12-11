@@ -16,12 +16,14 @@ import {
 
 const license = (limits, name = 'نمو') => ({ plan: { name_ar: name, limits } });
 
-function stubFetch({ count = 0, existing = [] } = {}) {
+function stubFetch({ count = 0, counts = {}, existing = [] } = {}) {
   const calls = [];
   globalThis.fetch = async (url, init = {}) => {
     calls.push({ url, method: init.method });
     if (init.method === 'HEAD') {
-      return { ok: true, headers: new Map([['content-range', `*/${count}`]]) && { get: () => `*/${count}` } };
+      const table = String(url).split('/').pop().split('?')[0];
+      const n = counts[table] ?? count;
+      return { ok: true, get: () => `*/${n}`, headers: { get: () => `*/${n}` } };
     }
     return { ok: true, json: async () => existing.map((id) => ({ id })) };
   };
@@ -64,7 +66,7 @@ test('the refusal is a sentence a customer can act on', () => {
 });
 
 test('a sixth member on a five-seat plan is refused', async () => {
-  stubFetch({ count: 5, existing: [] });
+  stubFetch({ counts: { ns_members: 5, ns_invites: 0 }, existing: [] });
   const out = await checkWrite({
     base: 'http://rest:3000', headers: {}, license: license({ seats: 5, branches: 1, invoices: 150 }),
     method: 'POST', pathname: '/rest/v1/ns_members', body: { id: 'm6' },
@@ -73,6 +75,17 @@ test('a sixth member on a five-seat plan is refused', async () => {
   assert.equal(out.body.limit, 'seats');
   assert.equal(out.body.cap, 5);
   assert.equal(out.body.used, 5);
+});
+
+test('four invites and one member fill a five-seat plan, the next invite is refused', async () => {
+  stubFetch({ counts: { ns_members: 1, ns_invites: 4 }, existing: [] });
+  const out = await checkWrite({
+    base: 'http://rest:3000', headers: {}, license: license({ seats: 5, branches: 1, invoices: 150 }),
+    method: 'POST', pathname: '/rest/v1/ns_invites', body: { id: 'inv5' },
+  });
+  assert.equal(out.status, 402);
+  assert.equal(out.body.limit, 'seats');
+  assert.equal(out.body.used, 5, 'members and pending invites both hold a seat');
 });
 
 test('a second branch on a one-branch plan is refused', async () => {

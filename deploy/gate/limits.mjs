@@ -115,34 +115,59 @@ export function monthStartUTC(now = new Date()) {
  * Check one write against the plan. Returns null when it may go through, or the
  * refusal to answer with.
  */
+async function usedFor(limit, base, headers, now) {
+  if (limit === 'seats') {
+    // a seat is taken by a member and held by a pending invite, so both count
+    const members = await countRows(base, headers, 'ns_members');
+    const invites = await countRows(base, headers, 'ns_invites', 'used=eq.false');
+    if (members === null || invites === null) return null;
+    return members + invites;
+  }
+  if (limit === 'branches') return countRows(base, headers, 'ns_branches');
+  if (limit === 'invoices') return countRows(base, headers, 'ns_invoices', `created_at=gte.${monthStartUTC(now)}`);
+  return null;
+}
+
 export async function checkWrite({ base, headers, license, method, pathname, body, now = new Date() }) {
   const limits = planLimits(license);
   const spends = spendsOf(method, pathname, body);
   if (!spends.length) return null;
 
+  // one write can touch two tables that spend the same limit (a member and an
+  // invite), so the limit is decided once, on the total
+  const byLimit = new Map();
   for (const spend of spends) {
-    const cap = limits[spend.limit];
+    const list = byLimit.get(spend.limit) || [];
+    list.push(spend);
+    byLimit.set(spend.limit, list);
+  }
+
+  for (const [limit, list] of byLimit) {
+    const cap = limits[limit];
     if (cap === null || cap === undefined) continue;
 
-    const used = spend.limit === 'invoices'
-      ? await countRows(base, headers, spend.table, `created_at=gte.${monthStartUTC(now)}`)
-      : await countRows(base, headers, spend.table);
+    const used = await usedFor(limit, base, headers, now);
     if (used === null) continue; // cannot count, do not block a paying customer
 
-    const already = await existingRows(base, headers, spend.table, spend.ids);
-    const incoming = Math.max(0, spend.ids.length - already);
-    const verdict = decide(spend.limit, cap, used, incoming);
+    let incoming = 0;
+    for (const spend of list) {
+      const already = await existingRows(base, headers, spend.table, spend.ids);
+      incoming += Math.max(0, spend.ids.length - already);
+    }
+    if (!incoming) continue;
+
+    const verdict = decide(limit, cap, used, incoming);
     if (!verdict.ok) {
       return {
         status: 402,
         body: {
           ok: false,
           error: 'plan_limit',
-          limit: spend.limit,
+          limit,
           cap,
           used,
           incoming,
-          message_ar: refusalMessage(spend.limit, cap, license && license.plan && license.plan.name_ar),
+          message_ar: refusalMessage(limit, cap, license && license.plan && license.plan.name_ar),
         },
       };
     }

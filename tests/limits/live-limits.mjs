@@ -93,24 +93,25 @@ async function main() {
   check('the owner is the first member', member.status < 300, `status ${member.status}`);
 
   // ---- seats -------------------------------------------------------------
-  // the owner already fills one seat, so the plan allows CAPS.seats - 1 more
-  let lastSeatStatus = 0;
+  // a seat is held by a member and by a pending invite, so the owner takes one
+  // and the invites take the rest of the package.
+  let invitesMade = 0;
   for (let i = 1; i < CAPS.seats; i++) {
-    const r = await call('/rest/v1/ns_members', {
+    const r = await call('/rest/v1/ns_invites', {
       method: 'POST',
-      body: { id: `mem_${i}`, org_id: orgId, user_id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, role: 'sales' },
+      body: { id: `inv_${i}`, org_id: orgId, code: `code-${i}-${Math.random().toString(36).slice(2, 8)}`, role: 'sales', used: false },
     });
-    lastSeatStatus = r.status;
     if (r.status >= 300) { console.log('unexpected refusal inside the cap:', r.status, r.text.slice(0, 200)); break; }
+    invitesMade++;
   }
-  check(`member ${CAPS.seats} is allowed on a ${CAPS.seats}-seat plan`, lastSeatStatus < 300, `status ${lastSeatStatus}`);
+  check(`${CAPS.seats - 1} invites fill a ${CAPS.seats}-seat plan with the owner`, invitesMade === CAPS.seats - 1, `${invitesMade} invites`);
 
-  const overSeat = await call('/rest/v1/ns_members', {
+  const overSeat = await call('/rest/v1/ns_invites', {
     method: 'POST',
-    body: { id: 'mem_over', org_id: orgId, user_id: '00000000-0000-4000-8000-999999999999', role: 'sales' },
+    body: { id: 'inv_over', org_id: orgId, code: `code-over-${Math.random().toString(36).slice(2, 8)}`, role: 'sales', used: false },
   });
   const seatRefused = overSeat.status === 402 && overSeat.json?.limit === 'seats';
-  check(`member ${CAPS.seats + 1} is refused with 402`, seatRefused, `${overSeat.status} ${overSeat.json?.message_ar || overSeat.text.slice(0, 160)}`);
+  check(`the invite after seat ${CAPS.seats} is refused with 402`, seatRefused, `${overSeat.status} ${overSeat.json?.message_ar || overSeat.text.slice(0, 160)}`);
 
   // ---- branches ----------------------------------------------------------
   for (let i = 1; i <= CAPS.branches; i++) {
