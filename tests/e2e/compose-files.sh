@@ -55,8 +55,8 @@ say "uploading as company A"
 ID=""
 i=0
 while [ "$i" -lt 90 ]; do
-  UP=$(curl -sS -X POST "$BASE/files?org=$OA&name=contract.pdf" -H "Authorization: Bearer $TA" -H 'Content-Type: application/pdf' --data-binary @/tmp/files-small.bin 2>&1 || true)
-  ID=$(printf '%s' "$UP" | jq -r '.id // empty' 2>/dev/null || true)
+  UP=$(curl -sS -w '\nstatus=%{http_code}' -X POST "$BASE/files?org=$OA&name=contract.pdf" -H "Authorization: Bearer $TA" -H 'Content-Type: application/pdf' --data-binary @/tmp/files-small.bin 2>&1 || true)
+  ID=$(printf '%s' "$UP" | sed '/^status=/d' | jq -r '.id // empty' 2>/dev/null || true)
   [ -n "$ID" ] && break
   i=$((i + 1)); sleep 2
 done
