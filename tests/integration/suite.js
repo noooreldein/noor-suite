@@ -270,13 +270,13 @@ async function scenario_reminders() {
 
   const first = await api('/rest/v1/rpc/ns_run_reminders', a.token, { p_today: today });
   const second = await api('/rest/v1/rpc/ns_run_reminders', a.token, { p_today: today });
-  const notes = await api(`/rest/v1/ns_notifications?org_id=eq.${a.org}&select=id,data`, a.token);
-  const reminderNotes = (notes.data ?? []).filter(n => n.data?.kind === 'invoice_reminder');
+  const notes = await api(`/rest/v1/ns_biz_notifications?org_id=eq.${a.org}&select=id,title,message,type`, a.token);
+  const reminderNotes = (notes.data ?? []).filter(n => n.type === 'invoice_reminder');
 
   const firstCreated = (first.data?.created ?? 0) >= 2;
   const secondQuiet = (second.data?.created ?? -1) === 0;
   const onePerInvoice = reminderNotes.length === 2;
-  const kinds = new Set(reminderNotes.map(n => n.data?.body?.includes('متأخرة') ? 'overdue' : 'due_soon'));
+  const kinds = new Set(reminderNotes.map(n => (n.message || '').includes('متأخرة') ? 'overdue' : 'due_soon'));
 
   firstCreated && secondQuiet && onePerInvoice && kinds.has('overdue') && kinds.has('due_soon')
     ? pass('reminders', `التذكيرات بتشتغل من غير ما حد يفتح شاشة: أول تشغيل كتب ${first.data.created}، تاني تشغيل كتب ${second.data.created}، وإشعار لكل فاتورة مرة واحدة (${reminderNotes.length})`)
