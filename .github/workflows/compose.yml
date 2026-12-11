@@ -54,6 +54,9 @@ jobs:
       - name: One transaction through the API, asserted in the database
         run: sh tests/e2e/compose-smoke.sh http://localhost:8080
 
+      - name: The file door — upload, read back, and the refusals
+        run: sh tests/e2e/compose-files.sh http://localhost:8080
+
       - name: Dump -> wipe -> restore brings back a real uploaded file
         working-directory: deploy
         timeout-minutes: 15
@@ -64,15 +67,10 @@ jobs:
           echo "== the storage gateway is ready and the bucket exists"
           docker compose run --rm --no-deps -T files-init
 
-          echo "== a real file, uploaded to the bucket"
-          head -c 1048576 /dev/urandom > /tmp/real-file.bin
-          before=$(sha256sum /tmp/real-file.bin | cut -d' ' -f1)
-          echo "before: $before"
-          docker compose run --rm --no-deps -T -v /tmp:/tmp --entrypoint aws files-init \
-            --endpoint-url http://files:8333 s3 cp /tmp/real-file.bin s3://noor-files/docs/real-file.bin --only-show-errors
-          docker compose run --rm --no-deps -T --entrypoint aws files-init \
-            --endpoint-url http://files:8333 s3api head-object --bucket noor-files --key docs/real-file.bin > /tmp/head.json
-          grep -q 'ETag' /tmp/head.json
+          echo "== the file uploaded through the door (see the previous step)"
+          read FILE_ID FILE_TOKEN FILE_ORG < /tmp/files-ctx.txt
+          before=$(sha256sum /tmp/files-small.bin | cut -d' ' -f1)
+          echo "before: $before ($FILE_ID)"
 
           echo "== a transaction, so the database has something to lose"
           ( cd .. && sh tests/e2e/compose-smoke.sh http://localhost:8080 >/dev/null )
@@ -84,7 +82,7 @@ jobs:
           dump=$(ls -1t backups/*.dump | head -1)
           files="${dump%.dump}-files.tar"
           [ -s "$files" ] || { echo "no files archive next to $dump" >&2; exit 1; }
-          tar -tf "$files" | grep -q real-file.bin
+          tar -tf "$files" | grep -q "$FILE_ID" || { echo "the file is not in the archive" >&2; exit 1; }
 
           echo "== wipe: containers and volumes gone"
           docker compose down -v --remove-orphans
@@ -95,8 +93,7 @@ jobs:
           ./restore.sh "$dump"
 
           echo "== the file and the transaction are back"
-          docker compose run --rm --no-deps -T -v /tmp:/tmp --entrypoint aws files-init \
-            --endpoint-url http://files:8333 s3 cp s3://noor-files/docs/real-file.bin /tmp/back.bin --only-show-errors
+          curl -sS -o /tmp/back.bin "http://localhost:8080/files/$FILE_ID" -H "Authorization: Bearer $FILE_TOKEN"
           after=$(sha256sum /tmp/back.bin | cut -d' ' -f1)
           echo "after:  $after"
           [ "$before" = "$after" ] || { echo "the restored file differs from the uploaded one" >&2; exit 1; }

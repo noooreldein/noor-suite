@@ -100,6 +100,23 @@ services:
       - files-data:/data
       - ./seaweed-s3.json:/etc/seaweed/s3.json:ro
 
+  # the one door to the bucket: session check, company check, size cap, then S3
+  files-api:
+    build: ./files-api
+    restart: unless-stopped
+    depends_on:
+      - files
+      - rest
+    environment:
+      PORT: 8090
+      S3_ENDPOINT: http://files:8333
+      BUCKET: noor-files
+      FILES_ACCESS_KEY: ${FILES_ACCESS_KEY}
+      FILES_SECRET_KEY: ${FILES_SECRET_KEY}
+      JWT_SECRET: ${JWT_SECRET}
+      POSTGREST_URL: http://rest:3000
+      MAX_FILE_BYTES: ${MAX_FILE_BYTES:-10485760}
+
   # one shot: creates the private bucket and exits
   files-init:
     image: amazon/aws-cli:latest
@@ -161,6 +178,7 @@ services:
       SITE_ADDRESS: ${SITE_ADDRESS}
       AUTH_UPSTREAM: auth:9999
       REST_UPSTREAM: rest:3000
+      FILES_UPSTREAM: files-api:8090
     ports:
       - "${HTTP_PORT}:80"
     volumes:

@@ -998,3 +998,29 @@ END $$;
 
 REVOKE ALL ON FUNCTION public.ns_run_reminders(date) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.ns_run_reminders(date) TO authenticated;
+
+-- =============================================================================
+-- 10) files — the row for a stored object. The bytes live in the bucket; this
+--     table is what the app reads, and RLS keeps one company's rows invisible
+--     to another. The size check repeats the cap the upload service enforces.
+-- =============================================================================
+CREATE TABLE IF NOT EXISTS public.ns_files (
+  id text PRIMARY KEY,
+  org_id text NOT NULL,
+  user_id uuid,
+  key text NOT NULL,
+  filename text NOT NULL,
+  mime text,
+  size bigint NOT NULL CHECK (size > 0 AND size <= 10485760),
+  data jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS ns_files_org ON public.ns_files (org_id, created_at DESC);
+ALTER TABLE public.ns_files ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS ns_select ON public.ns_files;
+DROP POLICY IF EXISTS ns_insert ON public.ns_files;
+DROP POLICY IF EXISTS ns_delete ON public.ns_files;
+CREATE POLICY ns_select ON public.ns_files FOR SELECT USING (org_id IN (SELECT public.ns_my_orgs()));
+CREATE POLICY ns_insert ON public.ns_files FOR INSERT WITH CHECK (org_id IN (SELECT public.ns_my_orgs()));
+CREATE POLICY ns_delete ON public.ns_files FOR DELETE USING (org_id IN (SELECT public.ns_my_orgs()));
+GRANT SELECT, INSERT, DELETE ON public.ns_files TO authenticated;
