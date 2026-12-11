@@ -15,12 +15,14 @@ ANON=$(sed -n 's/^ANON_KEY=//p' "$ENVF" | head -1)
 say() { printf 'files: %s\n' "$*"; }
 wait_for_door() {
   i=0
-  while [ "$i" -lt 60 ]; do
-    code=$(curl -s -o /dev/null -w '%{http_code}' "$BASE/files/nothing" 2>/dev/null || true)
-    [ "$code" = "401" ] && return 0
+  while [ "$i" -lt 90 ]; do
+    body=$(curl -s "$BASE/files/nothing" 2>/dev/null || true)
+    case "$body" in
+      *unauthorized*) return 0 ;;
+    esac
     i=$((i + 1)); sleep 2
   done
-  printf 'files: the door never answered (last status %s)\n' "$code" >&2
+  printf 'files: the door never answered as itself (last body: %s)\n' "$body" >&2
   return 1
 }
 die() { printf 'files: FAILED — %s\n' "$*" >&2; exit 1; }
@@ -52,7 +54,7 @@ say "uploading as company A"
 # the service can accept the port a moment before it is ready to serve; retry
 ID=""
 i=0
-while [ "$i" -lt 30 ]; do
+while [ "$i" -lt 90 ]; do
   UP=$(curl -sS -X POST "$BASE/files?org=$OA&name=contract.pdf" -H "Authorization: Bearer $TA" -H 'Content-Type: application/pdf' --data-binary @/tmp/files-small.bin 2>&1 || true)
   ID=$(printf '%s' "$UP" | jq -r '.id // empty' 2>/dev/null || true)
   [ -n "$ID" ] && break
