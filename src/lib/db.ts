@@ -27,6 +27,7 @@ export interface DBData {
   advances: any[];
   leaves: any[];
   activity: any[];
+  workOrders: any[];
   settings: any;
   meta: { version: number; seededAt?: string; legacyMigrated?: boolean };
 }
@@ -71,6 +72,7 @@ export function empty(): DBData {
     advances: [],
     leaves: [],
     activity: [],
+    workOrders: [],
     settings: null,
     meta: { version: 2 },
   };

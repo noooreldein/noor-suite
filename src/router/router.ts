@@ -11,6 +11,7 @@ export const routes = [
   { path: 'partners', title: 'العملاء والموردون' },
   { path: 'crm', title: 'إدارة العملاء CRM' },
   { path: 'hr', title: 'الموظفين' },
+  { path: 'workshop', title: 'أوامر التشغيل' },
   { path: 'projects', title: 'المشاريع' },
   { path: 'accounting', title: 'المحاسبة' },
   { path: 'reports', title: 'التقارير' },

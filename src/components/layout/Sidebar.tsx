@@ -11,13 +11,13 @@ interface Props { route: RoutePath; onNavigate: (p: RoutePath) => void; }
 
 const icons: Record<string, string> = {
   dashboard: '◧', pos: '▣', sales: '▤', purchases: '▦', purchaseOrders: '⧉', inventory: '❋',
-  partners: '☺', crm: '◈', hr: '✚', projects: '◫', accounting: '₪',
+  partners: '☺', crm: '◈', hr: '✚', workshop: '⚒', projects: '◫', accounting: '₪',
   reports: '▤▤', bi: '⌁', calendar: '▦▦', settings: '⚙',
 };
 
 const groups: { label: string; items: RoutePath[] }[] = [
   { label: 'الرئيسية', items: ['dashboard', 'pos'] },
-  { label: 'المبيعات', items: ['sales', 'crm', 'partners'] },
+  { label: 'المبيعات', items: ['sales', 'workshop', 'crm', 'partners'] },
   { label: 'المخازن', items: ['inventory', 'purchaseOrders', 'purchases'] },
   { label: 'الإدارة', items: ['hr', 'projects', 'accounting'] },
   { label: 'التحليلات', items: ['reports', 'bi', 'calendar', 'settings', 'team'] },

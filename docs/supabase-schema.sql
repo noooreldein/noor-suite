@@ -401,6 +401,45 @@ BEGIN
   IF jsonb_array_length(COALESCE(p_op->'deltas','[]'::jsonb)) > 0 AND v_role NOT IN ('owner','manager','cashier','warehouse','sales') THEN
     RETURN jsonb_build_object('ok', false, 'code', 'forbidden', 'msg', 'دورك لا يسمح بتعديل المخزون');
   END IF;
+  -- validate every table and role in the operation BEFORE anything is written:
+  -- a RETURN inside the apply loop below commits whatever it already wrote, so
+  -- a rejection halfway through used to leave half an operation behind (an
+  -- invoice without its stock movement). Validation first makes it all-or-nothing.
+  FOR u IN SELECT * FROM jsonb_array_elements(COALESCE(p_op->'upserts','[]'::jsonb)) LOOP
+    t := u->>'t';
+    v_req := CASE t
+      WHEN 'ns_products' THEN ARRAY['owner','manager','warehouse']
+      WHEN 'ns_partners' THEN ARRAY['owner','manager','accountant','cashier','sales']
+      WHEN 'ns_invoices' THEN ARRAY['owner','manager','accountant','cashier','sales']
+      WHEN 'ns_stock_moves' THEN ARRAY['owner','manager','cashier','warehouse','sales']
+      WHEN 'ns_shifts' THEN ARRAY['owner','manager','cashier']
+      WHEN 'ns_ledger' THEN ARRAY['owner','manager','accountant']
+      WHEN 'ns_journals' THEN ARRAY['owner','manager','accountant']
+      WHEN 'ns_accounts' THEN ARRAY['owner','manager','accountant']
+      WHEN 'ns_purchase_orders' THEN ARRAY['owner','manager','warehouse','accountant']
+      WHEN 'ns_notifications' THEN ARRAY['owner','manager','accountant','cashier','warehouse','sales']
+      WHEN 'ns_branches' THEN ARRAY['owner','manager','warehouse']
+      WHEN 'ns_work_orders' THEN ARRAY['owner','manager','sales','warehouse']
+      ELSE NULL END;
+    IF v_req IS NULL THEN RETURN jsonb_build_object('ok', false, 'code', 'forbidden_table', 'msg', 'جدول غير مسموح: ' || t); END IF;
+    IF NOT (v_role = ANY(v_req)) THEN RETURN jsonb_build_object('ok', false, 'code', 'forbidden_role', 'msg', 'دورك لا يسمح بالكتابة في ' || t); END IF;
+  END LOOP;
+  FOR d IN SELECT * FROM jsonb_array_elements(COALESCE(p_op->'deletes','[]'::jsonb)) LOOP
+    t := d->>'t';
+    v_req := CASE t
+      WHEN 'ns_invoices' THEN ARRAY['owner','manager']
+      WHEN 'ns_partners' THEN ARRAY['owner','manager']
+      WHEN 'ns_stock_moves' THEN ARRAY['owner','manager']
+      WHEN 'ns_shifts' THEN ARRAY['owner','manager']
+      WHEN 'ns_purchase_orders' THEN ARRAY['owner','manager']
+      WHEN 'ns_notifications' THEN ARRAY['owner','manager','accountant','cashier','warehouse','sales']
+      WHEN 'ns_branches' THEN ARRAY['owner','manager']
+      WHEN 'ns_work_orders' THEN ARRAY['owner','manager']
+      ELSE NULL END;
+    IF v_req IS NULL THEN RETURN jsonb_build_object('ok', false, 'code', 'forbidden_table'); END IF;
+    IF NOT (v_role = ANY(v_req)) THEN RETURN jsonb_build_object('ok', false, 'code', 'forbidden_role'); END IF;
+  END LOOP;
+
   v_computed := '{}'::jsonb;
   FOR d IN SELECT * FROM jsonb_array_elements(COALESCE(p_op->'deltas','[]'::jsonb)) LOOP
     v_id := d->>'p'; v_br := d->>'b'; v_dlt := (d->>'d')::numeric;
@@ -433,6 +472,7 @@ BEGIN
       WHEN 'ns_purchase_orders' THEN ARRAY['owner','manager','warehouse','accountant']
       WHEN 'ns_notifications' THEN ARRAY['owner','manager','accountant','cashier','warehouse','sales']
       WHEN 'ns_branches' THEN ARRAY['owner','manager','warehouse']
+      WHEN 'ns_work_orders' THEN ARRAY['owner','manager','sales','warehouse']
       ELSE NULL END;
     IF v_req IS NULL THEN RETURN jsonb_build_object('ok', false, 'code', 'forbidden_table', 'msg', 'جدول غير مسموح: ' || t); END IF;
     IF NOT (v_role = ANY(v_req)) THEN RETURN jsonb_build_object('ok', false, 'code', 'forbidden_role', 'msg', 'دورك لا يسمح بالكتابة في ' || t); END IF;
@@ -457,6 +497,7 @@ BEGIN
       WHEN 'ns_purchase_orders' THEN ARRAY['owner','manager']
       WHEN 'ns_notifications' THEN ARRAY['owner','manager','accountant','cashier','warehouse','sales']
       WHEN 'ns_branches' THEN ARRAY['owner','manager']
+      WHEN 'ns_work_orders' THEN ARRAY['owner','manager']
       ELSE NULL END;
     IF v_req IS NULL THEN RETURN jsonb_build_object('ok', false, 'code', 'forbidden_table'); END IF;
     IF NOT (v_role = ANY(v_req)) THEN RETURN jsonb_build_object('ok', false, 'code', 'forbidden_role'); END IF;
@@ -584,3 +625,30 @@ DROP POLICY IF EXISTS ns_insert ON public.ns_activity;
 CREATE POLICY ns_insert ON public.ns_activity FOR INSERT WITH CHECK (
   org_id IN (SELECT public.ns_orgs_with_roles('{owner,manager}')) OR (org_id IS NULL AND user_id = auth.uid()));
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.ns_activity TO authenticated;
+
+-- work orders: parts + labour for one customer, delivered into an invoice
+CREATE TABLE IF NOT EXISTS public.ns_work_orders (
+  id text PRIMARY KEY,
+  user_id uuid NOT NULL DEFAULT auth.uid(),
+  org_id text,
+  data jsonb NOT NULL,
+  created_at timestamptz DEFAULT now(),
+  updated_at timestamptz DEFAULT now()
+);
+ALTER TABLE public.ns_work_orders ENABLE ROW LEVEL SECURITY;
+DROP TRIGGER IF EXISTS ns_touch ON public.ns_work_orders;
+CREATE TRIGGER ns_touch BEFORE UPDATE ON public.ns_work_orders
+  FOR EACH ROW EXECUTE FUNCTION public.ns_touch();
+DROP POLICY IF EXISTS ns_select ON public.ns_work_orders;
+CREATE POLICY ns_select ON public.ns_work_orders FOR SELECT USING (
+  (org_id IS NULL AND user_id = auth.uid()) OR org_id IN (SELECT public.ns_my_orgs()));
+DROP POLICY IF EXISTS ns_insert ON public.ns_work_orders;
+CREATE POLICY ns_insert ON public.ns_work_orders FOR INSERT WITH CHECK (
+  org_id IN (SELECT public.ns_orgs_with_roles('{owner,manager,sales,warehouse}')) OR (org_id IS NULL AND user_id = auth.uid()));
+DROP POLICY IF EXISTS ns_update ON public.ns_work_orders;
+CREATE POLICY ns_update ON public.ns_work_orders FOR UPDATE USING (
+  org_id IN (SELECT public.ns_orgs_with_roles('{owner,manager,sales,warehouse}')) OR (org_id IS NULL AND user_id = auth.uid()));
+DROP POLICY IF EXISTS ns_delete ON public.ns_work_orders;
+CREATE POLICY ns_delete ON public.ns_work_orders FOR DELETE USING (
+  org_id IN (SELECT public.ns_orgs_with_roles('{owner,manager}')) OR (org_id IS NULL AND user_id = auth.uid()));
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.ns_work_orders TO authenticated;
