@@ -11,7 +11,12 @@ export interface LicensePlan {
   id: string;
   name_ar: string;
   name_en?: string;
+  /** price for the term the license was sold on (month or year) */
   price?: number;
+  price_month?: number;
+  price_year?: number;
+  /** billing term of this license: 'month' or 'year' */
+  interval?: string;
   currency?: string;
   limits: { seats: number | null; branches: number | null; projects: number | null };
   features: string[];
@@ -83,7 +88,10 @@ export function currentLicense(): License | null {
 export function productLine(l: License | null = currentLicense()): string {
   if (!l) return '';
   const name = PRODUCT_LABEL[l.product] ?? l.product;
-  return l.plan.price ? `${name} · ${l.plan.price.toLocaleString('en-US')} ${l.plan.currency === 'EGP' ? 'ج.م' : l.plan.currency}/شهر` : name;
+  const yearly = l.plan.interval === 'year';
+  const price = yearly ? (l.plan.price_year ?? l.plan.price) : (l.plan.price_month ?? l.plan.price);
+  const cur = l.plan.currency === 'EGP' ? 'ج.م' : l.plan.currency;
+  return price ? `${name} · ${price.toLocaleString('en-US')} ${cur}/${yearly ? 'سنة' : 'شهر'}` : name;
 }
 
 export function planLabel(l: License | null = currentLicense()): string {
