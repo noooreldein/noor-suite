@@ -226,6 +226,17 @@ export async function applyOperation(op: Operation): Promise<ApplyOutcome> {
   return outcome;
 }
 
+/** One page of the invoice list, newest first, straight from the table. The app
+ *  keeps a window in memory; the list asks for the next page when it needs it. */
+export async function invoicesPage(offset: number, limit = 100): Promise<any[]> {
+  const { data, error } = await sb.from(tbl('invoices'))
+    .select('id, data, org_id, updated_at')
+    .order('created_at', { ascending: false })
+    .range(offset, offset + limit - 1);
+  if (error || !data) return [];
+  return data.map((r: any) => ({ ...r.data, id: r.data?.id ?? r.id, rowId: r.id, orgId: r.org_id ?? null }));
+}
+
 /** The ageing report, computed by the database over every invoice, not by the
  *  browser over the ones it happens to hold. */
 export async function agingReportRemote(asOf?: string): Promise<any | null> {

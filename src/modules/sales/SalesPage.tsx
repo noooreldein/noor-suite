@@ -2,6 +2,7 @@
 import { useMemo, useState } from 'react';
 import { useStore } from '../../store/AppStore';
 import { Button } from '../../components/ui/Button';
+import * as backend from '../../lib/backend';
 import { Badge } from '../../components/ui/Badge';
 import { SearchBox } from '../../components/ui/SearchBox';
 import { Table } from '../../components/ui/Table';
@@ -16,14 +17,24 @@ import { InvoiceFormModal } from './InvoiceFormModal';
 import { ReturnModal } from './ReturnModal';
 
 export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
-  const { data, update, toast } = useStore();
+  const { data, update, toast, appendMany } = useStore();
   const [tab, setTab] = useState('all');
   const [q, setQ] = useState('');
   const [creating, setCreating] = useState(false);
   const [retId, setRetId] = useState<string | null>(null);
   const [printing, setPrinting] = useState<string | null>(null);
 
+  const [loadingMore, setLoadingMore] = useState(false);
   const all = useMemo(() => data.invoices.filter(i => kind === 'sale' ? (i.kind === 'sale' || i.kind === 'return') : i.kind === kind), [data.invoices, kind]);
+
+  /** The list holds the newest page. This asks the server for the one before it. */
+  const loadOlder = async () => {
+    setLoadingMore(true);
+    const page = await backend.invoicesPage(data.invoices.length, 100);
+    setLoadingMore(false);
+    if (!page.length) { toast('لا فواتير أقدم'); return; }
+    appendMany('invoices', page);
+  };
   const rows = useMemo(() => all.filter(i =>
     (tab === 'all' || i.status === tab) &&
     (q === '' || partnerName(data, i.partnerId).includes(q) || i.id.includes(q))
@@ -109,6 +120,7 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
         ]} />
         <SearchBox value={q} onChange={setQ} />
         <Button variant="outline" onClick={() => download(`${kind}s.csv`, toCSV(all.map((i: any) => ({ id: shortId(i.id), date: i.date, partner: partnerName(data, i.partnerId), total: i.total, status: i.status }))))}>CSV</Button>
+        <Button variant="outline" disabled={loadingMore} onClick={loadOlder}>{loadingMore ? '…' : 'فواتير أقدم'}</Button>
         <Button onClick={() => setCreating(true)}>+ فاتورة</Button>
       </div>
 

@@ -28,6 +28,7 @@ interface StoreCtx {
   ingest: (remote: db.DBData) => void;
   /** add a row that the server already wrote (through a function) */
   append: (col: Collection, rec: any) => void;
+  appendMany: (col: Collection, recs: any[]) => void;
   runOperation: (fn: () => void) => void;
   enterCloud: () => void;
   enterLocal: () => void;
@@ -142,6 +143,15 @@ export function AppStoreProvider({ children, seedFn }: { children: React.ReactNo
     commit(d => ({ ...d, [col]: [...((d as any)[col] ?? []), rec] }));
   }, [commit]);
 
+  const appendMany = useCallback((col: Collection, recs: any[]) => {
+    if (!recs.length) return;
+    commit(d => {
+      const have = new Set(((d as any)[col] ?? []).map((r: any) => r.id));
+      const fresh = recs.filter(r => !have.has(r.id));
+      return { ...d, [col]: [...((d as any)[col] ?? []), ...fresh] };
+    });
+  }, [commit]);
+
   const ingest = useCallback((remote: db.DBData) => {
     // normalize() re-applies the structural rows (chart of accounts, main
     // branch) that every company needs, whatever the server sent
@@ -181,8 +191,8 @@ export function AppStoreProvider({ children, seedFn }: { children: React.ReactNo
 
   const value = useMemo(() => ({
     data, settings: data.settings, setSettings, add, update, remove, cashBlocked,
-    toasts, toast, reseed, exportAll, importAll, ingest, append, enterCloud, enterLocal, branch, setBranch, runOperation,
-  }), [data, setSettings, add, update, remove, cashBlocked, toasts, toast, reseed, exportAll, importAll, ingest, append, enterCloud, enterLocal, branch, setBranch, runOperation]);
+    toasts, toast, reseed, exportAll, importAll, ingest, append, appendMany, enterCloud, enterLocal, branch, setBranch, runOperation,
+  }), [data, setSettings, add, update, remove, cashBlocked, toasts, toast, reseed, exportAll, importAll, ingest, append, appendMany, enterCloud, enterLocal, branch, setBranch, runOperation]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
