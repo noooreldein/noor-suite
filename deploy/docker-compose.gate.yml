@@ -1,0 +1,44 @@
+# Madar Gate override — a licensed copy of the product.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.gate.yml up -d
+#
+# The gate replaces Caddy: it serves the built app, refuses to serve anything
+# before activation, and proxies /rest/v1 and /auth/v1 to the data stack.
+services:
+  gate:
+    build:
+      context: ..
+      dockerfile: deploy/gate/Dockerfile
+      args:
+        VITE_SUPABASE_URL: ${SITE_URL}
+        VITE_SUPABASE_ANON_KEY: ${ANON_KEY}
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      auth:
+        condition: service_started
+      rest:
+        condition: service_started
+    environment:
+      PORT: 8080
+      DIST_DIR: /srv
+      DATA_DIR: /data
+      REST_URL: http://rest:3000
+      AUTH_URL: http://auth:9999
+      LICENSE_API: ${LICENSE_API:-https://madar-license.madar-tech.workers.dev}
+      PRODUCT: ${LICENSE_PRODUCT:-madar-suite}
+      PRODUCT_NAME: ${LICENSE_PRODUCT_NAME:-مدار سويت}
+      LICENSE_CODE: ${LICENSE_CODE:-}
+      SUPPORT_WHATSAPP: ${SUPPORT_WHATSAPP:-201094708407}
+    ports:
+      - "${HTTP_PORT}:8080"
+    volumes:
+      - gate-data:/data
+
+  # Caddy is not needed behind the gate; it stays available as `--profile web`.
+  web:
+    profiles: ["web"]
+
+volumes:
+  gate-data:

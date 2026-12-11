@@ -1,0 +1,10 @@
+{
+  "name": "madar-gate",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Madar Gate — activation and license enforcement in front of a sold Madar system",
+  "main": "server.mjs",
+  "scripts": { "start": "node server.mjs" },
+  "engines": { "node": ">=20" }
+}
