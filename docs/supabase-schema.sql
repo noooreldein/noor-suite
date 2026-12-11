@@ -911,9 +911,11 @@ DECLARE
   r record; v_n int := 0; v_days int; v_kind text; v_title text; v_body text;
 BEGIN
   FOR r IN
-    SELECT i.org_id, i.id, i.data,
+    SELECT i.org_id, i.id, i.data, p.data->>'name' AS customer,
            COALESCE((i.data->>'dueDate')::date, (i.data->>'date')::date + 14) AS due
     FROM public.ns_invoices i
+    LEFT JOIN public.ns_partners p
+      ON p.org_id = i.org_id AND p.data->>'id' = i.data->>'partnerId'
     WHERE i.data->>'kind' = 'sale'
       AND COALESCE(i.data->>'status','') NOT IN ('paid','returned')
       AND COALESCE((i.data->>'total')::numeric, 0) > 0
@@ -932,7 +934,9 @@ BEGIN
 
     v_n := v_n + 1;
     v_title := CASE WHEN v_kind = 'due_soon' THEN 'فاتورة مستحقة قريبًا' ELSE 'فاتورة متأخرة' END;
-    v_body := COALESCE(r.data->>'number', r.data->>'ref', r.id)
+    -- the customer and the amount, not an internal id
+    v_body := COALESCE('«' || r.customer || '» ', '')
+              || 'فاتورة بمبلغ ' || to_char(COALESCE((r.data->>'total')::numeric, 0), 'FM999G999G999G999')
               || CASE WHEN v_kind = 'due_soon'
                       THEN ' مستحقة في ' || r.due::text
                       ELSE ' متأخرة ' || abs(v_days)::text || ' يوم' END;
