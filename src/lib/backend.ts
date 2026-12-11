@@ -17,8 +17,8 @@ let mode: Mode = 'local';
 export const getMode = () => mode;
 export const setMode = (m: Mode) => { mode = m; };
 
-export type Coll = 'products' | 'partners' | 'invoices' | 'leads' | 'employees' | 'attendance' | 'tasks' | 'ledger' | 'purchaseOrders' | 'notifications' | 'stockMoves' | 'shifts' | 'accounts' | 'journals' | 'branches' | 'companySettings' | 'payrollRuns' | 'advances' | 'leaves' | 'activity' | 'workOrders' | 'quotations';
-const COLLS: Coll[] = ['products', 'partners', 'invoices', 'leads', 'employees', 'attendance', 'tasks', 'ledger', 'purchaseOrders', 'notifications', 'stockMoves', 'shifts', 'accounts', 'journals', 'branches', 'companySettings', 'payrollRuns', 'advances', 'leaves', 'activity', 'workOrders', 'quotations'];
+export type Coll = 'products' | 'partners' | 'invoices' | 'leads' | 'employees' | 'attendance' | 'tasks' | 'ledger' | 'purchaseOrders' | 'notifications' | 'stockMoves' | 'shifts' | 'accounts' | 'journals' | 'branches' | 'companySettings' | 'payrollRuns' | 'advances' | 'leaves' | 'activity' | 'workOrders' | 'quotations' | 'projects';
+const COLLS: Coll[] = ['products', 'partners', 'invoices', 'leads', 'employees', 'attendance', 'tasks', 'ledger', 'purchaseOrders', 'notifications', 'stockMoves', 'shifts', 'accounts', 'journals', 'branches', 'companySettings', 'payrollRuns', 'advances', 'leaves', 'activity', 'workOrders', 'quotations', 'projects'];
 
 export type Role = 'owner' | 'manager' | 'accountant' | 'cashier' | 'warehouse' | 'sales';
 export interface OrgInfo { id: string; name: string; role: Role; }
@@ -95,6 +95,22 @@ export const PORTED: Partial<Record<Coll, PortedShape>> = {
     fromRow: r => ({ id: r.id, title: r.title, description: r.description ?? undefined,
       stage: r.status, priority: r.priority, assignee: r.assignee_name ?? undefined,
       due: r.due_date ?? undefined, createdAt: r.created_date }),
+  },
+  projects: {
+    table: 'ns_projects',
+    toRow: (e, uid) => ({
+      id: e.id, org_id: activeOrg, created_by_user_id: uid,
+      name: e.name ?? '(بلا اسم)', code: e.code ?? null, idea: e.idea ?? null,
+      industry: e.industry ?? null, audience: e.audience ?? null, market: e.market ?? null,
+      objectives: e.objectives ?? null, stage: e.stage ?? 'draft', budget: e.budget ?? null,
+      currency: e.currency ?? 'ج.م', status: e.status ?? 'draft', progress: e.progress ?? 0,
+      notes: e.notes ?? null, language: e.language ?? 'ar',
+    }),
+    fromRow: r => ({ id: r.id, name: r.name, code: r.code, idea: r.idea, industry: r.industry,
+      audience: r.audience, market: r.market, objectives: r.objectives, stage: r.stage,
+      budget: r.budget == null ? null : Number(r.budget), currency: r.currency, status: r.status,
+      progress: Number(r.progress || 0), notes: r.notes, language: r.language,
+      submitted_date: r.submitted_date, created_date: r.created_date }),
   },
   quotations: {
     table: 'ns_quotations',

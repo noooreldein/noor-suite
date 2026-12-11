@@ -30,7 +30,8 @@ export type Collection =
   | 'leaves'
   | 'activity'
   | 'workOrders'
-  | 'quotations';
+  | 'quotations'
+  | 'projects';
 
 export interface Settings {
   companyName: string;
