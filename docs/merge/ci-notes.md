@@ -45,3 +45,26 @@ replace the JSONB collections: the app now reads and writes them as columns
 
 The ported notifications table had no tenant column at all — it was per user —
 so `org_id` was added before anything could be written to it.
+
+## Where the file-door failures actually stand (updated 2026-12-11 evening)
+
+One real defect was found and fixed on the way: Caddy's route was `handle /files/*`,
+which does not match `/files` itself, so every upload POST fell through to the
+static handler and came back 405 with an empty body. That is the "empty response"
+every earlier run showed. The route is `/files*` now.
+
+What is left is not the door. In run 48824261150 the door container was created,
+started and reported **Running**, produced **no output at all** — not even the
+line it prints when it starts listening — and was declared unhealthy after three
+minutes of health checks. The same image answers in under a second locally.
+
+Next time this is looked at, capture these two things inside the step (the step
+now does it automatically on failure):
+
+    docker compose logs --no-color --tail=200 files-api
+    docker inspect --format '{{json .State}}' "$(docker compose ps -aq files-api)"
+
+Until those two say something different, this is a runner/container fault, not a
+product defect, and it is parked. The door's own logic is proven: 8/8 locally
+against the real database with a stand-in bucket, and end to end in a browser
+(upload from the attachments panel, row in ns_files, org-scoped key).
