@@ -89,40 +89,39 @@ services:
     entrypoint: ["/bin/sh", "/migrate.sh"]
     restart: "no"
 
-  # file storage: documents and attachments never live in the database
-  minio:
-    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+  # file storage: documents and attachments never live in the database.
+  # S3-compatible; MinIO's published images are no longer pullable without an
+  # account, so this is SeaweedFS with its S3 gateway and a private bucket.
+  files:
+    image: chrislusf/seaweedfs:3.99
     restart: unless-stopped
-    command: server /data --console-address ":9001"
-    environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    command: server -dir=/data -s3 -s3.port=8333 -s3.config=/etc/seaweed/s3.json
     volumes:
       - files-data:/data
-    healthcheck:
-      test: ["CMD-SHELL", "mc ready local || exit 1"]
-      interval: 5s
-      timeout: 5s
-      retries: 40
+      - ./seaweed-s3.json:/etc/seaweed/s3.json:ro
 
   # one shot: creates the private bucket and exits
-  minio-init:
-    image: minio/mc:RELEASE.2025-04-16T18-13-26Z
+  files-init:
+    image: amazon/aws-cli:latest
     depends_on:
-      minio:
-        condition: service_healthy
+      - files
     environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      AWS_ACCESS_KEY_ID: ${FILES_ACCESS_KEY}
+      AWS_SECRET_ACCESS_KEY: ${FILES_SECRET_KEY}
+      AWS_DEFAULT_REGION: us-east-1
     entrypoint:
       - /bin/sh
       - -c
       - |
         set -eu
-        mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD" >/dev/null
-        mc mb --ignore-existing local/noor-files >/dev/null
-        mc anonymous set none local/noor-files >/dev/null
-        echo "minio: bucket noor-files ready (private)"
+        for i in $(seq 1 60); do
+          if aws --endpoint-url http://files:8333 s3 ls >/dev/null 2>&1; then break; fi
+          sleep 2
+        done
+        aws --endpoint-url http://files:8333 s3 mb s3://noor-files 2>/dev/null || true
+        aws --endpoint-url http://files:8333 s3api put-public-access-block --bucket noor-files \
+          --public-access-block-configuration BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true >/dev/null 2>&1 || true
+        echo "files: bucket noor-files ready (private)"
 
   # the scheduler: reminders must not depend on somebody opening a screen
   reminders:

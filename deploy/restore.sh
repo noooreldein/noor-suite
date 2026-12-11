@@ -24,8 +24,8 @@ if [ -f "$files" ]; then
   echo "restore: putting the files back"
   tar -C backups -xf "$files"
   dir=$(tar -tf "$files" | head -1 | cut -d/ -f1)
-  docker compose run --rm --no-deps -T -v "$PWD/backups:/backup" --entrypoint sh minio-init -c \
-    "mc alias set local http://minio:9000 \"\$MINIO_ROOT_USER\" \"\$MINIO_ROOT_PASSWORD\" >/dev/null && mc mirror --overwrite --quiet /backup/$dir local/noor-files" >/dev/null
+  docker compose run --rm --no-deps -T -v "$PWD/backups:/backup" --entrypoint aws files-init \
+    --endpoint-url http://files:8333 s3 sync "/backup/$dir" s3://noor-files --only-show-errors
   rm -rf "backups/$dir"
 else
   echo "restore: no $files — the database is back but the attachments are not" >&2

@@ -18,8 +18,8 @@ docker compose exec -T db pg_dump -U postgres -d "$POSTGRES_DB" -Fc > "$file"
 # restore a company whose attachments are all gone
 files="backups/noor-$stamp-files.tar"
 dir="files-$stamp"
-docker compose run --rm --no-deps -T -v "$PWD/backups:/backup" --entrypoint sh minio-init -c \
-  "mc alias set local http://minio:9000 \"\$MINIO_ROOT_USER\" \"\$MINIO_ROOT_PASSWORD\" >/dev/null && mc mirror --overwrite --quiet local/noor-files /backup/$dir" >/dev/null
+docker compose run --rm --no-deps -T -v "$PWD/backups:/backup" --entrypoint aws files-init \
+  --endpoint-url http://files:8333 s3 sync s3://noor-files "/backup/$dir" --only-show-errors
 tar -C backups -cf "$files" "$dir" && rm -rf "backups/$dir"
 [ -s "$files" ] || { echo "backup failed: $files is empty" >&2; exit 1; }
 
