@@ -1,0 +1,51 @@
+# Proves the licensed install end to end, on a real Docker host.
+#
+# The gap this closes: provision.sh was only ever dry-run, because the machine
+# that wrote it has no Docker. Here a runner builds the stack for real, with a
+# throwaway keypair and a stub license service, then checks start, activation,
+# restart with volumes kept, and that the data and the license both survive.
+# No live codes, no customer data, nothing published, nothing costs money.
+name: Licensed Install Smoke Test
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'deploy/**'
+      - 'tests/licensed-install/**'
+      - '.github/workflows/licensed-install.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: licensed-install
+  cancel-in-progress: true
+
+jobs:
+  install:
+    name: provision, activate, restart, keep the data
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Docker and Compose versions
+        run: |
+          docker version --format '{{.Server.Version}}'
+          docker compose version
+
+      - name: Run the install test
+        run: bash tests/licensed-install/run.sh
+
+      - name: Container logs (only when something failed)
+        if: failure()
+        run: |
+          docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.gate.yml \
+            -f tests/licensed-install/docker-compose.stub.yml logs --no-color --tail=200 || true
+
+      - name: Tear down
+        if: always()
+        run: |
+          docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.gate.yml \
+            -f tests/licensed-install/docker-compose.stub.yml down -v --remove-orphans || true

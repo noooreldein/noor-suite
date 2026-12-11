@@ -9,6 +9,10 @@
 # starts the whole stack (database, auth, API, app, gate) and waits until the
 # copy answers. Run it again with a new code to change the code; the data volume
 # is never touched.
+#
+# PROVISION_COMPOSE_EXTRA is a space-separated list of extra compose files. Only
+# the install test in tests/licensed-install uses it, to add a throwaway license
+# service; a real install never sets it.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -101,7 +105,11 @@ put LICENSE_API "${LICENSE_API:-https://madar-license.madar-tech.workers.dev}"
 put SUPPORT_WHATSAPP "${SUPPORT_WHATSAPP:-201094708407}"
 
 echo "provision: starting the stack (the first run builds the app, a few minutes)"
-COMPOSE=(docker compose -f docker-compose.yml -f docker-compose.gate.yml "${PROFILE_ARGS[@]}")
+EXTRA_FILES=()
+if [ -n "${PROVISION_COMPOSE_EXTRA:-}" ]; then
+  for extra in $PROVISION_COMPOSE_EXTRA; do EXTRA_FILES+=(-f "$extra"); done
+fi
+COMPOSE=(docker compose -f docker-compose.yml -f docker-compose.gate.yml ${EXTRA_FILES[@]+"${EXTRA_FILES[@]}"} ${PROFILE_ARGS[@]+"${PROFILE_ARGS[@]}"})
 if [ "$DRY_RUN" = "1" ]; then
   echo "provision: dry run, not starting: ${COMPOSE[*]} up -d --build"
 else
