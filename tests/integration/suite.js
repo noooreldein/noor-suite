@@ -185,6 +185,69 @@ async function scenario_payrollRoles() {
     : fail('payroll-roles', `run=${run.status}, adv=${adv.status}, leave=${leave.status}, ownerRun=${ownerRun.status}, ownerRead=${ownerRead.data?.length}, cashierRead=${cashierRead.data?.length}`);
 }
 
+/** Share links: one unguessable token, one frozen document, nothing else.
+ *  A leaked link must not reach the company, the table, or any other document. */
+async function scenario_shareLinks() {
+  const a = await bootstrap('شركة المشاركة');
+  const anon = cfg.anon;
+  const invId = 'inv_shr_' + RUNTS;
+  await api('/rest/v1/ns_invoices', a.token, { id: invId, org_id: a.org, data: {
+    id: invId, kind: 'sale', partnerId: '', date: '2026-12-01', dueDate: '2026-12-15', status: 'unpaid',
+    items: [{ productId: 'secret_prod', name: 'جهاز', qty: 2, price: 500, unit: 'قطعة', cost: 300, factor: 1, baseQty: 2 }],
+    subtotal: 1000, vat: 0, total: 1000, note: 'internal note', collected: 0,
+  } });
+
+  const link = await api('/rest/v1/rpc/ns_share_create', a.token, { p_doc_type: 'invoice', p_doc_id: invId, p_days: 30 });
+  const token = link.data?.token;
+
+  // the table itself is closed to anon
+  const anonTable = await api('/rest/v1/ns_share_links?select=id', anon);
+  const tableClosed = anonTable.status >= 400 || (Array.isArray(anonTable.data) && anonTable.data.length === 0);
+
+  // the token opens exactly one frozen document
+  const got = await api('/rest/v1/rpc/ns_share_get', anon, { p_token: token });
+  const doc = got.data?.document ?? {};
+  const flat = JSON.stringify(doc);
+  const whitelisted = !/productId|cost|org_id|partnerId|collected|internal note/.test(flat)
+    && doc.total === 1000 && doc.items?.[0]?.name === 'جهاز';
+
+  const wrong = await api('/rest/v1/rpc/ns_share_get', anon, { p_token: 'a'.repeat(64) });
+  const notFound = wrong.data?.code === 'not_found' || wrong.data?.ok === false;
+
+  // the viewer gives a name; the approval is recorded against this revision
+  const approved = await api('/rest/v1/rpc/ns_share_approve', anon, { p_token: token, p_name: 'محمد من النخيل' });
+  const afterApprove = await api('/rest/v1/rpc/ns_share_get', anon, { p_token: token });
+  const approvalRecorded = approved.data?.ok === true && afterApprove.data?.approval?.name === 'محمد من النخيل'
+    && afterApprove.data?.approval?.revision === 1;
+
+  // a revised document revokes the old link, so an old approval cannot ride along
+  const revised = await api('/rest/v1/rpc/ns_share_create', a.token, { p_doc_type: 'invoice', p_doc_id: invId, p_days: 30 });
+  const oldAfterRevise = await api('/rest/v1/rpc/ns_share_get', anon, { p_token: token });
+  const reviseKillsOld = revised.data?.ok === true && (oldAfterRevise.data?.code === 'not_found' || oldAfterRevise.data?.ok === false);
+
+  // the company kill switch revokes everything live at once
+  const killed = await api('/rest/v1/rpc/ns_share_revoke', a.token, { p_link_id: null });
+  const afterKill = await api('/rest/v1/rpc/ns_share_get', anon, { p_token: revised.data?.token });
+  const killWorks = killed.data?.ok === true && killed.data?.revoked >= 1
+    && (afterKill.data?.code === 'not_found' || afterKill.data?.ok === false);
+
+  // a cashier may not mint links
+  const workerEmail = `it_${Date.now()}_sh@integration.noor`;
+  const worker = await signup(workerEmail);
+  created.push({ email: workerEmail, token: worker });
+  const code = 'SHR' + randomBytes(4).toString('hex');
+  await api('/rest/v1/ns_invites', a.token, { id: 'invs_' + randomBytes(4).toString('hex'), org_id: a.org, code, role: 'cashier', used: false, expires_at: new Date(Date.now() + 86400000).toISOString() });
+  await api('/rest/v1/rpc/ns_join_org', worker, { p_code: code });
+  const cashierLink = await api('/rest/v1/rpc/ns_share_create', worker, { p_doc_type: 'invoice', p_doc_id: invId, p_days: 30 });
+  const cashierRefused = cashierLink.data?.ok === false || cashierLink.status >= 400;
+
+  const ok = tableClosed && got.data?.ok === true && whitelisted && notFound && approvalRecorded
+    && reviseKillsOld && killWorks && cashierRefused;
+  ok
+    ? pass('share-links', `توكن واحد يفتح مستندًا واحدًا مجمّدًا: الجدول مغلق على anon، الحقول محدودة (${Object.keys(doc).join(',')})، الموافقة مسجلة بالاسم والنسخة، التعديل يلغي الرابط القديم، والمفتاح الجماعي شغال`)
+    : fail('share-links', `table=${anonTable.status}/${JSON.stringify(anonTable.data)?.slice(0, 40)}, create=${JSON.stringify(link.data)?.slice(0, 60)}, get=${JSON.stringify(got.data)?.slice(0, 60)}, whitelisted=${whitelisted}, notFound=${notFound}, approval=${approvalRecorded}, revise=${reviseKillsOld}, kill=${killWorks}, cashier=${cashierRefused}`);
+}
+
 async function scenario_compositeFlows() {
   const a = await bootstrap('شركة التدفقات');
   const pid = await product(a, { stock: 6 });
@@ -294,6 +357,7 @@ async function cleanup() {
     await scenario_crossOrgIdAttack();
     await scenario_roleMatrix();
     await scenario_payrollRoles();
+    await scenario_shareLinks();
     await scenario_compositeFlows();
     await scenario_backupRestore();
     await scenario_inviteLifecycle();

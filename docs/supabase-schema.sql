@@ -605,6 +605,11 @@ BEGIN
   END LOOP;
 END $$;
 
+-- activity log: who changed what, when (payroll cancellation, share access, and
+-- later more). user_id is nullable on purpose: an anonymous share view has no
+-- user, and inventing one would make the log lie.
+ALTER TABLE IF EXISTS public.ns_activity ALTER COLUMN user_id DROP NOT NULL;
+
 -- activity log: who changed what, when (payroll cancellation, and later more)
 CREATE TABLE IF NOT EXISTS public.ns_activity (
   id text PRIMARY KEY,
@@ -652,3 +657,216 @@ DROP POLICY IF EXISTS ns_delete ON public.ns_work_orders;
 CREATE POLICY ns_delete ON public.ns_work_orders FOR DELETE USING (
   org_id IN (SELECT public.ns_orgs_with_roles('{owner,manager}')) OR (org_id IS NULL AND user_id = auth.uid()));
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.ns_work_orders TO authenticated;
+
+-- =============================================================================
+-- 8) share links — one frozen document behind one unguessable token
+-- =============================================================================
+-- Nothing here is readable by anon: the ONLY public door is ns_share_get(),
+-- a SECURITY DEFINER function that takes a token and returns exactly one
+-- frozen snapshot. No table is granted to anon, so a leaked link cannot list,
+-- search or write anything.
+CREATE TABLE IF NOT EXISTS public.ns_share_links (
+  id text PRIMARY KEY,
+  org_id text NOT NULL,
+  doc_type text NOT NULL CHECK (doc_type IN ('invoice','quotation','project')),
+  doc_id text NOT NULL,
+  token_hash text NOT NULL UNIQUE,
+  snapshot jsonb NOT NULL,
+  revision int NOT NULL DEFAULT 1,
+  created_by uuid,
+  created_at timestamptz DEFAULT now(),
+  expires_at timestamptz NOT NULL,
+  revoked_at timestamptz
+);
+ALTER TABLE public.ns_share_links ENABLE ROW LEVEL SECURITY;
+
+CREATE TABLE IF NOT EXISTS public.ns_share_approvals (
+  id text PRIMARY KEY,
+  link_id text NOT NULL REFERENCES public.ns_share_links(id) ON DELETE CASCADE,
+  org_id text NOT NULL,
+  viewer_name text NOT NULL,
+  revision int NOT NULL,
+  approved_at timestamptz DEFAULT now()
+);
+ALTER TABLE public.ns_share_approvals ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS ns_select ON public.ns_share_links;
+CREATE POLICY ns_select ON public.ns_share_links FOR SELECT USING (
+  org_id IN (SELECT public.ns_my_orgs()));
+DROP POLICY IF EXISTS ns_insert ON public.ns_share_links;
+CREATE POLICY ns_insert ON public.ns_share_links FOR INSERT WITH CHECK (
+  org_id IN (SELECT public.ns_orgs_with_roles('{owner,manager,sales,accountant}')));
+DROP POLICY IF EXISTS ns_update ON public.ns_share_links;
+CREATE POLICY ns_update ON public.ns_share_links FOR UPDATE USING (
+  org_id IN (SELECT public.ns_orgs_with_roles('{owner,manager,sales,accountant}')));
+DROP POLICY IF EXISTS ns_delete ON public.ns_share_links;
+CREATE POLICY ns_delete ON public.ns_share_links FOR DELETE USING (
+  org_id IN (SELECT public.ns_orgs_with_roles('{owner,manager}')));
+
+-- approvals are written only by the public function, never directly by a client
+DROP POLICY IF EXISTS ns_select ON public.ns_share_approvals;
+CREATE POLICY ns_select ON public.ns_share_approvals FOR SELECT USING (
+  org_id IN (SELECT public.ns_my_orgs()));
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.ns_share_links TO authenticated;
+GRANT SELECT ON public.ns_share_approvals TO authenticated;
+
+/** The ONLY fields a shared document exposes. Built here, on the server, so a
+ *  client cannot widen it: no ids, no cost or margin, no other customers. */
+CREATE OR REPLACE FUNCTION public.ns_share_snapshot(p_doc_type text, p_doc jsonb, p_org text)
+RETURNS jsonb LANGUAGE plpgsql STABLE AS $$
+DECLARE
+  v_company text;
+  v_customer text;
+  v_items jsonb;
+BEGIN
+  SELECT name INTO v_company FROM public.ns_orgs WHERE id = p_org;
+  SELECT data->>'name' INTO v_customer FROM public.ns_partners WHERE id = p_doc->>'partnerId';
+
+  SELECT COALESCE(jsonb_agg(jsonb_build_object(
+           'name', it->>'name',
+           'qty', (it->>'qty')::numeric,
+           'unit', it->>'unit',
+           'price', (it->>'price')::numeric,
+           'amount', round(((it->>'qty')::numeric * (it->>'price')::numeric)::numeric, 2)
+         )), '[]'::jsonb)
+    INTO v_items
+    FROM jsonb_array_elements(COALESCE(p_doc->'items', '[]'::jsonb)) it;
+
+  RETURN jsonb_build_object(
+    'doc_type', p_doc_type,
+    'company', v_company,
+    'customer', v_customer,
+    'reference', COALESCE(p_doc->>'number', p_doc->>'ref', ''),
+    'date', p_doc->>'date',
+    'due_date', p_doc->>'dueDate',
+    'items', v_items,
+    'subtotal', COALESCE((p_doc->>'subtotal')::numeric, (p_doc->>'total')::numeric),
+    'vat', COALESCE((p_doc->>'vat')::numeric, 0),
+    'total', (p_doc->>'total')::numeric,
+    'terms', p_doc->>'terms'
+  );
+END $$;
+
+/** Create a link: the server builds the snapshot, mints the token and returns it
+ *  once. Any live link for the same document is revoked first, so a revised
+ *  document never keeps an approval that was given for the old text. */
+CREATE OR REPLACE FUNCTION public.ns_share_create(p_doc_type text, p_doc_id text, p_days int DEFAULT 30)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_user uuid := auth.uid();
+  v_org text;
+  v_doc jsonb;
+  v_token text;
+  v_id text;
+BEGIN
+  IF v_user IS NULL THEN RETURN jsonb_build_object('ok', false, 'code', 'no_session'); END IF;
+  SELECT org_id INTO v_org FROM public.ns_members
+    WHERE user_id = v_user AND role IN ('owner','manager','sales','accountant')
+    ORDER BY created_at LIMIT 1;
+  IF v_org IS NULL THEN RETURN jsonb_build_object('ok', false, 'code', 'forbidden'); END IF;
+
+  IF p_doc_type = 'invoice' THEN
+    SELECT data INTO v_doc FROM public.ns_invoices WHERE id = p_doc_id AND org_id = v_org;
+  END IF;
+  IF v_doc IS NULL THEN RETURN jsonb_build_object('ok', false, 'code', 'document_not_found'); END IF;
+
+  UPDATE public.ns_share_links SET revoked_at = now()
+    WHERE org_id = v_org AND doc_id = p_doc_id AND revoked_at IS NULL;
+
+  v_token := encode(gen_random_bytes(32), 'hex');
+  v_id := 'shr_' || encode(gen_random_bytes(8), 'hex');
+
+  INSERT INTO public.ns_share_links (id, org_id, doc_type, doc_id, token_hash, snapshot, revision, created_by, expires_at)
+  VALUES (v_id, v_org, p_doc_type, p_doc_id, encode(digest(v_token, 'sha256'), 'hex'),
+          public.ns_share_snapshot(p_doc_type, v_doc, v_org), 1, v_user,
+          now() + make_interval(days => GREATEST(1, LEAST(COALESCE(p_days, 30), 365))));
+
+  INSERT INTO public.ns_activity (id, org_id, user_id, data)
+  VALUES ('act_' || encode(gen_random_bytes(8), 'hex'), v_org, v_user,
+          jsonb_build_object('kind','share.create','ref',v_id,'doc',p_doc_id,'at',now()));
+
+  RETURN jsonb_build_object('ok', true, 'token', v_token, 'link_id', v_id);
+END $$;
+
+/** The public door. One token in, one frozen document out. */
+CREATE OR REPLACE FUNCTION public.ns_share_get(p_token text)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE v_row public.ns_share_links; v_appr jsonb;
+BEGIN
+  IF p_token IS NULL OR length(p_token) < 32 THEN
+    RETURN jsonb_build_object('ok', false, 'code', 'not_found');
+  END IF;
+  SELECT * INTO v_row FROM public.ns_share_links
+    WHERE token_hash = encode(digest(p_token, 'sha256'), 'hex')
+      AND revoked_at IS NULL AND expires_at > now();
+  IF v_row.id IS NULL THEN
+    RETURN jsonb_build_object('ok', false, 'code', 'not_found');
+  END IF;
+
+  SELECT jsonb_build_object('name', a.viewer_name, 'at', a.approved_at, 'revision', a.revision)
+    INTO v_appr
+    FROM public.ns_share_approvals a
+    WHERE a.link_id = v_row.id AND a.revision = v_row.revision
+    ORDER BY a.approved_at DESC LIMIT 1;
+
+  INSERT INTO public.ns_activity (id, org_id, user_id, data)
+  VALUES ('act_' || encode(gen_random_bytes(8), 'hex'), v_row.org_id, NULL,
+          jsonb_build_object('kind','share.view','ref',v_row.id,'doc',v_row.doc_id,'at',now()));
+
+  RETURN jsonb_build_object('ok', true, 'revision', v_row.revision,
+                            'document', v_row.snapshot, 'approval', v_appr);
+END $$;
+
+/** The viewer gives their name before they can read it; the approval is recorded
+ *  against the revision they were shown. */
+CREATE OR REPLACE FUNCTION public.ns_share_approve(p_token text, p_name text)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE v_row public.ns_share_links;
+BEGIN
+  IF p_name IS NULL OR length(btrim(p_name)) < 2 THEN
+    RETURN jsonb_build_object('ok', false, 'code', 'name_required');
+  END IF;
+  SELECT * INTO v_row FROM public.ns_share_links
+    WHERE token_hash = encode(digest(p_token, 'sha256'), 'hex')
+      AND revoked_at IS NULL AND expires_at > now();
+  IF v_row.id IS NULL THEN RETURN jsonb_build_object('ok', false, 'code', 'not_found'); END IF;
+
+  INSERT INTO public.ns_share_approvals (id, link_id, org_id, viewer_name, revision)
+  VALUES ('apr_' || encode(gen_random_bytes(8), 'hex'), v_row.id, v_row.org_id, btrim(p_name), v_row.revision);
+
+  INSERT INTO public.ns_activity (id, org_id, user_id, data)
+  VALUES ('act_' || encode(gen_random_bytes(8), 'hex'), v_row.org_id, NULL,
+          jsonb_build_object('kind','share.approve','ref',v_row.id,'doc',v_row.doc_id,'by',btrim(p_name),'at',now()));
+
+  RETURN jsonb_build_object('ok', true, 'revision', v_row.revision, 'document', v_row.snapshot,
+                            'approval', jsonb_build_object('name', btrim(p_name), 'revision', v_row.revision));
+END $$;
+
+/** Revoke one link, or every live link of the caller's company (kill switch). */
+CREATE OR REPLACE FUNCTION public.ns_share_revoke(p_link_id text DEFAULT NULL)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE v_user uuid := auth.uid(); v_org text; v_n int;
+BEGIN
+  IF v_user IS NULL THEN RETURN jsonb_build_object('ok', false, 'code', 'no_session'); END IF;
+  SELECT org_id INTO v_org FROM public.ns_members
+    WHERE user_id = v_user AND role IN ('owner','manager') ORDER BY created_at LIMIT 1;
+  IF v_org IS NULL THEN RETURN jsonb_build_object('ok', false, 'code', 'forbidden'); END IF;
+
+  IF p_link_id IS NULL THEN
+    UPDATE public.ns_share_links SET revoked_at = now() WHERE org_id = v_org AND revoked_at IS NULL;
+  ELSE
+    UPDATE public.ns_share_links SET revoked_at = now() WHERE org_id = v_org AND id = p_link_id AND revoked_at IS NULL;
+  END IF;
+  GET DIAGNOSTICS v_n = ROW_COUNT;
+  RETURN jsonb_build_object('ok', true, 'revoked', v_n);
+END $$;
+
+REVOKE ALL ON FUNCTION public.ns_share_get(text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.ns_share_approve(text, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.ns_share_get(text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.ns_share_approve(text, text) TO anon, authenticated;
+REVOKE ALL ON FUNCTION public.ns_share_create(text, text, int) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.ns_share_create(text, text, int) TO authenticated;
+REVOKE ALL ON FUNCTION public.ns_share_revoke(text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.ns_share_revoke(text) TO authenticated;
