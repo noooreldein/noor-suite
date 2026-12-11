@@ -822,8 +822,50 @@ BEGIN
             'user_agent', COALESCE(nullif(current_setting('request.headers', true), '')::jsonb->>'user-agent', '')
           ));
 
+  -- the name gate is enforced here, not in the page: without an approval for
+  -- this exact revision the document does not leave the database
+  IF v_appr IS NULL THEN
+    RETURN jsonb_build_object('ok', false, 'code', 'name_required', 'revision', v_row.revision);
+  END IF;
+
   RETURN jsonb_build_object('ok', true, 'revision', v_row.revision,
                             'document', v_row.snapshot, 'approval', v_appr);
+END $$;
+
+/** What a link is, without the document: enough for the page to say who it is
+ *  from, which revision, and whether somebody already approved it. */
+CREATE OR REPLACE FUNCTION public.ns_share_peek(p_token text)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE v_row public.ns_share_links; v_appr jsonb;
+BEGIN
+  IF p_token IS NULL OR length(p_token) < 32 THEN
+    RETURN jsonb_build_object('ok', false, 'code', 'not_found');
+  END IF;
+  SELECT * INTO v_row FROM public.ns_share_links
+    WHERE token_hash = encode(digest(p_token, 'sha256'), 'hex')
+      AND revoked_at IS NULL AND expires_at > now();
+  IF v_row.id IS NULL THEN
+    RETURN jsonb_build_object('ok', false, 'code', 'not_found');
+  END IF;
+
+  SELECT jsonb_build_object('name', a.viewer_name, 'at', a.approved_at, 'revision', a.revision)
+    INTO v_appr
+    FROM public.ns_share_approvals a
+    WHERE a.link_id = v_row.id AND a.revision = v_row.revision
+    ORDER BY a.approved_at DESC LIMIT 1;
+
+  INSERT INTO public.ns_activity (id, org_id, user_id, data)
+  VALUES ('act_' || encode(gen_random_bytes(8), 'hex'), v_row.org_id, NULL,
+          jsonb_build_object(
+            'kind','share.view','ref',v_row.id,'doc',v_row.doc_id,'doc_type',v_row.doc_type,
+            'revision',v_row.revision,'at',now(),
+            'client_ip', COALESCE(nullif(current_setting('request.headers', true), '')::jsonb->>'x-forwarded-for', ''),
+            'user_agent', COALESCE(nullif(current_setting('request.headers', true), '')::jsonb->>'user-agent', '')
+          ));
+
+  RETURN jsonb_build_object('ok', true, 'doc_type', v_row.doc_type, 'revision', v_row.revision,
+                            'company', COALESCE(v_row.snapshot->'company'->>'name', v_row.snapshot->>'company', ''),
+                            'approval', v_appr);
 END $$;
 
 /** The viewer gives their name before they can read it; the approval is recorded
@@ -876,7 +918,9 @@ BEGIN
 END $$;
 
 REVOKE ALL ON FUNCTION public.ns_share_get(text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.ns_share_peek(text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.ns_share_approve(text, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.ns_share_peek(text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.ns_share_get(text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.ns_share_approve(text, text) TO anon, authenticated;
 REVOKE ALL ON FUNCTION public.ns_share_create(text, text, int) FROM PUBLIC, anon;

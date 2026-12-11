@@ -121,12 +121,12 @@ function renderDoc(d: any, approval: any) {
   wrap.appendChild(m);
 }
 
-function askName(d: any, revision: any) {
+function askName(companyName: string, revision: any) {
   wrap.innerHTML = '';
   const c = card('');
-  const company = d?.company?.name || d?.company || '';
+  const company = companyName || '';
   c.appendChild(el('h1', '', company || 'مستند مشترك'));
-  c.appendChild(el('div', 'sub', `مستند بانتظار اطّلاعك — نسخة ${revision ?? d?.revision ?? ''}`.trim()));
+  c.appendChild(el('div', 'sub', `مستند بانتظار اطّلاعك — نسخة ${revision ?? ''}`.trim()));
   const lab = el('label', '', 'اسمك (هيتسجل مع الموافقة)');
   const input = document.createElement('input');
   input.id = 'viewer-name'; input.placeholder = 'مثال: أحمد مصطفى'; input.autocomplete = 'name';
@@ -150,9 +150,14 @@ function askName(d: any, revision: any) {
 (async () => {
   if (!token) { refusal('الرابط ناقص.'); return; }
   try {
-    const res = await rpc('ns_share_get', { p_token: token });
-    if (!res?.ok) { refusal('الرابط غير صالح أو انتهت صلاحيته أو تم إلغاؤه.'); return; }
-    if (res.approval?.name) renderDoc(res.document, res.approval);
-    else askName(res.document, res.revision);
+    // what the link is, without the document: the server will not hand the
+    // document over until an approval exists for this revision
+    const peek = await rpc('ns_share_peek', { p_token: token });
+    if (!peek?.ok) { refusal('الرابط غير صالح أو انتهت صلاحيته أو تم إلغاؤه.'); return; }
+    if (peek.approval?.name) {
+      const res = await rpc('ns_share_get', { p_token: token });
+      if (!res?.ok) { askName(peek.company, peek.revision); return; }
+      renderDoc(res.document, res.approval);
+    } else askName(peek.company, peek.revision);
   } catch { refusal('تعذر فتح المستند. جرّب تاني بعد شوية.'); }
 })();
