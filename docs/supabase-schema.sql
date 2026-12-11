@@ -482,6 +482,10 @@ BEGIN
       PERFORM public.ns_invoice_save(e, v_user, v_org);
       CONTINUE;
     END IF;
+    IF t = 'ns_journals' THEN
+      PERFORM public.ns_journal_save(e, v_user, v_org);
+      CONTINUE;
+    END IF;
     EXECUTE format('SELECT org_id, user_id FROM public.%I WHERE id = $1', t) INTO v_row_org, v_row_user USING e->>'id';
     IF v_row_org IS NOT NULL OR v_row_user IS NOT NULL THEN
       IF v_row_org IS DISTINCT FROM v_org AND v_row_user IS DISTINCT FROM v_user THEN
@@ -497,10 +501,10 @@ BEGIN
     IF u->>'t' = 'ns_invoices' THEN
       SELECT doc_no INTO v_no FROM public.ns_invoice_docs WHERE id = u->'e'->>'id';
       IF v_no IS NOT NULL THEN
-        UPDATE public.ns_journals j
-           SET data = jsonb_set(j.data, '{note}', to_jsonb(COALESCE(j.data->>'note', '') || ' — ' || v_no))
-         WHERE j.org_id = v_org AND j.data->>'ref' = u->'e'->>'id'
-           AND COALESCE(j.data->>'note', '') NOT LIKE '%' || v_no || '%';
+        UPDATE public.ns_journal_entries j
+           SET note = COALESCE(j.note, '') || ' — ' || v_no
+         WHERE j.org_id = v_org AND j.ref = u->'e'->>'id'
+           AND COALESCE(j.note, '') NOT LIKE '%' || v_no || '%';
       END IF;
     END IF;
   END LOOP;
@@ -510,6 +514,10 @@ BEGIN
     t := d->>'t'; v_id := d->>'id';
     IF t = 'ns_invoices' THEN
       DELETE FROM public.ns_invoice_docs WHERE id = v_id AND org_id = v_org;
+      CONTINUE;
+    END IF;
+    IF t = 'ns_journals' THEN
+      DELETE FROM public.ns_journal_entries WHERE id = v_id AND org_id = v_org;
       CONTINUE;
     END IF;
     v_req := CASE t

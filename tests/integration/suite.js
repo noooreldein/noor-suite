@@ -156,7 +156,7 @@ async function scenario_roleMatrix() {
   const r2 = await applyOp(worker, { opId: randomUUID(), orgId: a.org, deltas: [], upserts: [l], deletes: [] });
   const orgTable = { t: 'ns_orgs', e: { id: 'org_hack', name: 'اختراق' } };
   const r3 = await applyOp(a.token, { opId: randomUUID(), orgId: a.org, deltas: [], upserts: [orgTable], deletes: [] });
-  const jRows = await countRows(a.token, a.org, 'ns_journals');
+  const jRows = await countRows(a.token, a.org, 'ns_journal_entries');
   (joined.status === 200 && r1.data?.code === 'forbidden_role' && r2.data?.code === 'forbidden_role' && r3.data?.code === 'forbidden_table' && jRows === 0)
     ? pass('role-matrix-attacks', `كاشير (انضم بدعوة حقيقية) مرفوض من القيود (${r1.data.code}) ومن الدفتر (${r2.data.code})، وجدول غير مسموح مرفوض (${r3.data.code})`)
     : fail('role-matrix-attacks', `joined=${joined.status}, r1=${JSON.stringify(r1.data)?.slice(0, 60)}, r2=${JSON.stringify(r2.data)?.slice(0, 60)}, r3=${JSON.stringify(r3.data)?.slice(0, 60)}, journals=${jRows}`);
@@ -338,8 +338,12 @@ async function scenario_compositeFlows() {
   const rcvJ = mkJournal('استلام مشتريات', [{ a: 'inventory', d: 30, c: 0 }, { a: 'payable', d: 0, c: 30 }]);
   const rRcv = await applyOp(a.token, { opId: randomUUID(), orgId: a.org, deltas: [{ p: pid, b: 'main', d: 3 }], upserts: [{ t: 'ns_invoices', e: { id: 'inv_c3_' + RUNTS, kind: 'purchase', total: 30 } }, { t: 'ns_purchase_orders', e: { id: 'po_c1_' + RUNTS, status: 'received' } }, rcvJ], deletes: [] });
   const d = await fetchProduct(a.token, pid);
-  const journals = (await api(`/rest/v1/ns_journals?org_id=eq.${a.org}&select=data`, a.token)).data ?? [];
-  const allBalanced = journals.length === 3 && journals.every(j => bal(j.data?.lines) === 0);
+  const entries = (await api(`/rest/v1/ns_journal_entries?org_id=eq.${a.org}&select=id`, a.token)).data ?? [];
+  const allLines = (await api(`/rest/v1/ns_journal_lines?org_id=eq.${a.org}&select=entry_id,debit,credit`, a.token)).data ?? [];
+  const byEntry = new Map();
+  for (const l of allLines) byEntry.set(l.entry_id, [...(byEntry.get(l.entry_id) ?? []), { debit: Number(l.debit), credit: Number(l.credit) }]);
+  const journals = entries.map(e => ({ data: { lines: byEntry.get(e.id) ?? [] } }));
+  const allBalanced = journals.length === 3 && journals.every(j => bal(j.data.lines) === 0);
   const mathOk = d?.stock === 9 && d?.branchStock?.main === 8 && d?.branchStock?.alex === 1;
   (rSale.data?.ok && rRet.data?.ok && rTr.data?.ok && rRcv.data?.ok && mathOk && allBalanced)
     ? pass('composite-flows', `بيع→مرتجع→تحويل→استلام: المخزون متسق (main=8, alex=1, إجمالي 9) وكل القيود الثلاثة (بيع/مرتجع/استلام) متوازنة (مدين=دائن)`)
@@ -388,7 +392,7 @@ async function scenario_inviteLifecycle() {
 
 // ===== cleanup: always runs, even on failure =====
 async function cleanup() {
-  const tables = ['ns_members', 'ns_invites', 'ns_orgs', 'ns_products', 'ns_invoice_lines', 'ns_invoice_docs', 'ns_invoices', 'ns_journals',
+  const tables = ['ns_members', 'ns_invites', 'ns_orgs', 'ns_products', 'ns_invoice_lines', 'ns_invoice_docs', 'ns_invoices', 'ns_journal_lines', 'ns_journal_entries', 'ns_journals',
     'ns_stock_moves', 'ns_shifts', 'ns_accounts', 'ns_backups', 'ns_settings', 'ns_partners', 'ns_leads',
     'ns_purchase_orders', 'ns_notifications', 'ns_branches', 'ns_ops'];
   let errors = 0;

@@ -70,7 +70,7 @@ const lines = Number(q(`SELECT count(*) FROM ns_invoice_lines WHERE invoice_id =
 check(lines >= 1, 'its lines were written', `${lines} lines`);
 const lineSum = Number(q(`SELECT COALESCE(SUM(line_total),0) FROM ns_invoice_lines WHERE invoice_id = '${docId}'`));
 check(Math.abs(lineSum - Number(total)) < Math.max(1, Number(total) * 0.02), 'the lines add up to the document total', `${lineSum} vs ${total}`);
-const journal = q(`SELECT data->>'note' FROM ns_journals WHERE org_id = '${org}' AND data->>'ref' = '${docId}' LIMIT 1`);
+const journal = q(`SELECT note FROM ns_journal_entries WHERE org_id = '${org}' AND ref = '${docId}' LIMIT 1`);
 check((journal || '').includes(docNo), 'the journal entry says which invoice it came from', journal?.slice(0, 70));
 
 // ---- the screens ----------------------------------------------------------

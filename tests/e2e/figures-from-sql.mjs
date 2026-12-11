@@ -31,11 +31,10 @@ function ledger(org) {
              COALESCE((a.data->>'opening')::numeric,0) AS opening
       FROM ns_accounts a WHERE a.org_id = '${org}'
     ), mv AS (
-      SELECT l->>'code' AS code,
-             SUM(COALESCE((l->>'debit')::numeric,0)) AS debit,
-             SUM(COALESCE((l->>'credit')::numeric,0)) AS credit
-      FROM ns_journals j, jsonb_array_elements(j.data->'lines') l
-      WHERE j.org_id = '${org}' GROUP BY 1
+      SELECT l.code, SUM(l.debit) AS debit, SUM(l.credit) AS credit
+      FROM ns_journal_lines l
+      JOIN ns_journal_entries e ON e.id = l.entry_id
+      WHERE e.org_id = '${org}' GROUP BY 1
     ), per AS (
       SELECT acct.type, acct.opening, COALESCE(mv.debit,0) AS debit, COALESCE(mv.credit,0) AS credit
       FROM acct LEFT JOIN mv ON mv.code = acct.code

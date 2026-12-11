@@ -50,6 +50,10 @@ export async function loadAll(): Promise<DBData | null> {
       out[c] = await loadInvoicesWindow(cap ?? 400);
       continue;
     }
+    if (c === 'journals') {
+      out[c] = await loadJournalsWindow(cap ?? 400);
+      continue;
+    }
     if (ported) {
       // a ported collection can be capped too: notifications are a feed, and a
       // feed of every alert the company ever raised is not what a bell needs.
@@ -301,6 +305,37 @@ export async function invoicesPage(offset: number, limit = 100): Promise<any[]> 
   return loadInvoicesWindow(limit, offset);
 }
 
+/** The journal as the app knows it, rebuilt from its header and its lines. */
+const journalFromRows = (e: any, lines: any[]) => ({
+  id: e.id,
+  date: e.entry_date ?? '',
+  note: e.note ?? undefined,
+  source: e.source ?? undefined,
+  ref: e.ref ?? undefined,
+  lines: (lines ?? []).map((l: any) => ({ code: l.code, debit: Number(l.debit ?? 0), credit: Number(l.credit ?? 0) })),
+  rowId: e.id,
+  orgId: e.org_id ?? null,
+});
+
+/** One window of journal entries with their lines: two queries, not one each. */
+export async function loadJournalsWindow(cap: number): Promise<any[]> {
+  const { data: heads, error } = await sb.from('ns_journal_entries')
+    .select('*')
+    .order('entry_date', { ascending: false })
+    .order('created_at', { ascending: false })
+    .limit(cap);
+  if (error || !heads || !heads.length) return [];
+  const ids = heads.map((h: any) => h.id);
+  const { data: lines } = await sb.from('ns_journal_lines').select('*').in('entry_id', ids).order('position');
+  const byEntry = new Map<string, any[]>();
+  for (const l of lines ?? []) {
+    const list = byEntry.get(l.entry_id) ?? [];
+    list.push(l);
+    byEntry.set(l.entry_id, list);
+  }
+  return heads.map((h: any) => journalFromRows(h, byEntry.get(h.id) ?? []));
+}
+
 /** One page of the general journal, newest first, with the total count so the
  *  screen can say what it is a window of. */
 export async function journalsPage(offset: number, limit = 200): Promise<{ rows: any[]; total: number }> {
@@ -409,6 +444,11 @@ async function rawUpsert(c: Coll, e: any): Promise<boolean> {
     if (!isUuid(row.id)) row.id = crypto.randomUUID();
     const { error } = await sb.from(ported.table).upsert(row);
     return !error;
+  }
+  // the journal is an entry plus its lines, written in one transaction
+  if (c === 'journals') {
+    const { data, error } = await sb.rpc('ns_journal_upsert', { p_e: e, p_org: activeOrg });
+    return !error && data?.ok !== false;
   }
   // the invoice is a document plus its lines: one server call, one transaction
   if (c === 'invoices') {
