@@ -71,8 +71,8 @@ jobs:
           docker compose run --rm --no-deps -T -v /tmp:/tmp --entrypoint aws files-init \
             --endpoint-url http://files:8333 s3 cp /tmp/real-file.bin s3://noor-files/docs/real-file.bin --only-show-errors
           docker compose run --rm --no-deps -T --entrypoint aws files-init \
-            --endpoint-url http://files:8333 s3 ls s3://noor-files/docs | tee /tmp/before-ls.txt
-          grep -q real-file.bin /tmp/before-ls.txt
+            --endpoint-url http://files:8333 s3api head-object --bucket noor-files --key docs/real-file.bin > /tmp/head.json
+          grep -q 'ETag' /tmp/head.json
 
           echo "== a transaction, so the database has something to lose"
           sh ../tests/e2e/compose-smoke.sh http://localhost:8080 >/dev/null
