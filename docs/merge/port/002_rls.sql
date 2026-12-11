@@ -9,7 +9,7 @@
 --    than rows with an org_id column: org_id IN (SELECT public.ns_my_orgs()).
 -- 3. Three table names already exist in this schema with a different shape
 --    (ns_invoices, ns_tasks, ns_notifications are the live JSONB collections),
---    so the ported ones are ns_biz_invoices, ns_biz_tasks, ns_biz_notifications.
+--    so the ported ones are ns_billing_invoices, ns_biz_tasks, ns_biz_notifications.
 --    Whether they replace the live tables or live beside them is a product
 --    decision that has not been taken yet; the ported modules read the biz_
 --    tables until it is.
@@ -180,13 +180,13 @@ CREATE POLICY ns_quotations_write ON ns_quotations FOR ALL
 -- ---------------------------------------------------------------------------
 -- invoices
 -- replaced: read = created_by_id = caller OR platform admin; write = platform admin
-ALTER TABLE ns_biz_invoices ENABLE ROW LEVEL SECURITY;
-ALTER TABLE ns_biz_invoices FORCE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS ns_invoices_read ON ns_biz_invoices;
-CREATE POLICY ns_invoices_read ON ns_biz_invoices FOR SELECT
+ALTER TABLE ns_billing_invoices ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ns_billing_invoices FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS ns_invoices_read ON ns_billing_invoices;
+CREATE POLICY ns_invoices_read ON ns_billing_invoices FOR SELECT
   USING (org_id IN (SELECT public.ns_my_orgs()));
-DROP POLICY IF EXISTS ns_invoices_write ON ns_biz_invoices;
-CREATE POLICY ns_invoices_write ON ns_biz_invoices FOR ALL
+DROP POLICY IF EXISTS ns_invoices_write ON ns_billing_invoices;
+CREATE POLICY ns_invoices_write ON ns_billing_invoices FOR ALL
   USING (false) WITH CHECK (false);
 
 -- ---------------------------------------------------------------------------
@@ -325,6 +325,6 @@ COMMIT;
 -- VERIFICATION after applying (each must return 0 rows unless noted):
 --   select count(*) from ns_projects p where not exists (select 1 from ns_orgs o where o.id = p.org_id);
 --   select count(*) from ns_quotations where org_id is null;
---   select count(*) from ns_biz_invoices where org_id is null;
+--   select count(*) from ns_billing_invoices where org_id is null;
 --   select relname, relrowsecurity, relforcerowsecurity from pg_class
 --     where relname like 'ns_%' and relkind = 'r' order by relname;  -- every row true, true

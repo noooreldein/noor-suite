@@ -9,7 +9,7 @@
 --    than rows with an org_id column: org_id IN (SELECT public.ns_my_orgs()).
 -- 3. Three table names already exist in this schema with a different shape
 --    (ns_invoices, ns_tasks, ns_notifications are the live JSONB collections),
---    so the ported ones are ns_biz_invoices, ns_biz_tasks, ns_biz_notifications.
+--    so the ported ones are ns_billing_invoices, ns_biz_tasks, ns_biz_notifications.
 --    Whether they replace the live tables or live beside them is a product
 --    decision that has not been taken yet; the ported modules read the biz_
 --    tables until it is.
@@ -338,7 +338,7 @@ CREATE INDEX IF NOT EXISTS ns_quotations_service_request_id_idx ON ns_quotations
 CREATE INDEX IF NOT EXISTS ns_quotations_status_idx ON ns_quotations ("status");
 
 -- invoices: issued invoices with their tax line. Replaces the Base44 entity Invoice.
-CREATE TABLE IF NOT EXISTS ns_biz_invoices (
+CREATE TABLE IF NOT EXISTS ns_billing_invoices (
   "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   "created_date" timestamptz NOT NULL DEFAULT now(),
   "updated_date" timestamptz NOT NULL DEFAULT now(),
@@ -362,12 +362,12 @@ CREATE TABLE IF NOT EXISTS ns_biz_invoices (
   "org_id" text NOT NULL,
   CONSTRAINT ns_invoices_status_enum CHECK ("status" IS NULL OR "status" IN ('unpaid', 'paid', 'void'))
 );
-CREATE INDEX IF NOT EXISTS ns_invoices_org_id_idx ON ns_biz_invoices ("org_id");
-CREATE INDEX IF NOT EXISTS ns_invoices_created_by_idx ON ns_biz_invoices ("created_by_user_id");
-CREATE INDEX IF NOT EXISTS ns_invoices_owner_user_id_idx ON ns_biz_invoices ("owner_user_id");
-CREATE INDEX IF NOT EXISTS ns_invoices_project_id_idx ON ns_biz_invoices ("project_id");
-CREATE INDEX IF NOT EXISTS ns_invoices_quotation_id_idx ON ns_biz_invoices ("quotation_id");
-CREATE INDEX IF NOT EXISTS ns_invoices_status_idx ON ns_biz_invoices ("status");
+CREATE INDEX IF NOT EXISTS ns_invoices_org_id_idx ON ns_billing_invoices ("org_id");
+CREATE INDEX IF NOT EXISTS ns_invoices_created_by_idx ON ns_billing_invoices ("created_by_user_id");
+CREATE INDEX IF NOT EXISTS ns_invoices_owner_user_id_idx ON ns_billing_invoices ("owner_user_id");
+CREATE INDEX IF NOT EXISTS ns_invoices_project_id_idx ON ns_billing_invoices ("project_id");
+CREATE INDEX IF NOT EXISTS ns_invoices_quotation_id_idx ON ns_billing_invoices ("quotation_id");
+CREATE INDEX IF NOT EXISTS ns_invoices_status_idx ON ns_billing_invoices ("status");
 
 -- subscriptions: recurring plans created on acceptance. Replaces the Base44 entity Subscription.
 CREATE TABLE IF NOT EXISTS ns_subscriptions (
@@ -440,6 +440,7 @@ CREATE TABLE IF NOT EXISTS ns_biz_notifications (
   "type" text,
   "link" text,
   "read" boolean DEFAULT false
+  "org_id" text NOT NULL,
 );
 CREATE INDEX IF NOT EXISTS ns_notifications_created_by_idx ON ns_biz_notifications ("created_by_user_id");
 CREATE INDEX IF NOT EXISTS ns_notifications_owner_user_id_idx ON ns_biz_notifications ("owner_user_id");

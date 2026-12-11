@@ -26,3 +26,22 @@ than the code.
 Status: **open, parked.** Not a product defect as far as the evidence goes, and
 not worth another cycle until something else forces a look. If it fails again on
 a run where the service is confirmed serving, treat it as a real failure.
+
+## The rule this port keeps running into (2026-12-11)
+
+"Same business object, one shape" — not "same table name, one shape".
+
+The ported `ns_biz_invoices` and the Suite's `ns_invoices` share a name and nothing
+else: the ported one is a billing document (project, quotation, monthly amount,
+paid date), the Suite's is a sales and purchase invoice (items, partner, VAT,
+collected, branch). Replacing one with the other would delete the sales module.
+So the ported one is `ns_billing_invoices` and stays separate, and the sales
+invoice moves to columns later as its own migration with its own shape.
+
+Tasks and notifications are the same object in both apps, so those two really do
+replace the JSONB collections: the app now reads and writes them as columns
+(`PORTED` in src/lib/backend.ts), and a task created on the screen lands in
+`ns_biz_tasks` as a row with real columns.
+
+The ported notifications table had no tenant column at all — it was per user —
+so `org_id` was added before anything could be written to it.

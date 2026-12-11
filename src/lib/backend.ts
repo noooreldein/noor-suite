@@ -44,6 +44,14 @@ export async function loadAll(): Promise<DBData | null> {
   if (!user) return null;
   const out: any = { products: [], partners: [], invoices: [], leads: [], employees: [], attendance: [], tasks: [], ledger: [], purchaseOrders: [], notifications: [], stockMoves: [], shifts: [], accounts: [], journals: [], settings: null, meta: { version: 2 } };
   for (const c of COLLS) {
+    const ported = PORTED[c];
+    if (ported) {
+      const { data, error } = await sb.from(ported.table).select('*');
+      if (error) throw new Error(error.message);
+      out[c] = (data ?? []).map((r: any) => ported.fromRow(r));
+      lastMeta[c] = Object.fromEntries((data ?? []).map((r: any) => [r.id, r.updated_date]));
+      continue;
+    }
     const { data, error } = await sb.from(tbl(c)).select('id, data, org_id, updated_at');
     if (error) throw new Error(error.message);
     // the row id is unique per company (ns_branches has a global primary key),
@@ -67,6 +75,37 @@ export async function loadAll(): Promise<DBData | null> {
   } else out.settings = cloud as Settings;
   return out as DBData;
 }
+
+
+// ---- collections that live in columns, not in a data blob -------------------
+// Same business object, one shape: the ported tables replace the JSONB ones for
+// tasks and notifications. The sales invoice keeps its own table because it is a
+// different object from the ported billing invoice (see docs/merge/ci-notes.md).
+type PortedShape = { table: string; toRow: (e: any, uid: string) => any; fromRow: (r: any) => any };
+const isUuid = (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v || '');
+export const PORTED: Partial<Record<Coll, PortedShape>> = {
+  tasks: {
+    table: 'ns_biz_tasks',
+    toRow: (e, uid) => ({
+      id: e.id, org_id: activeOrg, created_by_user_id: uid,
+      title: e.title ?? '(بلا عنوان)', description: e.description ?? null,
+      status: e.stage ?? e.status ?? 'todo', priority: e.priority ?? 'medium',
+      assignee_name: e.assignee ?? null, due_date: e.due || null,
+    }),
+    fromRow: r => ({ id: r.id, title: r.title, description: r.description ?? undefined,
+      stage: r.status, priority: r.priority, assignee: r.assignee_name ?? undefined,
+      due: r.due_date ?? undefined, createdAt: r.created_date }),
+  },
+  notifications: {
+    table: 'ns_biz_notifications',
+    toRow: (e, uid) => ({
+      id: e.id, org_id: activeOrg, owner_user_id: uid, created_by_user_id: uid,
+      title: e.title ?? '', message: e.body ?? '', type: e.kind ?? 'info', read: !!e.read,
+    }),
+    fromRow: r => ({ id: r.id, title: r.title, body: r.message ?? '', read: !!r.read,
+      kind: r.type ?? undefined, createdAt: r.created_date }),
+  },
+};
 
 // ---- verified writes + persistent retry queue ----
 type Op = { coll: Coll; kind: 'upsert' | 'delete' | 'op'; entity?: any; id?: string };
@@ -125,12 +164,20 @@ export async function applyOperation(op: Operation): Promise<ApplyOutcome> {
 
 async function rawUpsert(c: Coll, e: any): Promise<boolean> {
   const user = await getUser(); if (!user) return false;
+  const ported = PORTED[c];
+  if (ported) {
+    const row = ported.toRow(e, user.id);
+    if (!isUuid(row.id)) row.id = crypto.randomUUID();
+    const { error } = await sb.from(ported.table).upsert(row);
+    return !error;
+  }
   const rowId = e.rowId ?? e.id;
   const { error } = await sb.from(tbl(c)).upsert({ id: rowId, user_id: user.id, org_id: activeOrg, data: e });
   return !error;
 }
 async function rawDelete(c: Coll, id: string): Promise<boolean> {
-  const { error } = await sb.from(tbl(c)).delete().eq('id', id);
+  const ported = PORTED[c];
+  const { error } = await sb.from(ported ? ported.table : tbl(c)).delete().eq('id', id);
   return !error;
 }
 

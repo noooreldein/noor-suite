@@ -68,7 +68,8 @@ export function AppStoreProvider({ children, seedFn }: { children: React.ReactNo
   }, []);
 
   const add = useCallback((col: Collection, rec: any) => {
-    const id = rec.id ?? uid(col.slice(0, 3));
+    // the ported collections live in tables keyed by uuid
+    const id = rec.id ?? (backend.PORTED[col] ? crypto.randomUUID() : uid(col.slice(0, 3)));
     const full = { ...rec, id, createdAt: new Date().toISOString() };
     commit(d => ({ ...d, [col]: [...(d as any)[col], full] }));
     if (opBatch.current) { opBatch.current.upserts.push({ c: col as any, e: full }); return id; }

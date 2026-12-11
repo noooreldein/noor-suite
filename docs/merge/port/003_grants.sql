@@ -7,7 +7,7 @@ BEGIN
   FOREACH t IN ARRAY ARRAY[
     'ns_business_profiles','ns_business_goals','ns_projects','ns_biz_tasks',
     'ns_project_activitys','ns_blueprints','ns_agent_runs','ns_service_requests',
-    'ns_services','ns_quotations','ns_biz_invoices','ns_subscriptions',
+    'ns_services','ns_quotations','ns_billing_invoices','ns_subscriptions',
     'ns_invoice_reminders','ns_biz_notifications','ns_audit_logs',
     'ns_approval_requests','ns_integrations','ns_workflows','ns_workflow_runs',
     'ns_workflow_steps','ns_platform_settings'

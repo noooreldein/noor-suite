@@ -1041,7 +1041,7 @@ GRANT SELECT, INSERT, DELETE ON public.ns_files TO authenticated;
 --    than rows with an org_id column: org_id IN (SELECT public.ns_my_orgs()).
 -- 3. Three table names already exist in this schema with a different shape
 --    (ns_invoices, ns_tasks, ns_notifications are the live JSONB collections),
---    so the ported ones are ns_biz_invoices, ns_biz_tasks, ns_biz_notifications.
+--    so the ported ones are ns_billing_invoices, ns_biz_tasks, ns_biz_notifications.
 --    Whether they replace the live tables or live beside them is a product
 --    decision that has not been taken yet; the ported modules read the biz_
 --    tables until it is.
@@ -1369,7 +1369,7 @@ CREATE INDEX IF NOT EXISTS ns_quotations_service_request_id_idx ON ns_quotations
 CREATE INDEX IF NOT EXISTS ns_quotations_status_idx ON ns_quotations ("status");
 
 -- invoices: issued invoices with their tax line. Replaces the Base44 entity Invoice.
-CREATE TABLE IF NOT EXISTS ns_biz_invoices (
+CREATE TABLE IF NOT EXISTS ns_billing_invoices (
   "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   "created_date" timestamptz NOT NULL DEFAULT now(),
   "updated_date" timestamptz NOT NULL DEFAULT now(),
@@ -1393,12 +1393,12 @@ CREATE TABLE IF NOT EXISTS ns_biz_invoices (
   "org_id" text NOT NULL,
   CONSTRAINT ns_invoices_status_enum CHECK ("status" IS NULL OR "status" IN ('unpaid', 'paid', 'void'))
 );
-CREATE INDEX IF NOT EXISTS ns_invoices_org_id_idx ON ns_biz_invoices ("org_id");
-CREATE INDEX IF NOT EXISTS ns_invoices_created_by_idx ON ns_biz_invoices ("created_by_user_id");
-CREATE INDEX IF NOT EXISTS ns_invoices_owner_user_id_idx ON ns_biz_invoices ("owner_user_id");
-CREATE INDEX IF NOT EXISTS ns_invoices_project_id_idx ON ns_biz_invoices ("project_id");
-CREATE INDEX IF NOT EXISTS ns_invoices_quotation_id_idx ON ns_biz_invoices ("quotation_id");
-CREATE INDEX IF NOT EXISTS ns_invoices_status_idx ON ns_biz_invoices ("status");
+CREATE INDEX IF NOT EXISTS ns_invoices_org_id_idx ON ns_billing_invoices ("org_id");
+CREATE INDEX IF NOT EXISTS ns_invoices_created_by_idx ON ns_billing_invoices ("created_by_user_id");
+CREATE INDEX IF NOT EXISTS ns_invoices_owner_user_id_idx ON ns_billing_invoices ("owner_user_id");
+CREATE INDEX IF NOT EXISTS ns_invoices_project_id_idx ON ns_billing_invoices ("project_id");
+CREATE INDEX IF NOT EXISTS ns_invoices_quotation_id_idx ON ns_billing_invoices ("quotation_id");
+CREATE INDEX IF NOT EXISTS ns_invoices_status_idx ON ns_billing_invoices ("status");
 
 -- subscriptions: recurring plans created on acceptance. Replaces the Base44 entity Subscription.
 CREATE TABLE IF NOT EXISTS ns_subscriptions (
@@ -1672,7 +1672,7 @@ CREATE INDEX IF NOT EXISTS ns_platform_settings_created_by_idx ON ns_platform_se
 --    than rows with an org_id column: org_id IN (SELECT public.ns_my_orgs()).
 -- 3. Three table names already exist in this schema with a different shape
 --    (ns_invoices, ns_tasks, ns_notifications are the live JSONB collections),
---    so the ported ones are ns_biz_invoices, ns_biz_tasks, ns_biz_notifications.
+--    so the ported ones are ns_billing_invoices, ns_biz_tasks, ns_biz_notifications.
 --    Whether they replace the live tables or live beside them is a product
 --    decision that has not been taken yet; the ported modules read the biz_
 --    tables until it is.
@@ -1843,13 +1843,13 @@ CREATE POLICY ns_quotations_write ON ns_quotations FOR ALL
 -- ---------------------------------------------------------------------------
 -- invoices
 -- replaced: read = created_by_id = caller OR platform admin; write = platform admin
-ALTER TABLE ns_biz_invoices ENABLE ROW LEVEL SECURITY;
-ALTER TABLE ns_biz_invoices FORCE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS ns_invoices_read ON ns_biz_invoices;
-CREATE POLICY ns_invoices_read ON ns_biz_invoices FOR SELECT
+ALTER TABLE ns_billing_invoices ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ns_billing_invoices FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS ns_invoices_read ON ns_billing_invoices;
+CREATE POLICY ns_invoices_read ON ns_billing_invoices FOR SELECT
   USING (org_id IN (SELECT public.ns_my_orgs()));
-DROP POLICY IF EXISTS ns_invoices_write ON ns_biz_invoices;
-CREATE POLICY ns_invoices_write ON ns_biz_invoices FOR ALL
+DROP POLICY IF EXISTS ns_invoices_write ON ns_billing_invoices;
+CREATE POLICY ns_invoices_write ON ns_billing_invoices FOR ALL
   USING (false) WITH CHECK (false);
 
 -- ---------------------------------------------------------------------------
@@ -1988,7 +1988,7 @@ COMMIT;
 -- VERIFICATION after applying (each must return 0 rows unless noted):
 --   select count(*) from ns_projects p where not exists (select 1 from ns_orgs o where o.id = p.org_id);
 --   select count(*) from ns_quotations where org_id is null;
---   select count(*) from ns_biz_invoices where org_id is null;
+--   select count(*) from ns_billing_invoices where org_id is null;
 --   select relname, relrowsecurity, relforcerowsecurity from pg_class
 --     where relname like 'ns_%' and relkind = 'r' order by relname;  -- every row true, true
 
@@ -2002,7 +2002,7 @@ BEGIN
   FOREACH t IN ARRAY ARRAY[
     'ns_business_profiles','ns_business_goals','ns_projects','ns_biz_tasks',
     'ns_project_activitys','ns_blueprints','ns_agent_runs','ns_service_requests',
-    'ns_services','ns_quotations','ns_biz_invoices','ns_subscriptions',
+    'ns_services','ns_quotations','ns_billing_invoices','ns_subscriptions',
     'ns_invoice_reminders','ns_biz_notifications','ns_audit_logs',
     'ns_approval_requests','ns_integrations','ns_workflows','ns_workflow_runs',
     'ns_workflow_steps','ns_platform_settings'
