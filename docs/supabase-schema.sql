@@ -633,26 +633,36 @@ CREATE FUNCTION public.ns_invoice_next_no(p_org text, p_kind text, p_year intege
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-DECLARE v_no text;
+DECLARE
+  v_no     integer;
+  v_prefix text;
+  v_used   integer;
 BEGIN
   IF p_org IS NULL THEN
     RAISE EXCEPTION 'a company id is required' USING ERRCODE = '22023';
   END IF;
-  -- "No claims" is not a safe bypass: an anonymous API request has no claims
-  -- either. The distinction is whether this is an API request at all — PostgREST
-  -- always sets request.jwt.claims, anon included, while a psql migration or the
-  -- demo generator connects with no claims set and already holds the password.
   IF current_setting('request.jwt.claims', true) IS NOT NULL
      AND p_org NOT IN (SELECT public.ns_my_orgs()) THEN
     RAISE EXCEPTION 'not a member of this company' USING ERRCODE = '42501';
   END IF;
-  INSERT INTO public.ns_invoice_series (org_id, kind, year, last)
-  VALUES (p_org, p_kind, p_year, 1)
-  ON CONFLICT (org_id, kind, year) DO UPDATE SET last = public.ns_invoice_series.last + 1
-  RETURNING last INTO v_no;
-  RETURN CASE p_kind
+
+  v_prefix := CASE p_kind
     WHEN 'sale' THEN 'INV-' WHEN 'purchase' THEN 'PUR-' WHEN 'return' THEN 'RET-' ELSE 'DOC-' END
-    || p_year::text || '-' || lpad(v_no, 6, '0');
+    || p_year::text || '-';
+
+  -- what the company already holds, so a new number can never land on it
+  SELECT COALESCE(max(NULLIF(regexp_replace(doc_no, '^.*-', ''), '')::integer), 0)
+    INTO v_used
+    FROM public.ns_invoice_docs
+   WHERE org_id = p_org AND doc_no LIKE v_prefix || '%';
+
+  INSERT INTO public.ns_invoice_series (org_id, kind, year, last)
+  VALUES (p_org, p_kind, p_year, GREATEST(v_used + 1, 1))
+  ON CONFLICT (org_id, kind, year) DO UPDATE
+    SET last = GREATEST(public.ns_invoice_series.last + 1, v_used + 1)
+  RETURNING last INTO v_no;
+
+  RETURN v_prefix || lpad(v_no::text, 6, '0');
 END; $$;
 
 
@@ -712,7 +722,7 @@ BEGIN
   INSERT INTO public.ns_invoice_docs (
     id, org_id, user_id, kind, partner_id, branch_id, doc_date, due_date, subtotal, vat,
     total, collected, status, note, payment_method, shift_id, work_order_id, secret, etax,
-    created_at, updated_at)
+    original_id, created_at, updated_at)
   VALUES (
     p_e->>'id', p_org, p_user, COALESCE(NULLIF(p_e->>'kind', ''), 'sale'),
     NULLIF(p_e->>'partnerId', ''), NULLIF(p_e->>'branchId', ''),
@@ -721,6 +731,7 @@ BEGIN
     COALESCE((p_e->>'total')::numeric, 0), COALESCE((p_e->>'collected')::numeric, 0),
     NULLIF(p_e->>'status', ''), p_e->>'note', p_e->>'paymentMethod',
     p_e->>'shiftId', p_e->>'workOrderId', p_e->>'secret', p_e->'etax',
+    NULLIF(p_e->>'originalId', ''),
     COALESCE(NULLIF(p_e->>'createdAt', '')::timestamptz, now()), now())
   ON CONFLICT (id) DO UPDATE SET
     kind = EXCLUDED.kind, partner_id = EXCLUDED.partner_id, branch_id = EXCLUDED.branch_id,
@@ -732,6 +743,7 @@ BEGIN
     -- a write that does not mention the e-invoice record must not erase it
     secret = COALESCE(EXCLUDED.secret, public.ns_invoice_docs.secret),
     etax = COALESCE(EXCLUDED.etax, public.ns_invoice_docs.etax),
+    original_id = COALESCE(EXCLUDED.original_id, public.ns_invoice_docs.original_id),
     updated_at = now();
 
   -- the lines are replaced wholesale: an invoice edit is a new set of lines
@@ -1790,6 +1802,50 @@ BEGIN
   END IF;
   RETURN OLD;
 END $_$;
+
+
+--
+-- Name: ns_return_cap_guard(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_return_cap_guard() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+DECLARE
+  v_line record;
+  v_sold numeric;
+  v_ret  numeric;
+BEGIN
+  IF NEW.kind NOT IN ('return', 'sale_return') THEN RETURN NEW; END IF;
+  IF NEW.original_id IS NULL OR NEW.original_id = '' THEN RETURN NEW; END IF;
+  IF COALESCE(NEW.status, '') = 'cancelled' THEN RETURN NEW; END IF;
+
+  FOR v_line IN SELECT product_id, sum(qty) AS qty FROM public.ns_invoice_lines
+                 WHERE invoice_id = NEW.id AND product_id IS NOT NULL
+                 GROUP BY product_id LOOP
+
+    SELECT COALESCE(sum(l.qty), 0) INTO v_sold
+      FROM public.ns_invoice_lines l
+     WHERE l.invoice_id = NEW.original_id AND l.product_id = v_line.product_id;
+
+    SELECT COALESCE(sum(l.qty), 0) INTO v_ret
+      FROM public.ns_invoice_lines l
+      JOIN public.ns_invoice_docs d ON d.id = l.invoice_id
+     WHERE d.original_id = NEW.original_id
+       AND l.product_id = v_line.product_id
+       AND COALESCE(d.status, '') <> 'cancelled';
+
+    IF v_ret > v_sold THEN
+      RAISE EXCEPTION 'المرتجع أكبر من الكمية المبيعة: المبيع % والمرتجع %', v_sold, v_ret
+        USING ERRCODE = '23514',
+              HINT = 'عدّل الكمية المرتجعة أو ارجع للفاتورة الأصلية.';
+    END IF;
+  END LOOP;
+
+  RETURN NEW;
+END;
+$$;
 
 
 --
@@ -3443,6 +3499,7 @@ CREATE TABLE public.ns_invoice_docs (
     cancelled_at timestamp with time zone,
     cancel_reason text,
     doc_no text,
+    original_id text,
     CONSTRAINT ns_invoice_docs_kind_check CHECK ((kind = ANY (ARRAY['sale'::text, 'purchase'::text, 'sale_return'::text, 'return'::text])))
 );
 ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN id SET (pg_attver=166719816);
@@ -3469,6 +3526,7 @@ ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN updated_at SET (pg_attver=1
 ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN cancelled_at SET (pg_attver=182225608);
 ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN cancel_reason SET (pg_attver=182226248);
 ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN doc_no SET (pg_attver=182233160);
+ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN original_id SET (pg_attver=707805400);
 
 ALTER TABLE ONLY public.ns_invoice_docs FORCE ROW LEVEL SECURITY;
 
@@ -5803,6 +5861,13 @@ CREATE UNIQUE INDEX ns_invoice_docs_no_uq ON public.ns_invoice_docs USING btree 
 
 
 --
+-- Name: ns_invoice_docs_one_receive_per_order; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ns_invoice_docs_one_receive_per_order ON public.ns_invoice_docs USING btree (org_id, note) WHERE ((kind = 'purchase'::text) AND (status <> 'cancelled'::text) AND (note IS NOT NULL));
+
+
+--
 -- Name: ns_invoice_docs_org_date_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -6521,6 +6586,13 @@ CREATE TRIGGER ns_invoice_docs_no_delete_trg BEFORE DELETE ON public.ns_invoice_
 --
 
 CREATE TRIGGER ns_invoice_docs_number_trg BEFORE INSERT ON public.ns_invoice_docs FOR EACH ROW EXECUTE FUNCTION public.ns_invoice_docs_number();
+
+
+--
+-- Name: ns_invoice_docs ns_invoice_docs_return_cap; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE CONSTRAINT TRIGGER ns_invoice_docs_return_cap AFTER INSERT OR UPDATE ON public.ns_invoice_docs DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ns_return_cap_guard();
 
 
 --
