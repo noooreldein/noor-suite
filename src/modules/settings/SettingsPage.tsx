@@ -92,6 +92,20 @@ export function SettingsPage() {
                 </select>
               </div>
             </div>
+            <div style={{ marginTop: 12 }}>
+              <label className="field">مزوّد التحليل</label>
+              <select
+                value={(form as any).aiProvider ?? 'local'}
+                onChange={e => setForm({ ...form, aiProvider: e.target.value } as any)}
+              >
+                <option value="local">محلي — قالب بلا مزوّد (نتائج تجريبية)</option>
+                <option value="remote">مزوّد على الخادم — خدمة ai-api</option>
+              </select>
+              <div style={{ fontSize: 11.5, color: 'var(--soft)', marginTop: 4 }}>
+                القيمة الوحيدة التي تحدد من أين يأتي النموذج. المفتاح نفسه لا يوجد في المتصفح في الحالتين:
+                يُضبط على خدمة ai-api في هذا التنصيب.
+              </div>
+            </div>
             <div className="modal-actions">
               <Button onClick={() => { setSettings(form); toast('تم حفظ الإعدادات ✓'); }}>حفظ الإعدادات</Button>
             </div>
