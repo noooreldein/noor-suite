@@ -73,6 +73,7 @@ export async function loadAll(): Promise<DBData | null> {
     if (c === 'employees') { out[c] = await loadEmployees(); continue; }
     if (c === 'advances') { out[c] = await loadAdvances(); continue; }
     if (c === 'leaves') { out[c] = await loadLeaves(); continue; }
+    if (c === 'payrollRuns') { out[c] = await loadPayrollRuns(); continue; }
     if (ported) {
       // a ported collection can be capped too: notifications are a feed, and a
       // feed of every alert the company ever raised is not what a bell needs.
@@ -423,6 +424,40 @@ export async function loadLeaves(): Promise<any[]> {
     from: r.from_date ?? '', to: r.to_date ?? '', days: Number(r.days ?? 0),
     status: r.status ?? '', requestedAt: r.requested_at ?? undefined,
     approvedAt: r.approved_at ?? undefined, createdAt: r.created_at, rowId: r.id, orgId: r.org_id ?? null,
+  }));
+}
+
+/** Payroll runs as the app knows them: the header plus its lines, from the two
+ *  ported tables. Writes still go through the JSONB path, whose trigger rebuilds
+ *  the run and its lines. */
+export async function loadPayrollRuns(): Promise<any[]> {
+  const { data, error } = await hrScope(sb.from('ns_hr_payroll_runs').select('*').order('run_date', { ascending: false }));
+  if (error || !data) return [];
+  const ids = data.map((r: any) => r.id);
+  let lines: any[] = [];
+  if (ids.length) {
+    const { data: ls, error: le } = await sb.from('ns_hr_payroll_lines').select('*').in('run_id', ids).order('position');
+    if (le) return [];
+    lines = ls ?? [];
+  }
+  const byRun = new Map<string, any[]>();
+  for (const l of lines) {
+    const a = byRun.get(l.run_id) ?? [];
+    a.push({
+      employeeId: l.employee_id ?? undefined, name: l.name ?? '',
+      salary: Number(l.salary ?? 0), allowances: Number(l.allowances ?? 0), deductions: Number(l.deductions ?? 0),
+      gross: Number(l.gross ?? 0), net: Number(l.net ?? 0), advance: Number(l.advance ?? 0), unpaid: Number(l.unpaid ?? 0),
+    });
+    byRun.set(l.run_id, a);
+  }
+  return data.map((r: any) => ({
+    id: r.id, month: r.run_month ?? '', date: r.run_date ?? '',
+    gross: r.gross == null ? undefined : Number(r.gross), total: Number(r.total ?? 0),
+    advances: r.advances == null ? undefined : Number(r.advances), status: r.status ?? undefined,
+    journalAccount: r.journal_account ?? undefined, paidFrom: r.paid_from ?? undefined,
+    cancelledAt: r.cancelled_at ?? undefined, cancelledBy: r.cancelled_by ?? undefined,
+    reversalRef: r.reversal_ref ?? undefined, createdAt: r.created_at,
+    lines: byRun.get(r.id) ?? [], rowId: r.id, orgId: r.org_id ?? null,
   }));
 }
 
