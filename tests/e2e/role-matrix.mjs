@@ -10,8 +10,12 @@
 import { createClient } from '@supabase/supabase-js';
 import { readFileSync } from 'node:fs';
 
-const BASE = process.env.BASE || 'http://127.0.0.1:8088';
-const ANON = readFileSync('/downloads/stack/anon.key', 'utf8').trim();
+// the stack under test: the first argument, then the environment, then the
+// local dev stack. The anon key comes from the environment on CI, where there
+// is no local stack file to read.
+const BASE = process.argv[2] || process.env.BASE || 'http://127.0.0.1:8088';
+const ANON = process.env.SUPABASE_ANON_KEY?.trim()
+  || readFileSync('/downloads/stack/anon.key', 'utf8').trim();
 const PASS = process.env.ROLE_PASS || 'RoleTest12345!';
 const DOMAIN = process.env.ROLE_DOMAIN || 'madar.demo';
 // the owner is whoever the screens step signed in as; the rest are made by the
