@@ -8,11 +8,12 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const DIST = process.env.APP_DIST || new URL('../../dist', import.meta.url).pathname;
+const DIST = '/home/sandbox/suite/dist';
 const UP = {
   '/auth/v1': 'http://127.0.0.1:9999',
   '/rest/v1': 'http://127.0.0.1:3000',
   '/ai': 'http://127.0.0.1:8091',
+  '/files': 'http://127.0.0.1:8090',
 };
 
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' };
@@ -20,7 +21,7 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
 function proxy(req, res, prefix, target) {
   const url = new URL(req.url, 'http://localhost');
   // Caddy's /ai/* block forwards the path unchanged; the other two strip it.
-  const rest = prefix === '/ai' ? url.pathname : (url.pathname.slice(prefix.length) || '/');
+  const rest = (prefix === '/ai' || prefix === '/files') ? url.pathname : (url.pathname.slice(prefix.length) || '/');
   const dest = new URL(target + rest + (url.search || ''));
   const headers = { ...req.headers, host: new URL(target).host };
   const up = http.request(dest, { method: req.method, headers }, (upRes) => {
@@ -41,7 +42,7 @@ http.createServer((req, res) => {
   const body = fs.readFileSync(file);
   res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream', 'content-length': body.length });
   res.end(body);
-}).listen(Number(process.env.GATEWAY_PORT || 8085), '127.0.0.1', () => console.log('gateway on :8080'));
+}).listen(8085, '127.0.0.1', () => console.log('gateway on :8080'));
 
 const agent = {
   summary: 'طلب حقيقي على التقسيط في الدلتا، وأول ما يحتاجه المشروع صفحة هبوط واحدة.',

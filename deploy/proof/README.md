@@ -18,6 +18,16 @@ exercised" into evidence.
    store writes, and a leave naming an employee outside the company refused.
 8. Every one of those rows is invisible to the second company, and a cross-company
    write is refused.
+9. Files and attachments through the real door and the real bucket: a PDF
+   uploaded by company A comes back byte for byte, company B gets 404 on the same
+   id, an upload with no session is 401, an upload into another company is 403,
+   and one over the cap is 413 (SeaweedFS S3 gateway, deploy/files-api).
+10. The JSONB reference ties (028, 029): a stock move, an invoice and a lead that
+   name a row of another company, or a row that does not exist, are refused, and
+   the error names the guard — `ns_stock_moves_ref_guard: ns_stock_moves.productId
+   names ns_products <id> which is not a row of this company`. A valid reference
+   is accepted, and a product plus its stock move written in one transaction are
+   both accepted, because those triggers are deferred to COMMIT.
 
 ## Running it without docker
 
@@ -38,11 +48,31 @@ for f in docs/merge/port/*.sql; do psql -v ON_ERROR_STOP=1 -d cloudtest -f "$f";
 # 2. the services
 postgrest            # PGRST_DB_URI=postgres://authenticator:...@127.0.0.1:5432/cloudtest, PGRST_JWT_SECRET=<secret>
 node deploy/ai-api/server.mjs   # AI_PROVIDER=openai-compatible, AI_BASE_URL=..., AI_API_KEY=...
-node deploy/proof/gateway.mjs   # also starts the stand-in model on :8092
+# files: the S3 gateway and the door (bucket noor-files, created once)
+weed server -dir=/tmp/seaweed -s3 -s3.port=8333 -s3.config=/tmp/s3.json -ip=127.0.0.1
+echo "s3.bucket.create -name noor-files" | weed shell -master=127.0.0.1:9333
+node deploy/files-api/server.mjs   # S3_ENDPOINT, BUCKET, FILES_ACCESS_KEY/SECRET, JWT_SECRET, POSTGREST_URL
+node deploy/proof/gateway.mjs   # serves dist/, forwards /auth/v1 /rest/v1 /ai /files; stand-in model on :8092
 
 # 3. the proof
 GATEWAY_URL=http://127.0.0.1:8085 node deploy/proof/cloud-proof.mjs
 ```
+
+## What is still only proven in visitor mode
+
+Kept here so it moves off the list rather than out of memory.
+
+1. **The screens in cloud mode.** The data plane is real; the UI was driven in
+   visitor mode. Sign a browser session in through GoTrue and click through the
+   screens. NEXT.
+3. **The licence gate and the module lock.** `deploy/gate` and the licence service
+   were not run; in visitor mode there is no gate at all.
+4. **The reminders scheduler.** `deploy/reminders.sh` calling `ns_run_reminders`
+   was not run.
+5. **A real model behind ai-api.** The provider here is a stand-in answering fixed
+   JSON, so the runner's checks and the contract are proven and the writing is not.
+6. **Two-device sync.** One device, one session.
+7. **The e-invoice module**, which needs an ETA environment.
 
 The model behind ai-api in this run is a stand-in that answers fixed JSON, so the
 proof covers the runner's session check, its company check, the provider contract

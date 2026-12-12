@@ -37,7 +37,7 @@ BEGIN
     SELECT 1 FROM public.ns_employees e
     WHERE e.id = v_employee AND e.org_id = NEW.org_id
   ) THEN
-    RAISE EXCEPTION 'employee % is not an employee of org %', v_employee, NEW.org_id
+    RAISE EXCEPTION '%: employee % is not an employee of org %', TG_NAME, v_employee, NEW.org_id
       USING ERRCODE = '23503',
             HINT = 'The employee must exist in this company before a leave, advance or attendance row can name it.';
   END IF;
