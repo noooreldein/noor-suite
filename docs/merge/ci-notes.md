@@ -245,3 +245,23 @@ an empty database with ON_ERROR_STOP=1 and leaves 75 ns_ tables.
 Why it went unnoticed: every proof for a day ran against a database built by hand,
 one migration at a time. The compose workflow (.github/workflows/compose.yml) is
 the check that would have caught it, and it runs on every change to the schema.
+
+### Cold start from an empty volume: what passes now, and what is left (2026-12-12)
+Run 48935701338 on merge/stage-1, Compose Smoke Test:
+- green: build, ./start.sh, migrate (full schema + all 21 port migrations),
+  auth and REST healthy behind Caddy, and one transaction posted through the API
+  and asserted in the database.
+- red: the file door. files-api logs "listening on 8090, cap 10485760 bytes,
+  bucket noor-files" and the bucket init says "bucket noor-files ready", but the
+  service never turns healthy: its healthcheck expects /files/health to answer
+  401 unauthorized and it does not. The dump -> wipe -> restore step is skipped
+  because of it. Fix the door's health route or the healthcheck, then re-run.
+- not yet proven by that workflow: the app's screens with their rows on a fresh
+  install. The workflow posts a transaction but never opens the UI. Add a step
+  that logs in and checks the HR, payroll, branches and accounts screens, the way
+  the local e2e tests do.
+Two migrate.sh bugs were found and fixed on the way: it never applied the port
+migrations (a fresh install had none of the ported tables), and its PostgREST
+wait could never succeed because PostgREST is started with a JWT secret and
+answers 401 to an unauthenticated request, so the wait now accepts any answer
+and nudges the reload once the server is up.
