@@ -1,4 +1,13 @@
--- OPT-IN REPAIR — do not run this as part of a normal migrate.
+-- OPT-IN REPAIR — not applied, and not to be applied as things stand.
+--
+-- Decision on 12 December: leave this as a tool, do not run it. The dry run found
+-- 56 company/branch pairs, and every one of them is test or demo data by name
+-- (شركة التدفقات, عيادة النور التجريبية, d3, dbg2) — no customer. Backfilling
+-- branches for those would be tidying a test artefact. The real defect was that a
+-- company created in the app wrote its first branch under an org-prefixed row id
+-- while everything else named it 'main'; that is fixed in the client, and a new
+-- company now records a sale with a branch on its first try with no backfill.
+-- This file stays for the day a real company turns up with the same shape.
 --
 -- This file is not in docs/merge/port/, so deploy/migrate.sh never picks it up and
 -- schema-drift never applies it. It creates no rows when it is loaded: it only

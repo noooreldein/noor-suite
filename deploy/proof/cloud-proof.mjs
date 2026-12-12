@@ -157,13 +157,16 @@ line('B cannot write a row into A\'s catalogue', !crossWrite.ok, `status ${cross
 const partnerId = crypto.randomUUID();
 const branchId = crypto.randomUUID();
 const productId = crypto.randomUUID();
-await rest('ns_partners', A.token, { method: 'POST', body: JSON.stringify({ id: partnerId, org_id: orgA, data: { name: 'شركة الأمل', kind: 'customer' } }) });
+// the partner and the product are created where the app creates them: the typed
+// tables. Writing them into ns_partners / ns_products and letting the mirror carry
+// them across proves the mirror, not the path a real record takes.
+await rest('ns_business_partners', A.token, { method: 'POST', body: JSON.stringify({ id: partnerId, org_id: orgA, user_id: A.id, name: 'شركة الأمل', type: 'customer' }) });
 // the branch is created where the app creates it: ns_op_branches. Writing it into
 // the JSONB archive instead proves the mirror, not the path a real branch takes —
 // and that is how a guard pointed at the archive passed this proof while every
 // sale in the app was refused.
 await rest('ns_op_branches', A.token, { method: 'POST', body: JSON.stringify({ id: branchId, org_id: orgA, user_id: A.id, name: 'الفرع الرئيسي' }) });
-await rest('ns_products', A.token, { method: 'POST', body: JSON.stringify({ id: productId, org_id: orgA, data: { name: 'ثلاجة', price: 15000, stock: 4 } }) });
+await rest('ns_catalog_products', A.token, { method: 'POST', body: JSON.stringify({ id: productId, org_id: orgA, user_id: A.id, sku: 'PR-1', name: 'ثلاجة', cost: 0, price: 15000, min_stock: 0, is_service: false }) });
 
 const goodMove = await rest('ns_stock_moves', A.token, { method: 'POST', body: JSON.stringify({ id: crypto.randomUUID(), org_id: orgA, data: { productId, branchId, qty: 2, kind: 'in' } }) });
 line('a stock move naming a real product and branch is accepted', goodMove.ok, `status ${goodMove.status}`);
@@ -172,7 +175,7 @@ const orphanMove = await rest('ns_stock_moves', A.token, { method: 'POST', body:
 line('a stock move naming a product that does not exist is refused', !orphanMove.ok && String(orphanMove.body?.message || '').includes('_ref_guard'), `${orphanMove.status} ${String(orphanMove.body?.message || '').slice(0, 90)}`);
 
 const bProduct = crypto.randomUUID();
-await rest('ns_products', B.token, { method: 'POST', body: JSON.stringify({ id: bProduct, org_id: orgB, data: { name: 'منتج الشركة الأخرى', price: 1, stock: 1 } }) });
+await rest('ns_catalog_products', B.token, { method: 'POST', body: JSON.stringify({ id: bProduct, org_id: orgB, user_id: B.id, sku: 'PR-B', name: 'منتج الشركة الأخرى', cost: 0, price: 1, min_stock: 0, is_service: false }) });
 const crossMove = await rest('ns_stock_moves', A.token, { method: 'POST', body: JSON.stringify({ id: crypto.randomUUID(), org_id: orgA, data: { productId: bProduct, branchId, qty: 1, kind: 'in' } }) });
 line('a stock move naming another company\'s product is refused', !crossMove.ok && String(crossMove.body?.message || '').includes('_ref_guard'), `${crossMove.status} ${String(crossMove.body?.message || '').slice(0, 90)}`);
 

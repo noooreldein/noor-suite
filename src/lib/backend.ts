@@ -283,8 +283,14 @@ export const PORTED: Partial<Record<Coll, PortedShape>> = {
   },
   branches: {
     table: 'ns_op_branches', keepId: true,
+    // the branch row keeps the branch's own id. Everything that names a branch —
+    // stock moves, invoices, shifts, the branch selector — uses that id ('main'),
+    // and the guards resolve it in this table, which is unique per company on
+    // (org_id, id). Writing the old org-prefixed rowId instead put the row in a
+    // different id space from every reference to it, so the first sale of a
+    // company created in the app was refused.
     toRow: (e, uid) => ({
-      id: e.rowId ?? e.id, org_id: activeOrg, user_id: uid,
+      id: e.id, org_id: activeOrg, user_id: uid,
       name: e.name ?? '', address: e.address ?? null,
     }),
     fromRow: r => ({ id: r.id, name: r.name ?? '', address: r.address ?? undefined }),
@@ -1175,10 +1181,10 @@ export async function ensureStructure(data: DBData): Promise<DBData> {
   }
   let branches = data.branches ?? [];
   if (!branches.length) {
-    // the main branch's LOGICAL id is 'main' (products key their stock by it),
-    // but its row id must be unique per company — ns_branches has a global
-    // primary key, so a second company's 'main' row would collide
-    const main = { id: 'main', rowId: `${orgId}_main`, name: 'الفرع الرئيسي', createdAt: now };
+    // the branch's id is 'main' everywhere: stock rows key their quantities by it,
+    // a sale names it, and ns_op_branches is unique per company on (org_id, id), so
+    // no org prefix is needed. The prefix belonged to the old JSONB table.
+    const main = { id: 'main', name: 'الفرع الرئيسي', createdAt: now };
     branches = [main];
     await upsert('branches', main);
   }
