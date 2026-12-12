@@ -95,6 +95,26 @@ const shown = (journalText.match(/INV-\d{4}-\d{6}/g) ?? []);
 check(shown.length > 0, 'the journal screen shows invoice numbers', shown.slice(0, 3).join(', '));
 
 await page.screenshot({ path: 'tests/e2e/shots/92-invoice-flow.png' });
+
+// A demo company a customer opens must not carry our probe rows: remove the
+// sale this test made, its journal, its movement, and put the stock back.
+try {
+  q(`CREATE TEMP TABLE IF NOT EXISTS _probe AS SELECT '${docId}'::text AS id`);
+  q(`UPDATE ns_product_stock s SET qty = s.qty + r.add_back, updated_at = now()
+       FROM (SELECT product_id, branch_id, SUM(-qty) AS add_back FROM ns_stock_movements
+              WHERE ref = '${docId}' AND product_id IS NOT NULL GROUP BY 1,2) r
+      WHERE s.product_id = r.product_id AND s.branch_id = r.branch_id`);
+  q(`DELETE FROM ns_journal_entries WHERE ref = '${docId}'`);
+  q(`DELETE FROM ns_stock_movements WHERE ref = '${docId}'`);
+  q(`DELETE FROM ns_invoice_lines WHERE invoice_id = '${docId}'`);
+  q(`UPDATE ns_invoice_docs SET doc_no = NULL WHERE id = '${docId}'`);
+  q(`DELETE FROM ns_invoice_docs WHERE id = '${docId}'`);
+  q(`UPDATE ns_invoice_series SET last = (SELECT COALESCE(MAX(split_part(doc_no,'-',3)::int),0)
+        FROM ns_invoice_docs WHERE org_id = ns_invoice_series.org_id AND kind = ns_invoice_series.kind
+          AND extract(year from coalesce(doc_date, created_at::date))::int = ns_invoice_series.year AND doc_no IS NOT NULL)
+      WHERE org_id = '${org}' AND kind = 'sale'`);
+  console.log('PASS  the probe sale was removed from the demo company');
+} catch (e) { console.log('WARN  probe cleanup failed: ' + String(e).slice(0, 80)); }
 await browser.close();
 console.log(fails ? `\n${fails} CHECK(S) FAILED` : '\nall checks passed');
 process.exit(fails ? 1 : 0);

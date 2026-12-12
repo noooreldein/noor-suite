@@ -5,7 +5,12 @@
  *   BASE=http://127.0.0.1:8088 ANON_KEY=... node scripts/demo-company.mjs
  *
  * The numbers are generated once, in memory, from a seeded random source, so a
- * rerun produces the same company. Every journal entry balances, stock never
+ * rerun produces the same company.
+ *
+ * This company is what a customer opens. Nothing a test, a probe or a debugging
+ * session writes may reach it: if you need a row to prove something, make it in
+ * a throwaway company and delete that company, or clean up after the test the
+ * way tests/e2e/invoice-flow.mjs does. Every journal entry balances, stock never
  * goes negative, and an invoice's collected amount never exceeds its total.
  */
 import crypto from 'node:crypto';
