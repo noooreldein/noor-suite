@@ -88,20 +88,27 @@ jobs:
           set -eu
           set -a; . deploy/.env; set +a
           ANON=$(grep '^ANON_KEY=' deploy/.env | cut -d= -f2-)
+          # the company under test is the owner's company, the one the screens
+          # step signed in to: "the first membership" can be a different company
+          # on a fresh install, and then the seeded rows are invisible to the
+          # owner and the matrix reports the owner as reaching less than it should
+          owner=$(head -1 /tmp/screens-user.txt)
+          ORG=$(docker compose -f deploy/docker-compose.yml exec -T db psql -U postgres -d "$POSTGRES_DB" -tAc \
+            "select m.org_id from ns_members m join auth.users u on u.id=m.user_id where u.email='$owner' limit 1")
+          if [ -z "$ORG" ]; then echo "could not resolve the owner's company from $owner"; exit 1; fi
+          echo "measuring roles in company $ORG (owner $owner)"
           for r in cashier warehouse sales; do
             curl -s -X POST "http://localhost:8080/auth/v1/signup" -H "apikey: $ANON" \
               -H 'content-type: application/json' \
               -d "{\"email\":\"role_$r@noor.test\",\"password\":\"RoleTest12345!\"}" >/dev/null
             uid=$(docker compose -f deploy/docker-compose.yml exec -T db psql -U postgres -d "$POSTGRES_DB" -tAc \
               "select id from auth.users where email='role_$r@noor.test'")
-            org=$(docker compose -f deploy/docker-compose.yml exec -T db psql -U postgres -d "$POSTGRES_DB" -tAc \
-              "select org_id from ns_members order by created_at limit 1")
             docker compose -f deploy/docker-compose.yml exec -T db psql -U postgres -d "$POSTGRES_DB" -q -c \
-              "insert into ns_members (id, org_id, user_id, role) values ('mem_${r}_ci', '$org', '$uid', '$r') on conflict (id) do update set role='$r'"
+              "insert into ns_members (id, org_id, user_id, role) values ('mem_${r}_ci', '$ORG', '$uid', '$r') on conflict (id) do update set role='$r'"
           done
           # the matrix seeds one row per table in this company, measures the
           # roles against real rows, and removes them again
-          ROLE_DOMAIN=noor.test ROLE_ORG=$org SUPABASE_ANON_KEY=$ANON \
+          ROLE_DOMAIN=noor.test ROLE_ORG=$ORG SUPABASE_ANON_KEY=$ANON \
           PSQL_CMD="docker compose -f deploy/docker-compose.yml exec -T db psql -U postgres -d $POSTGRES_DB -qtA" \
             node tests/e2e/role-matrix.mjs http://localhost:8080
 
