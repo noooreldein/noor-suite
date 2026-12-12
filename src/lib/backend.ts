@@ -75,6 +75,7 @@ export async function loadAll(): Promise<DBData | null> {
     if (c === 'leaves') { out[c] = await loadLeaves(); continue; }
     if (c === 'payrollRuns') { out[c] = await loadPayrollRuns(); continue; }
     if (c === 'branches') { out[c] = await loadBranches(); continue; }
+    if (c === 'accounts') { out[c] = await loadAccounts(); continue; }
     if (c === 'shifts') { out[c] = await loadShifts(cap ?? 300); continue; }
     if (ported) {
       // a ported collection can be capped too: notifications are a feed, and a
@@ -460,6 +461,20 @@ export async function loadPayrollRuns(): Promise<any[]> {
     cancelledAt: r.cancelled_at ?? undefined, cancelledBy: r.cancelled_by ?? undefined,
     reversalRef: r.reversal_ref ?? undefined, createdAt: r.created_at,
     lines: byRun.get(r.id) ?? [], rowId: r.id, orgId: r.org_id ?? null,
+  }));
+}
+
+/** The chart of accounts as the app knows it, from ns_led_accounts. The trial
+ *  balance already reads the journal columns, so the chart and the report it
+ *  feeds come from the same side of the port. Account ids repeat across
+ *  companies, so rows are keyed by company and id in the table. */
+export async function loadAccounts(): Promise<any[]> {
+  const { data, error } = await hrScope(sb.from('ns_led_accounts').select('*').order('code'));
+  if (error || !data) return [];
+  return data.map((r: any) => ({
+    id: r.id, code: r.code ?? '', name: r.name ?? '', type: r.acct_type ?? 'asset',
+    parent: r.parent ?? undefined, isGroup: !!r.is_group, opening: Number(r.opening ?? 0),
+    createdAt: r.created_at, rowId: r.id, orgId: r.org_id ?? null,
   }));
 }
 
