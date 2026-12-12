@@ -46,6 +46,10 @@ export async function loadAll(): Promise<DBData | null> {
   for (const c of COLLS) {
     const ported = PORTED[c];
     const cap = LOAD_LIMITS[c];
+    if (c === 'partners') {
+      out[c] = await loadPartners();
+      continue;
+    }
     if (c === 'products') {
       out[c] = await loadCatalog();
       continue;
@@ -307,6 +311,23 @@ export async function loadInvoicesWindow(cap: number, offset = 0): Promise<any[]
  *  keeps a window in memory; the list asks for the next page when it needs it. */
 export async function invoicesPage(offset: number, limit = 100): Promise<any[]> {
   return loadInvoicesWindow(limit, offset);
+}
+
+/** Customers and suppliers as the app knows them, with their totals taken from
+ *  the documents rather than added up in the browser. */
+export async function loadPartners(): Promise<any[]> {
+  const { data, error } = await sb.rpc('ns_partner_list', { p_search: null });
+  if (error || !Array.isArray(data)) return [];
+  return data.map((p: any) => ({
+    ...p,
+    id: p.id,
+    paymentTerms: p.paymentTerms ?? undefined,
+    terms: p.paymentTerms ?? undefined,
+    salesTotal: Number(p.salesTotal ?? 0),
+    outstanding: Number(p.outstanding ?? 0),
+    rowId: p.id,
+    orgId: activeOrg,
+  }));
 }
 
 /** The catalogue as the app knows it: the product row plus its stock, with the

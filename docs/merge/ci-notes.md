@@ -137,3 +137,24 @@ Rules for the next move:
 
 `ns_invoice_save` now raises on a foreign id, and the integration suite asserts
 the victim's row keeps its own values (`total`, `kind`, `secret`).
+
+## The deploy step that makes a migration look like a broken app (2026-12-12)
+
+Adding a function to the schema is not enough. PostgREST reloads its schema
+cache when it receives `NOTIFY pgrst, 'reload schema'`, and it does so
+asynchronously: a request that arrives before the reload finishes is answered
+with `PGRST202` ("could not find the function in the schema cache"). The screen
+shows nothing, the browser console shows a 404, and no server log says anything
+is wrong.
+
+It bit this work twice in one evening: the POS showed no products after the
+catalogue function was added, and the first run of the stock concurrency test
+failed for the same reason.
+
+So the reload is part of the deploy, not a formality:
+- `deploy/migrate.sh` sends the NOTIFY, then polls the PostgREST root until
+  `ns_schema_version` appears in its schema cache, and only then prints "done".
+  If it never appears in 30 seconds it exits non-zero and says to restart
+  PostgREST, because a silent success there is a broken app later.
+- `ns_schema_version()` carries a version string that the schema file bumps, so
+  a deploy can also assert which schema it is actually serving.

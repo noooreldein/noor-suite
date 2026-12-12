@@ -23,4 +23,18 @@ psql -v ON_ERROR_STOP=1 -q -f /noor/20-schema.sql
 echo "migrate: reloading PostgREST schema cache"
 psql -q -c "NOTIFY pgrst, 'reload schema'"
 
-echo "migrate: done"
+# The reload is asynchronous. Until it finishes, PostgREST answers every new
+# function with PGRST202 and the app looks broken with no error in any log — so
+# wait for the marker function to appear in the schema cache before saying done.
+echo "migrate: waiting for PostgREST to see the new schema…"
+i=0
+until curl -fsS "${PGRST_URL:-http://rest:3000}/" 2>/dev/null | grep -q ns_schema_version; do
+  i=$((i + 1))
+  if [ "$i" -gt 30 ]; then
+    echo "migrate: PostgREST never picked up the new schema (30s). The database is migrated; restart PostgREST." >&2
+    exit 1
+  fi
+  sleep 1
+done
+
+echo "migrate: done — PostgREST is serving schema $(psql -tAc 'select public.ns_schema_version()')"

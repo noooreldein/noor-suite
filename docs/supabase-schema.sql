@@ -148,6 +148,16 @@ ALTER TABLE public.ns_invites ENABLE ROW LEVEL SECURITY;
 
 -- RLS helpers (SECURITY DEFINER breaks the policy-recursion cycle: a policy
 -- on ns_members must never query ns_members directly)
+-- A marker the deploy can wait for. PostgREST reloads its schema cache when it
+-- gets the NOTIFY, but asynchronously: a request that arrives before the reload
+-- finishes sees the old cache and fails with PGRST202, which looks like a broken
+-- app and logs nothing. The migrate step polls this function until it answers
+-- with the version the schema file carries.
+CREATE OR REPLACE FUNCTION public.ns_schema_version() RETURNS text
+LANGUAGE sql IMMUTABLE AS $$ SELECT '2026-12-12.1'::text $$;
+REVOKE ALL ON FUNCTION public.ns_schema_version() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.ns_schema_version() TO anon, authenticated;
+
 CREATE OR REPLACE FUNCTION public.ns_my_orgs() RETURNS SETOF text
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
   SELECT org_id FROM public.ns_members WHERE user_id = auth.uid()
