@@ -5,12 +5,18 @@ import type { Settings } from '../types/core';
 import type { DBData } from './db';
 import { DEFAULT_COA } from './accounting';
 
-// Self-hosting: set VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY (see README);
-// the defaults below keep the hosted deployment working.
-const URL: string = (import.meta as any).env?.VITE_SUPABASE_URL || 'https://zcsowvdfdteuiyaybnqm.supabase.co';
-const ANON: string = (import.meta as any).env?.VITE_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inpjc293dmRmZHRldWl5YXlibnFtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE0NzQxNTQsImV4cCI6MjEwNzA1MDE1NH0.2E63rAkbY8zs8kf_5uSftUGhFzDUnlAFBwMWbnDW13Q';
+// Self-hosting: set VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY at build time
+// (see README). There is deliberately no baked-in default: the public demo build
+// used to fall back to a hosted project with its key in the bundle, so a visitor
+// who pressed "sign in" instead of "explore" was talking to that project. A build
+// with no variables is a local-only build, which is what the demo is.
+const URL: string = (import.meta as any).env?.VITE_SUPABASE_URL || '';
+const ANON: string = (import.meta as any).env?.VITE_SUPABASE_ANON_KEY || '';
+export const CLOUD_CONFIGURED = URL !== '' && ANON !== '';
 
-export const sb = createClient(URL, ANON);
+// the client is only pointed at a real project when there is one; a local-only
+// build keeps this placeholder and never makes a request with it
+export const sb = createClient(CLOUD_CONFIGURED ? URL : 'http://localhost:54321', ANON || 'local-only');
 
 export type Mode = 'local' | 'cloud';
 let mode: Mode = 'local';

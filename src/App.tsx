@@ -32,6 +32,10 @@ import { seed } from './seed/seed';
 import { Onboarding } from './components/system/Onboarding';
 import { LockScreen } from './components/system/LockScreen';
 import { AuthScreen } from './components/system/AuthScreen';
+
+/** The public demo build (GitHub Pages) runs on the visitor's own device only:
+ *  no sign-in, no server, and no credentials in the bundle. */
+const PUBLIC_DEMO = (import.meta as any).env?.VITE_PUBLIC_DEMO === '1';
 import * as backend from './lib/backend';
 import { detectConflicts, logSync } from './lib/sync';
 import { ErrorBoundary } from './components/system/ErrorBoundary';
@@ -81,6 +85,9 @@ function Gate() {
   const [auth, setAuth] = useState<'checking' | 'out' | 'in'>('checking');
 
   useEffect(() => {
+    // A public-demo build is guest-only: no session is looked for, so the sign-in
+    // screen cannot appear, and nothing can point at a hosted project.
+    if (PUBLIC_DEMO) { enterLocal(); setAuth('in'); return; }
     (async () => {
     const { data: s } = await backend.getSession();
       if (s.session) {
@@ -146,7 +153,7 @@ function Gate() {
   }, []); // eslint-disable-line
 
   if (auth === 'checking') return null;
-  if (auth === 'out') return <AuthScreen onDone={() => location.reload()} onGuest={() => { localStorage.setItem('ns_guest', '1'); enterLocal(); setAuth('in'); }} />;
+  if (auth === 'out' && !PUBLIC_DEMO) return <AuthScreen onDone={() => location.reload()} onGuest={() => { localStorage.setItem('ns_guest', '1'); enterLocal(); setAuth('in'); }} />;
   if (!data.settings?.companyName) return <Onboarding />;
   if (data.settings?.passwordHash && !unlocked) return <LockScreen onUnlock={() => setUnlocked(true)} />;
   return <Shell />;

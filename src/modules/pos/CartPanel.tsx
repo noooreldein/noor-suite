@@ -68,7 +68,7 @@ export function CartPanel({ cart, setQty, setUnit, clear, shiftOpen, shiftId }: 
     }, 0);
     const jl = saleLines(net, Math.min(paidNow, net), method, cogs);
     if (cashBlocked(jl)) return;
-    runOperation(() => {
+    const done = runOperation(() => {
       const invId = add('invoices', {
       kind: 'sale' as const,
       partnerId: partnerId || data.partners.find(p => p.type === 'customer')?.id || '',
@@ -92,7 +92,7 @@ export function CartPanel({ cart, setQty, setUnit, clear, shiftOpen, shiftId }: 
     });
     setCheckout(false);
     clear();
-    toast(status === 'paid' ? 'تم إتمام البيع ✓' : status === 'partial' ? 'تم البيع — دفعة جزئية مسجلة ✓' : 'تم البيع آجل — مسجل على العميل ✓');
+    done.then(r => { if (r.status === 'applied') toast(status === 'paid' ? 'تم إتمام البيع ✓' : status === 'partial' ? 'تم البيع — دفعة جزئية مسجلة ✓' : 'تم البيع آجل — مسجل على العميل ✓'); });
     printHTML('إيصال بيع', `
       <h1>${data.settings.companyName}</h1><div class="muted">إيصال نقطة بيع</div>
       <table><tbody>${items.map(i => `<tr><td>${i.name} ×${i.qty} ${i.unit ?? ''}</td><td>${num(i.qty * i.price)}</td></tr>`).join('')}</tbody></table>

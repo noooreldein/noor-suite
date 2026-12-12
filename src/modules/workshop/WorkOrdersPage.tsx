@@ -44,7 +44,7 @@ export function WorkOrdersPage() {
     const jl = saleLines(t.total, t.total, 'cash', cogs);
     if (cashBlocked(jl)) return;
     const invId = `inv_${Date.now().toString(36)}`;
-    runOperation(() => {
+    const done = runOperation(() => {
       add('invoices', {
         id: invId, kind: 'sale', partnerId: wo.customerId, date: today(), status: 'paid',
         dueDate: dueDateFor(today(), Number(data.partners.find((p: any) => p.id === wo.customerId)?.paymentTerms ?? 14)),
@@ -61,7 +61,7 @@ export function WorkOrdersPage() {
       add('journals', { date: today(), note: `أمر تشغيل #${wo.number}`, ref: invId, source: 'sale', lines: jl });
       update('workOrders', wo.id, { status: 'delivered', invoiceId: invId, deliveredAt: new Date().toISOString(), total: t.total, vat: t.vat, subtotal: t.subtotal });
     });
-    toast(`تم التسليم وإصدار الفاتورة #${wo.number} بمبلغ ${money(t.total)} ${cur} ✓`);
+    done.then(r => { if (r.status === 'applied') toast(`تم التسليم وإصدار الفاتورة #${wo.number} بمبلغ ${money(t.total)} ${cur} ✓`); });
   };
 
   return (

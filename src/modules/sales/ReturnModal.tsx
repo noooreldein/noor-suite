@@ -35,7 +35,7 @@ export function ReturnModal({ invoiceId, onClose }: { invoiceId: string; onClose
     }, 0);
     const jl = returnLines(total, false, cogs);
     if (cashBlocked(jl)) return;
-    runOperation(() => {
+    const done = runOperation(() => {
       const retId = add('invoices', {
       kind: 'return', originalId: invoiceId, partnerId: inv.partnerId, date: today(),
       items: picked.map((l: any) => ({ productId: l.productId, name: l.name, qty: l.q, price: l.price })),
@@ -49,7 +49,7 @@ export function ReturnModal({ invoiceId, onClose }: { invoiceId: string; onClose
     });
     add('journals', { date: today(), note: 'مرتجع مبيعات', ref: retId, source: 'return', lines: jl });
     });
-    toast(`تم تسجيل المرتجع (${money(total)} ج.م) والكميات رجعت للمخزون ✓`);
+    done.then(r => { if (r.status === 'applied') toast(`تم تسجيل المرتجع (${money(total)} ج.م) والكميات رجعت للمخزون ✓`); });
     onClose();
   };
 

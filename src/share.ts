@@ -3,7 +3,7 @@
  * whole credential. The viewer gives their name before the document is shown,
  * and the approval is recorded against the revision they were given.
  */
-const URL_ = (import.meta as any).env?.VITE_SUPABASE_URL || 'https://zcsowvdfdteuiyaybnqm.supabase.co';
+const URL_ = (import.meta as any).env?.VITE_SUPABASE_URL || '';
 const ANON = (import.meta as any).env?.VITE_SUPABASE_ANON_KEY || '';
 
 const root = document.getElementById('app')!;

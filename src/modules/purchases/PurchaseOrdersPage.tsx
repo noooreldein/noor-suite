@@ -67,7 +67,7 @@ export function PurchaseOrdersPage() {
 
   const receive = (po: any) => {
     if (cashBlocked(purchaseLines(po.total, 0))) return;
-    runOperation(() => {
+    const done = runOperation(() => {
       const rcvId = add('invoices', {
       kind: 'purchase', partnerId: po.supplierId, date: today(),
       items: po.items.map((i: any) => ({
@@ -85,7 +85,7 @@ export function PurchaseOrdersPage() {
     add('journals', { date: today(), note: `استلام أمر شراء #${po.number}`, ref: rcvId, source: 'purchase', lines: purchaseLines(po.total, 0) });
     update('purchaseOrders', po.id, { status: 'received' });
     });
-    toast(`تم استلام أمر الشراء #${po.number} — المخزون اتحدث ✓`);
+    done.then(r => { if (r.status === 'applied') toast(`تم استلام أمر الشراء #${po.number} — المخزون اتحدث ✓`); });
   };
 
   // supplier price comparison for a product (from past purchase invoices)

@@ -24,6 +24,9 @@ jobs:
       - run: npm ci
       - run: npm test -- --run
       - run: npm run build
+        env:
+          # the public build is guest-only: no sign-in, no server, no credentials
+          VITE_PUBLIC_DEMO: '1'
       - uses: actions/upload-pages-artifact@v3
         with: { path: dist }
 

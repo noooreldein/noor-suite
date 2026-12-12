@@ -52,7 +52,7 @@ export function InvoiceFormModal({ kind, onClose }: { kind: 'sale' | 'purchase';
       ? saleLines(total, status === 'paid' ? total : 0, status === 'paid' ? 'cash' : 'credit', cogs)
       : purchaseLines(total, status === 'paid' ? total : 0);
     if (cashBlocked(jl)) return;
-    runOperation(() => {
+    const done = runOperation(() => {
       const invId = add('invoices', {
       kind, partnerId, date, status, branchId: kind === 'sale' ? branch : undefined,
       // a sale on credit falls due 14 days after issue unless the customer has
@@ -81,7 +81,7 @@ export function InvoiceFormModal({ kind, onClose }: { kind: 'sale' | 'purchase';
       ? { date, note: 'فاتورة مبيعات', ref: invId, source: 'sale', lines: jl }
       : { date, note: 'فاتورة مشتريات', ref: invId, source: 'purchase', lines: jl });
     });
-    toast('تم إصدار الفاتورة ✓');
+    done.then(r => { if (r.status === 'applied') toast('تم إصدار الفاتورة ✓'); });
     onClose();
   };
 
