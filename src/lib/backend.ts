@@ -76,6 +76,7 @@ export async function loadAll(): Promise<DBData | null> {
     if (c === 'payrollRuns') { out[c] = await loadPayrollRuns(); continue; }
     if (c === 'branches') { out[c] = await loadBranches(); continue; }
     if (c === 'accounts') { out[c] = await loadAccounts(); continue; }
+    if (c === 'leads') { out[c] = await loadLeads(); continue; }
     if (c === 'shifts') { out[c] = await loadShifts(cap ?? 300); continue; }
     if (ported) {
       // a ported collection can be capped too: notifications are a feed, and a
@@ -461,6 +462,17 @@ export async function loadPayrollRuns(): Promise<any[]> {
     cancelledAt: r.cancelled_at ?? undefined, cancelledBy: r.cancelled_by ?? undefined,
     reversalRef: r.reversal_ref ?? undefined, createdAt: r.created_at,
     lines: byRun.get(r.id) ?? [], rowId: r.id, orgId: r.org_id ?? null,
+  }));
+}
+
+/** Leads as the app knows them, from ns_crm_leads. */
+export async function loadLeads(): Promise<any[]> {
+  const { data, error } = await hrScope(sb.from('ns_crm_leads').select('*').order('created_at', { ascending: false }));
+  if (error || !data) return [];
+  return data.map((r: any) => ({
+    id: r.id, name: r.name ?? '', company: r.company ?? '', phone: r.phone ?? '',
+    stage: r.stage ?? 'new', value: Number(r.value ?? 0), notes: r.notes ?? '',
+    createdAt: r.created_at, rowId: r.id, orgId: r.org_id ?? null,
   }));
 }
 
