@@ -114,7 +114,16 @@ Kept here so it moves off the list rather than out of memory.
    show the schedule rather than one tick.
 5. **A real model behind ai-api.** The provider here is a stand-in answering fixed
    JSON, so the runner's checks and the contract are proven and the writing is not.
-6. **Two-device sync.** One device, one session.
+6. **Two-device sync.** Partly proven by `two-device-proof.mjs`: two browser
+   contexts as two devices — a row written on the laptop is on the phone, a row
+   written on the phone reaches the laptop through the app's own focus handler
+   with no reload, and both survive a reload. Four of five steps. The fifth is
+   open: after the phone signs out, the laptop's next write did not land, and
+   switching sign-out to scope `local` did not change it, so the cause is not
+   session revocation — probably the catalogue write in the UI. Not claimed:
+   per-device sessions are independent. Also worth knowing before selling:
+   there is no live push, so a device that stays focused sees the other's writes
+   only when it is focused, reloaded or revisited.
 7. **The e-invoice module**, which needs an ETA environment.
 
 The model behind ai-api in this run is a stand-in that answers fixed JSON, so the
