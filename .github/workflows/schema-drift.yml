@@ -14,6 +14,7 @@ on:
       - 'docs/merge/port/**'
       - 'tests/sql/schema-drift.sh'
       - 'tests/sql/purchase-order-function.sh'
+      - 'tests/sql/parent-references.sh'
       - '.github/workflows/schema-drift.yml'
   workflow_dispatch:
 
@@ -54,3 +55,5 @@ jobs:
         run: sh tests/sql/schema-drift.sh
       - name: The purchase order function refuses the wrong orders and keeps the right one
         run: sh tests/sql/purchase-order-function.sh
+      - name: Deleting a parent does not orphan its children
+        run: sh tests/sql/parent-references.sh

@@ -5652,6 +5652,13 @@ CREATE INDEX ns_business_goals_status_idx ON public.ns_business_goals USING btre
 
 
 --
+-- Name: ns_business_partners_id_org_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ns_business_partners_id_org_key ON public.ns_business_partners USING btree (id, org_id);
+
+
+--
 -- Name: ns_business_partners_org_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -5677,6 +5684,13 @@ CREATE INDEX ns_business_profiles_created_by_idx ON public.ns_business_profiles 
 --
 
 CREATE INDEX ns_business_profiles_org_id_idx ON public.ns_business_profiles USING btree (org_id);
+
+
+--
+-- Name: ns_catalog_products_id_org_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ns_catalog_products_id_org_key ON public.ns_catalog_products USING btree (id, org_id);
 
 
 --
@@ -5712,6 +5726,13 @@ CREATE INDEX ns_files_org ON public.ns_files USING btree (org_id, created_at DES
 --
 
 CREATE INDEX ns_hr_advances_org_idx ON public.ns_hr_advances USING btree (org_id, employee_id);
+
+
+--
+-- Name: ns_hr_employees_id_org_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ns_hr_employees_id_org_key ON public.ns_hr_employees USING btree (id, org_id);
 
 
 --
@@ -6670,7 +6691,7 @@ CREATE CONSTRAINT TRIGGER ns_shifts_ref_guard AFTER INSERT OR UPDATE ON public.n
 -- Name: ns_stock_movements ns_stock_movements_typed_ref_guard; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER ns_stock_movements_typed_ref_guard BEFORE INSERT OR UPDATE ON public.ns_stock_movements FOR EACH ROW EXECUTE FUNCTION public.ns_typed_ref_guard('product_id:ns_products,branch_id:ns_op_branches');
+CREATE TRIGGER ns_stock_movements_typed_ref_guard BEFORE INSERT OR UPDATE ON public.ns_stock_movements FOR EACH ROW EXECUTE FUNCTION public.ns_typed_ref_guard('product_id:ns_catalog_products');
 
 
 --
@@ -6873,7 +6894,7 @@ CREATE TRIGGER ns_touch BEFORE UPDATE ON public.ns_work_orders FOR EACH ROW EXEC
 -- Name: ns_wo_work_orders ns_wo_work_orders_typed_ref_guard; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER ns_wo_work_orders_typed_ref_guard BEFORE INSERT OR UPDATE ON public.ns_wo_work_orders FOR EACH ROW EXECUTE FUNCTION public.ns_typed_ref_guard('customer_id:ns_partners');
+CREATE TRIGGER ns_wo_work_orders_typed_ref_guard BEFORE INSERT OR UPDATE ON public.ns_wo_work_orders FOR EACH ROW EXECUTE FUNCTION public.ns_typed_ref_guard('customer_id:ns_business_partners');
 
 
 --
@@ -6895,6 +6916,30 @@ CREATE TRIGGER ns_work_orders_misc_unsync_trg AFTER DELETE ON public.ns_work_ord
 --
 
 CREATE CONSTRAINT TRIGGER ns_work_orders_ref_guard AFTER INSERT OR UPDATE ON public.ns_work_orders DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ns_jsonb_ref_guard('partnerId:ns_partners,invoiceId:ns_invoices');
+
+
+--
+-- Name: ns_hr_advances ns_hr_advances_employee_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_hr_advances
+    ADD CONSTRAINT ns_hr_advances_employee_fk FOREIGN KEY (employee_id, org_id) REFERENCES public.ns_hr_employees(id, org_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: ns_hr_leaves ns_hr_leaves_employee_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_hr_leaves
+    ADD CONSTRAINT ns_hr_leaves_employee_fk FOREIGN KEY (employee_id, org_id) REFERENCES public.ns_hr_employees(id, org_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: ns_hr_payroll_lines ns_hr_payroll_lines_employee_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_hr_payroll_lines
+    ADD CONSTRAINT ns_hr_payroll_lines_employee_fk FOREIGN KEY (employee_id, org_id) REFERENCES public.ns_hr_employees(id, org_id) ON DELETE RESTRICT;
 
 
 --
@@ -6930,6 +6975,14 @@ ALTER TABLE ONLY public.ns_members
 
 
 --
+-- Name: ns_purchase_order_docs ns_purchase_order_docs_supplier_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_purchase_order_docs
+    ADD CONSTRAINT ns_purchase_order_docs_supplier_fk FOREIGN KEY (supplier_id, org_id) REFERENCES public.ns_business_partners(id, org_id) ON DELETE RESTRICT;
+
+
+--
 -- Name: ns_purchase_order_lines ns_purchase_order_lines_order_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -6951,6 +7004,22 @@ ALTER TABLE ONLY public.ns_quotations
 
 ALTER TABLE ONLY public.ns_share_approvals
     ADD CONSTRAINT ns_share_approvals_link_id_fkey FOREIGN KEY (link_id) REFERENCES public.ns_share_links(id) ON DELETE CASCADE;
+
+
+--
+-- Name: ns_stock_movements ns_stock_movements_product_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_stock_movements
+    ADD CONSTRAINT ns_stock_movements_product_fk FOREIGN KEY (product_id, org_id) REFERENCES public.ns_catalog_products(id, org_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: ns_wo_work_orders ns_wo_work_orders_customer_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_wo_work_orders
+    ADD CONSTRAINT ns_wo_work_orders_customer_fk FOREIGN KEY (customer_id, org_id) REFERENCES public.ns_business_partners(id, org_id) ON DELETE RESTRICT;
 
 
 --
