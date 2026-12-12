@@ -2,10 +2,20 @@
 .shell { display: flex; min-height: 100vh; }
 .sidebar { width: 232px; background: var(--sidebar); color: #94a3b8; display: flex; flex-direction: column; position: fixed; top: 0; bottom: 0; inset-inline-end: 0; z-index: 50; padding: 18px 12px; }
 .main-area { flex: 1; margin-inline-end: 232px; padding: 0 26px 50px; }
+/* Phones: the sidebar is off-canvas, not merely shifted.
+   It is pinned with inset-inline-end, which is the LEFT edge in Arabic, so the
+   old translateX(100%) moved it 232px to the right — still on screen, over the
+   cards, at any phone width. Closed means gone from the layout; open means it
+   overlays at a readable width and the burger (which sits above it) closes it. */
 @media (max-width: 900px) {
-  .sidebar { transform: translateX(100%); transition: .25s; }
-  .sidebar.open { transform: none; }
-  .main-area { margin-inline-end: 0; padding: 0 14px 50px; }
+  .sidebar { display: none; }
+  .sidebar.open { display: flex; width: min(84vw, 300px); box-shadow: 0 0 40px rgba(15,23,42,.35); }
+  .main-area { margin-inline-end: 0; padding: 0 14px 70px; }
+  .modal { max-width: calc(100vw - 16px); padding: 16px; }
+  .card { overflow-x: auto; }
+  .card-body { padding: 14px; }
+  .toolbar > * { min-width: 0; }
+  .searchbox { max-width: none; }
 }
 
 .brand { display: flex; gap: 10px; align-items: center; padding: 10px 10px 18px; }
