@@ -181,6 +181,36 @@ line('an invoice naming a partner that does not exist is refused', !orphanInvoic
 const orphanLead = await rest('ns_leads', A.token, { method: 'POST', body: JSON.stringify({ id: crypto.randomUUID(), org_id: orgA, data: { partnerId: crypto.randomUUID(), stage: 'new', value: 1000 } }) });
 line('a lead naming a partner that does not exist is refused', !orphanLead.ok && String(orphanLead.body?.message || '').includes('_ref_guard'), `${orphanLead.status} ${String(orphanLead.body?.message || '').slice(0, 90)}`);
 
+// --- files: the real door, the real bucket
+const pdf = Buffer.from('%PDF-1.4\n% an invoice for company A\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
+const upload = await j(`${GW}/files?org=${orgA}&name=invoice-1041.pdf&ref=inv-1041`, {
+  method: 'POST', headers: { authorization: `Bearer ${A.token}`, 'content-type': 'application/pdf' }, body: pdf,
+});
+line('company A uploads a PDF through the files door', upload.status === 201 && Boolean(upload.body?.id), `${upload.status} ${upload.body?.id ?? ''} ${upload.body?.size ?? ''} bytes`);
+const fileId = upload.body?.id;
+
+if (fileId) {
+  const dl = await fetch(`${GW}/files/${fileId}`, { headers: { authorization: `Bearer ${A.token}` } });
+  const bytes = Buffer.from(await dl.arrayBuffer());
+  line('company A downloads its own file, byte for byte', dl.status === 200 && bytes.equals(pdf), `${dl.status} ${bytes.length} bytes`);
+
+  const asB = await fetch(`${GW}/files/${fileId}`, { headers: { authorization: `Bearer ${B.token}` } });
+  line('company B cannot download company A\'s file', asB.status === 404, `status ${asB.status}`);
+
+  const stored = await rest(`ns_files?id=eq.${fileId}&select=id,org_id,key,size`, A.token);
+  line('the file row is in the database under A\'s org', Array.isArray(stored.body) && stored.body[0]?.org_id === orgA, JSON.stringify(stored.body?.[0] ?? {}).slice(0, 120));
+}
+
+const noAuth = await j(`${GW}/files?org=${orgA}&name=x.pdf`, { method: 'POST', headers: { 'content-type': 'application/pdf' }, body: Buffer.from('x') });
+line('an upload with no session is refused', noAuth.status === 401, `status ${noAuth.status}`);
+
+const wrongOrgUpload = await j(`${GW}/files?org=${orgA}&name=x.pdf`, { method: 'POST', headers: { authorization: `Bearer ${B.token}`, 'content-type': 'application/pdf' }, body: Buffer.from('x') });
+line('company B cannot upload into company A', wrongOrgUpload.status === 403, `status ${wrongOrgUpload.status}`);
+
+const big = Buffer.alloc(11 * 1024 * 1024, 1);
+const tooBig = await j(`${GW}/files?org=${orgA}&name=big.pdf`, { method: 'POST', headers: { authorization: `Bearer ${A.token}`, 'content-type': 'application/pdf' }, body: big });
+line('an upload over the size cap is refused', tooBig.status === 413, `status ${tooBig.status} ${JSON.stringify(tooBig.body).slice(0, 80)}`);
+
 fs.writeFileSync('/tmp/cloud-proof.txt', out.join('\n') + '\n');
 fs.writeFileSync('/tmp/cloud-proof.json', JSON.stringify({ A: A.email, B: B.email, orgA, orgB, projectId, quote: quote ?? null }, null, 2));
 const failed = out.filter((l) => l.startsWith('FAIL')).length;
