@@ -22,6 +22,7 @@ export const NAV_ROLES: Record<string, Role[] | null> = {
   hr: ['owner', 'manager'],
   workshop: ['owner', 'manager', 'sales', 'warehouse'],
   projects: ['owner', 'manager'],
+  analysis: ['owner', 'manager'],
   accounting: ['owner', 'manager', 'accountant'],
   reports: ['owner', 'manager', 'accountant'],
   bi: ['owner', 'manager', 'accountant'],

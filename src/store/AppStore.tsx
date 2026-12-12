@@ -21,6 +21,13 @@ interface StoreCtx {
   /** Blocks an entry that would take cash (1101) or bank (1102) below zero. */
   cashBlocked: (lines: JLine[]) => boolean;
   update: (col: Collection, id: string, patch: any) => void;
+  /** Merge several rows of one collection by id against the live state.
+   *  `update` computes its merge from the render snapshot, so a caller that
+   *  writes a burst of rows from one async loop (the analysis chain writes nine
+   *  agent rows in a row) would read a stale snapshot and silently drop every
+   *  patch after the first. This applies the whole burst in one functional
+   *  update, then sends each row to the cloud the same way `update` does. */
+  patchMany: (col: Collection, rows: any[]) => void;
   remove: (col: Collection, id: string) => void;
   toasts: Toast[];
   toast: (msg: string, kind?: 'ok' | 'err') => void;
@@ -255,6 +262,22 @@ export function AppStoreProvider({ children, seedFn }: { children: React.ReactNo
     setTimeout(() => setToasts(t => t.filter(x => x.id !== id)), 2800);
   }, []);
 
+  const patchMany = useCallback((col: Collection, rows: any[]) => {
+    if (!rows || !rows.length) return;
+    const byId = new Map(rows.map((r: any) => [r.id, r]));
+    commit(d => {
+      const current = (d as any)[col] ?? [];
+      return { ...d, [col]: current.map((r: any) => byId.has(r.id) ? { ...r, ...byId.get(r.id), updatedAt: new Date().toISOString() } : r) };
+    });
+    if (backend.getMode() === 'cloud') {
+      rows.forEach((row: any) => {
+        const write = backend.PORTED[col] ? backend.updateRow(col as any, row.id, row) : backend.upsert(col as any, row);
+        write.then(ok => { if (!ok) toast('تعذر الحفظ السحابي — سيُعاد تلقائيًا عند الاتصال', 'err'); else signalWrite(); });
+      });
+    }
+  }, [commit, toast, signalWrite]);
+
+
   /** Refuse a posting that would drive cash or bank negative. Callers run this
    * BEFORE any other mutation in the same operation, so a blocked entry leaves
    * no half-posted invoice or stock move behind. */
@@ -278,8 +301,8 @@ export function AppStoreProvider({ children, seedFn }: { children: React.ReactNo
 
   const value = useMemo(() => ({
     data, settings: data.settings, setSettings, add, update, remove, cashBlocked,
-    toasts, toast, loadFailures, setLoadFailures, reseed, exportAll, importAll, ingest, append, appendMany, enterCloud, enterLocal, branch, setBranch, runOperation,
-  }), [data, setSettings, add, update, remove, cashBlocked, toasts, toast, loadFailures, reseed, exportAll, importAll, ingest, append, appendMany, enterCloud, enterLocal, branch, setBranch, runOperation]);
+    toasts, toast, loadFailures, setLoadFailures, reseed, exportAll, importAll, ingest, append, appendMany, patchMany, enterCloud, enterLocal, branch, setBranch, runOperation,
+  }), [data, setSettings, add, update, patchMany, remove, cashBlocked, toasts, toast, loadFailures, reseed, exportAll, importAll, ingest, append, appendMany, enterCloud, enterLocal, branch, setBranch, runOperation]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

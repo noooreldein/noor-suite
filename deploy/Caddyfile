@@ -25,6 +25,12 @@
 		reverse_proxy {$FILES_UPSTREAM:files-api:8090}
 	}
 
+	# the model runner: same origin as the app, so there is no CORS setup and no
+	# key in the browser. /ai/health answers whether a provider is configured.
+	handle /ai/* {
+		reverse_proxy {$AI_UPSTREAM:ai-api:8091}
+	}
+
 	handle {
 		try_files {path} /index.html
 		file_server

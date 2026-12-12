@@ -17,8 +17,8 @@ let mode: Mode = 'local';
 export const getMode = () => mode;
 export const setMode = (m: Mode) => { mode = m; };
 
-export type Coll = 'products' | 'partners' | 'invoices' | 'leads' | 'employees' | 'attendance' | 'tasks' | 'ledger' | 'purchaseOrders' | 'notifications' | 'stockMoves' | 'shifts' | 'accounts' | 'journals' | 'branches' | 'companySettings' | 'payrollRuns' | 'advances' | 'leaves' | 'activity' | 'workOrders' | 'quotations' | 'projects' | 'files' | 'reminders';
-const COLLS: Coll[] = ['products', 'partners', 'invoices', 'leads', 'employees', 'attendance', 'tasks', 'ledger', 'purchaseOrders', 'notifications', 'stockMoves', 'shifts', 'accounts', 'journals', 'branches', 'companySettings', 'payrollRuns', 'advances', 'leaves', 'activity', 'workOrders', 'quotations', 'projects', 'files', 'reminders'];
+export type Coll = 'products' | 'partners' | 'invoices' | 'leads' | 'employees' | 'attendance' | 'tasks' | 'ledger' | 'purchaseOrders' | 'notifications' | 'stockMoves' | 'shifts' | 'accounts' | 'journals' | 'branches' | 'companySettings' | 'payrollRuns' | 'advances' | 'leaves' | 'activity' | 'workOrders' | 'quotations' | 'projects' | 'files' | 'reminders' | 'analysisRuns' | 'blueprints';
+const COLLS: Coll[] = ['products', 'partners', 'invoices', 'leads', 'employees', 'attendance', 'tasks', 'ledger', 'purchaseOrders', 'notifications', 'stockMoves', 'shifts', 'accounts', 'journals', 'branches', 'companySettings', 'payrollRuns', 'advances', 'leaves', 'activity', 'workOrders', 'quotations', 'projects', 'files', 'reminders', 'analysisRuns', 'blueprints'];
 
 export type Role = 'owner' | 'manager' | 'accountant' | 'cashier' | 'warehouse' | 'sales';
 export interface OrgInfo { id: string; name: string; role: Role; }
@@ -52,7 +52,7 @@ export const FAILURE_LABELS: Partial<Record<Coll, string>> = {
   notifications: 'التنبيهات', stockMoves: 'حركات المخزون', shifts: 'الورديات', accounts: 'الحسابات',
   journals: 'القيود', branches: 'الفروع', companySettings: 'إعدادات الشركة', activity: 'سجل النشاط',
   workOrders: 'أوامر التشغيل', quotations: 'عروض الأسعار', projects: 'المشاريع', files: 'الملفات',
-  reminders: 'التذكيرات',
+  reminders: 'التذكيرات', analysisRuns: 'تشغيل الوكلاء', blueprints: 'مخططات الأعمال',
 };
 
 export async function loadAll(): Promise<DBData | null> {
@@ -229,6 +229,45 @@ export const PORTED: Partial<Record<Coll, PortedShape>> = {
     }),
     fromRow: r => ({ id: r.id, title: r.title, body: r.message ?? '', read: !!r.read,
       kind: r.type ?? undefined, createdAt: r.created_date }),
+  },
+  /* The analysis engine's two collections. `output` is stored as text (the
+     normalised AgentOutput, JSON-encoded) because that is how the engine hands
+     it over and how the page reads it back; the blueprint's structured parts
+     are jsonb columns and arrive as objects. */
+  analysisRuns: {
+    table: 'ns_analysis_runs',
+    orderCol: 'order',
+    toRow: (e, uid) => ({
+      id: e.id, org_id: activeOrg, created_by_user_id: uid,
+      project_id: e.project_id, agent_id: e.agent_id, agent_name: e.agent_name ?? e.agent_id,
+      order: e.order ?? 1, status: e.status ?? 'pending', attempts: e.attempts ?? 0,
+      depends_on: e.depends_on ?? [], summary: e.summary ?? null, output: e.output ?? null,
+      error: e.error ?? null, started_at: e.started_at ?? null, completed_at: e.completed_at ?? null,
+    }),
+    fromRow: r => ({ id: r.id, project_id: r.project_id, agent_id: r.agent_id, agent_name: r.agent_name,
+      order: Number(r.order || 1), status: r.status, attempts: Number(r.attempts || 0),
+      depends_on: r.depends_on ?? [], summary: r.summary, output: r.output, error: r.error,
+      started_at: r.started_at, completed_at: r.completed_at, created_at: r.created_at }),
+  },
+  blueprints: {
+    table: 'ns_blueprints',
+    toRow: (e, uid) => ({
+      id: e.id, org_id: activeOrg, created_by_user_id: uid, project_id: e.project_id,
+      title: e.title ?? '', language: e.language ?? 'ar', version: e.version ?? 1,
+      status: e.status ?? 'draft', executive_summary: e.executive_summary ?? '',
+      confidence: e.confidence ?? 'medium', limitations: e.limitations ?? '',
+      assumptions: e.assumptions ?? [], sections: e.sections ?? [],
+      financial_scenarios: e.financial_scenarios ?? [], roadmap: e.roadmap ?? [],
+      recommended_services: e.recommended_services ?? [], sources: e.sources ?? [],
+      reviewed_by: e.reviewed_by ?? null, reviewed_at: e.reviewed_at ?? null, review_note: e.review_note ?? null,
+    }),
+    fromRow: r => ({ id: r.id, project_id: r.project_id, title: r.title, language: r.language,
+      version: Number(r.version || 1), status: r.status, executive_summary: r.executive_summary,
+      confidence: r.confidence, limitations: r.limitations, assumptions: r.assumptions ?? [],
+      sections: r.sections ?? [], financial_scenarios: r.financial_scenarios ?? [],
+      roadmap: r.roadmap ?? [], recommended_services: r.recommended_services ?? [],
+      sources: r.sources ?? [], reviewed_by: r.reviewed_by, reviewed_at: r.reviewed_at,
+      review_note: r.review_note, created_at: r.created_at }),
   },
 };
 
