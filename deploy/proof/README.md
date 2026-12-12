@@ -80,9 +80,10 @@ Kept here so it moves off the list rather than out of memory.
    ns_invoices.id text, which would have failed the first reminder the scheduler
    writes; 035 makes it text and adds ns_invoice_reminders_invoice_in_org, which
    names itself in the error. Every other reference column agrees.
-   Note for the scheduler: ns_invoice_reminders' write policy is closed to app
-   users (`WITH CHECK false`), so reminders are written by the scheduler's own
-   role, not by a signed-in user.
+   Correcting an earlier note here: ns_invoice_reminders is not the scheduler's
+   table. Nothing in src/ writes it; the scheduler writes ns_reminders, which is
+   typed. ns_invoice_reminders is closed to app users (`WITH CHECK false`) and
+   appears unused — worth deleting or wiring, but it is not a live path.
 3. ~~The licence gate and the module lock.~~ Proven by `gate-proof.mjs`, 8 of 8,
    against the real `deploy/gate/server.mjs` serving the real build. An
    unlicensed copy answers a page request with the activation screen and its own
@@ -98,8 +99,19 @@ Kept here so it moves off the list rather than out of memory.
    `/rest/v1` share one origin the way `docker-compose.gate.yml` arranges.
    Not covered: the Cloudflare licence service itself, `provision.sh` on a real
    host, and the TLS path through Caddy.
-4. **The reminders scheduler.** `deploy/reminders.sh` calling `ns_run_reminders`
-   was not run.
+4. ~~The reminders scheduler.~~ Proven by `reminders-proof.mjs`, 4 of 4, which
+   runs `deploy/reminders.sh` itself: it finds the function, one overdue sale
+   invoice produces exactly one reminder and one notification, a second run the
+   same day produces nothing, and the notification appears in the app's bell in
+   Arabic with the customer's amount. It found a defect in the guard work while
+   doing it: 029 attached the JSONB reference guard to ns_reminders, which is a
+   typed table with no `data` column, so every reminder insert failed with
+   "record \"new\" has no field \"data\"". 036 makes the guard read the document
+   through to_jsonb(NEW) so a typed table skips it, drops the wrong trigger, and
+   ties ns_reminders.invoice_id to ns_invoice_docs properly. A guard that cannot
+   read the document must not be the thing that fails.
+   Not covered: the container's restart behaviour, and an interval long enough to
+   show the schedule rather than one tick.
 5. **A real model behind ai-api.** The provider here is a stand-in answering fixed
    JSON, so the runner's checks and the contract are proven and the writing is not.
 6. **Two-device sync.** One device, one session.

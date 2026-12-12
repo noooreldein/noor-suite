@@ -43,3 +43,5 @@ BEGIN
   END IF;
   RETURN NEW;
 END $$;
+
+COMMIT;
