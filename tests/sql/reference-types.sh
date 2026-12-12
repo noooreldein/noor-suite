@@ -1,61 +1,77 @@
 #!/bin/sh
-# Does every reference column agree with the id it names?
+# Does every column that names a row in another table hold the same type as that
+# row's id?
 #
-#   PGHOST=... PGUSER=... sh tests/sql/reference-types.sh
+#   PGDATABASE=... sh tests/sql/reference-types.sh
 #
-# A row that names another row is only as good as the two columns' types. When a
-# child column is uuid and the parent's id is text, the database will not tie
-# them, and the first write that crosses the two fails with an operator error
-# that reads like a bug in the writer — which is exactly how
-# ns_blueprints.project_id and ns_invoice_reminders.invoice_id were found.
+# Two columns in this schema already disagreed and nobody noticed until a write
+# failed in production-shaped conditions: ns_analysis_runs.project_id was text
+# against ns_projects.id uuid (every blueprint save came back 42883, from a guard
+# that compared `p.id::text = NEW.project_id` and was right for one table and
+# wrong for the other), and ns_invoice_reminders.invoice_id was uuid against
+# ns_invoices.id text (the first reminder the scheduler writes would have failed).
+# A reference whose two ends disagree does not fail at migration time. It fails at
+# the moment a customer writes the row, which is the worst time to find out.
 #
-# The map is explicit on purpose: the app names its references in its own code,
-# and guessing the parent from the column name (project_id -> ns_projects) misses
-# every table whose name is not the column's plural.
+# Run this against a database built from the dump plus every migration — that is
+# the schema a customer gets, not the one in anybody's head.
 set -eu
+: "${PGDATABASE:?set PGDATABASE to the database built from the dump and the migrations}"
 
-fail=0
+echo "reference-types: every *_id column against the id of the table it names"
 
-check() {
-  child=$1; col=$2; parent=$3
-  got=$(psql -qtA -c "
-    SELECT c.data_type || ' vs ' || p.data_type || CASE WHEN c.data_type = p.data_type THEN ' ok' ELSE ' MISMATCH' END
-    FROM information_schema.columns c
-    JOIN information_schema.columns p
-      ON p.table_schema = 'public' AND p.table_name = '$parent' AND p.column_name = 'id'
-    WHERE c.table_schema = 'public' AND c.table_name = '$child' AND c.column_name = '$col'
-      AND c.data_type <> p.data_type
-    LIMIT 1")
-  if [ -n "$got" ]; then
-    echo "reference-types: $child.$col -> $parent.id  $got"
-    fail=1
-  fi
-}
+BAD=$(psql -qtA -v ON_ERROR_STOP=1 <<'SQL'
+WITH pairs AS (
+  SELECT c.table_name || '.' || c.column_name AS col,
+         c.data_type AS col_type, p.table_name || '.id' AS ref, p.data_type AS ref_type
+  FROM information_schema.columns c
+  JOIN information_schema.columns p
+    ON p.table_schema = 'public'
+   AND p.column_name = 'id'
+   AND p.table_name LIKE 'ns\_%'
+   AND p.table_name IN (
+         'ns_' || regexp_replace(c.column_name, '_id$', '') || 's',
+         'ns_' || regexp_replace(c.column_name, '_id$', ''))
+  WHERE c.table_schema = 'public'
+    AND c.table_name LIKE 'ns\_%'
+    AND c.column_name LIKE '%\_id'
+    -- the auth and tenancy columns are compared by row security, not by a join
+    AND c.column_name NOT IN ('org_id', 'user_id', 'created_by_user_id', 'owner_user_id',
+                              'sent_by_user_id', 'approved_by_user_id', 'decided_by_user_id')
+    AND c.data_type <> p.data_type
+),
+-- The one pair allowed to disagree, and only while its guard is there to absorb
+-- it: ns_analysis_runs.project_id stays text because the app PATCHes it as a
+-- JSON string and a uuid column rejects that with 42804, so the guard from 034
+-- compares both sides as text instead. If that function ever loses the cast,
+-- this exception stops applying and the check fails.
+allowed AS (
+  SELECT 'ns_analysis_runs.project_id' AS col
+  WHERE EXISTS (
+    SELECT 1 FROM pg_proc pr
+    WHERE pr.proname = 'ns_analysis_project_guard'
+      AND pr.prosrc LIKE '%project_id::text%'
+  )
+)
+SELECT col || ' is ' || col_type || ' but ' || ref || ' is ' || ref_type
+FROM pairs
+WHERE col NOT IN (SELECT col FROM allowed)
+ORDER BY 1;
+SQL
+)
 
-# staff
-check ns_hr_leaves        employee_id  ns_hr_employees
-check ns_hr_advances      employee_id  ns_hr_employees
-check ns_hr_payroll_lines employee_id  ns_hr_employees
-# stock and sales
-check ns_stock_movements  product_id   ns_products
-check ns_stock_movements  branch_id    ns_op_branches
-check ns_product_stock    product_id   ns_products
-check ns_invoice_lines    invoice_id   ns_invoice_docs
-check ns_invoice_lines    product_id   ns_products
-# operations
-check ns_wo_work_orders   customer_id  ns_partners
-check ns_wo_work_orders   invoice_id   ns_invoices
-check ns_purchase_order_lines order_id ns_purchase_order_docs
-check ns_op_shifts        org_id       ns_members
-# the two the report found
-check ns_blueprints       project_id   ns_projects
-check ns_analysis_runs    project_id   ns_projects
-check ns_invoice_reminders invoice_id  ns_invoices
-check ns_quotations       project_id   ns_projects
-check ns_files            ref          ns_invoices
-
-if [ "$fail" = "1" ]; then
-  echo "reference-types: FAILED — a reference column and the id it names disagree on type"
+if [ -n "$BAD" ]; then
+  echo "reference-types: FAILED — a column and the id it names disagree on type:" >&2
+  echo "$BAD" >&2
+  echo "" >&2
+  echo "Either the column follows the id, or a guard absorbs the difference and says so in its comment." >&2
   exit 1
 fi
-echo "reference-types: OK — every reference column matches the type of the id it names"
+echo "reference-types: OK — no reference column disagrees with the id it names"
+
+# The app's own row maps, checked against the same schema: a PORTED collection in
+# src/lib/backend.ts must not write or read a column the merged tables do not have.
+psql -qtA -v ON_ERROR_STOP=1 -c "
+  SELECT table_name || '.' || column_name FROM information_schema.columns
+  WHERE table_schema = 'public' ORDER BY 1" > /tmp/ref_cols.txt
+node tests/sql/row-maps.mjs /tmp/ref_cols.txt

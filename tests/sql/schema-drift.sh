@@ -66,3 +66,9 @@ fi
 # The same database also proves the function door: any definer function that takes
 # a company id must check membership or be unreachable from the API.
 PGDATABASE="$DUMP_B" sh tests/sql/function-guards.sh
+
+# And the references: a column that names a row in another table must hold the
+# same type as that row's id, and the app's own row maps must name real columns.
+# Both drift classes here fail only when a customer writes the row, so they are
+# checked against the schema the customer gets.
+PGDATABASE="$DUMP_B" sh tests/sql/reference-types.sh

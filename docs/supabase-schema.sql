@@ -135,9 +135,10 @@ CREATE FUNCTION public.ns_analysis_project_guard() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
 BEGIN
+  -- both sides as text: the two tables this guards do not agree on the type
   IF NOT EXISTS (
     SELECT 1 FROM public.ns_projects p
-    WHERE p.id = NEW.project_id AND p.org_id = NEW.org_id
+    WHERE p.id::text = NEW.project_id::text AND p.org_id = NEW.org_id
   ) THEN
     RAISE EXCEPTION 'project % is not a project of company %', NEW.project_id, NEW.org_id
       USING ERRCODE = 'foreign_key_violation';
@@ -665,6 +666,28 @@ CREATE FUNCTION public.ns_invoice_prefix(p_kind text) RETURNS text
     WHEN 'return' THEN 'RET'
     ELSE 'DOC' END;
 $$;
+
+
+--
+-- Name: ns_invoice_reminder_invoice_guard(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_invoice_reminder_invoice_guard() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+  IF NEW.invoice_id IS NULL THEN RETURN NEW; END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.ns_invoices i
+    WHERE i.id::text = NEW.invoice_id::text AND i.org_id = NEW.org_id
+  ) THEN
+    RAISE EXCEPTION 'ns_invoice_reminders_invoice_in_org: invoice % is not an invoice of company %',
+      NEW.invoice_id, NEW.org_id
+      USING ERRCODE = 'foreign_key_violation',
+            CONSTRAINT = 'ns_invoice_reminders_invoice_in_org';
+  END IF;
+  RETURN NEW;
+END $$;
 
 
 --
@@ -2242,7 +2265,7 @@ ALTER TABLE ONLY public.ns_agent_runs FORCE ROW LEVEL SECURITY;
 CREATE TABLE public.ns_analysis_runs (
     id text NOT NULL,
     org_id text NOT NULL,
-    project_id uuid NOT NULL,
+    project_id text NOT NULL,
     created_by_user_id text,
     agent_id text NOT NULL,
     agent_name text NOT NULL,
@@ -2262,21 +2285,21 @@ CREATE TABLE public.ns_analysis_runs (
 );
 ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN id SET (pg_attver=411373480);
 ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN org_id SET (pg_attver=411373480);
-ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN project_id SET (pg_attver=529025552);
-ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN created_by_user_id SET (pg_attver=529025552);
-ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN agent_id SET (pg_attver=529025552);
-ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN agent_name SET (pg_attver=529025552);
-ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN "order" SET (pg_attver=529025552);
-ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN status SET (pg_attver=529025552);
-ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN attempts SET (pg_attver=529025552);
-ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN depends_on SET (pg_attver=529025552);
-ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN summary SET (pg_attver=529025552);
-ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN output SET (pg_attver=529025552);
-ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN error SET (pg_attver=529025552);
-ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN started_at SET (pg_attver=529025552);
-ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN completed_at SET (pg_attver=529025552);
-ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN created_at SET (pg_attver=529025552);
-ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN updated_at SET (pg_attver=529025552);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN project_id SET (pg_attver=538689360);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN created_by_user_id SET (pg_attver=538689360);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN agent_id SET (pg_attver=538689360);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN agent_name SET (pg_attver=538689360);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN "order" SET (pg_attver=538689360);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN status SET (pg_attver=538689360);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN attempts SET (pg_attver=538689360);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN depends_on SET (pg_attver=538689360);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN summary SET (pg_attver=538689360);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN output SET (pg_attver=538689360);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN error SET (pg_attver=538689360);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN started_at SET (pg_attver=538689360);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN completed_at SET (pg_attver=538689360);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN created_at SET (pg_attver=538689360);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN updated_at SET (pg_attver=538689360);
 
 ALTER TABLE ONLY public.ns_analysis_runs FORCE ROW LEVEL SECURITY;
 
@@ -2623,6 +2646,10 @@ CREATE TABLE public.ns_blueprints (
     sources jsonb DEFAULT '[]'::jsonb,
     review_note text,
     approved_date timestamp with time zone,
+    reviewed_by text,
+    reviewed_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now(),
+    updated_at timestamp with time zone DEFAULT now(),
     CONSTRAINT ns_blueprints_confidence_enum CHECK (((confidence IS NULL) OR (confidence = ANY (ARRAY['low'::text, 'medium'::text, 'high'::text])))),
     CONSTRAINT ns_blueprints_language_enum CHECK (((language IS NULL) OR (language = ANY (ARRAY['ar'::text, 'en'::text])))),
     CONSTRAINT ns_blueprints_status_enum CHECK (((status IS NULL) OR (status = ANY (ARRAY['draft'::text, 'in_review'::text, 'approved'::text, 'rejected'::text]))))
@@ -2649,6 +2676,10 @@ ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN recommended_services SET (pg_
 ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN sources SET (pg_attver=63437792);
 ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN review_note SET (pg_attver=63437792);
 ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN approved_date SET (pg_attver=63437792);
+ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN reviewed_by SET (pg_attver=573898576);
+ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN reviewed_at SET (pg_attver=573922232);
+ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN created_at SET (pg_attver=573922680);
+ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN updated_at SET (pg_attver=573923128);
 
 ALTER TABLE ONLY public.ns_blueprints FORCE ROW LEVEL SECURITY;
 
@@ -6299,6 +6330,13 @@ CREATE TRIGGER ns_invoice_docs_number_trg BEFORE INSERT ON public.ns_invoice_doc
 --
 
 CREATE TRIGGER ns_invoice_docs_shift_open_trg BEFORE INSERT OR UPDATE OF shift_id ON public.ns_invoice_docs FOR EACH ROW EXECUTE FUNCTION public.ns_invoice_docs_shift_open();
+
+
+--
+-- Name: ns_invoice_reminders ns_invoice_reminders_invoice_guard; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_invoice_reminders_invoice_guard BEFORE INSERT OR UPDATE OF invoice_id, org_id ON public.ns_invoice_reminders FOR EACH ROW EXECUTE FUNCTION public.ns_invoice_reminder_invoice_guard();
 
 
 --
