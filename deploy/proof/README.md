@@ -62,7 +62,7 @@ GATEWAY_URL=http://127.0.0.1:8085 node deploy/proof/cloud-proof.mjs
 
 Kept here so it moves off the list rather than out of memory.
 
-1. ~~The blueprint row does not save in cloud mode.~~ Fixed in 030. The 42883
+1. ~~The blueprint row does not save in cloud mode.~~ Fixed in 034. The 42883
    was not in the write itself: the project guard from the merge review compares
    `p.id::text = NEW.project_id`, which is right for ns_analysis_runs (project_id
    text) and a hard error for ns_blueprints (project_id uuid). Every blueprint
@@ -78,7 +78,7 @@ Kept here so it moves off the list rather than out of memory.
    ns_analysis_runs.project_id (text) vs ns_projects.id (uuid) is the one above,
    absorbed by the guard. ns_invoice_reminders.invoice_id was uuid against
    ns_invoices.id text, which would have failed the first reminder the scheduler
-   writes; 031 makes it text and adds ns_invoice_reminders_invoice_in_org, which
+   writes; 035 makes it text and adds ns_invoice_reminders_invoice_in_org, which
    names itself in the error. Every other reference column agrees.
    Note for the scheduler: ns_invoice_reminders' write policy is closed to app
    users (`WITH CHECK false`), so reminders are written by the scheduler's own

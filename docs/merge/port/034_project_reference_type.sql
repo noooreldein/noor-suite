@@ -23,6 +23,9 @@
 -- shipped them; this function is the seam that absorbs the difference, and a
 -- test in docs/merge/PORT-NOTES.md pins that both writers go through it.
 --
+-- Numbered after the merge agent's 033, because 030 and 031 were already taken
+-- by the payroll function and the typed reference guards by the time this landed.
+--
 -- Idempotent.
 
 BEGIN;

@@ -8,7 +8,7 @@
 --
 -- Found by scanning every *_id column in the merged schema against the id of the
 -- table it names: two columns disagree, ns_analysis_runs.project_id (fixed in
--- 030 by making the guard cast-safe) and this one. Everything else agrees.
+-- 034 by making the guard cast-safe) and this one. Everything else agrees.
 --
 -- Two changes:
 --   1. the column becomes text, like ns_invoices.id;
