@@ -24,8 +24,14 @@ PASS = PASS || 'Demo12345!';
 // the stack's anon key: from the environment on CI, from the local stack here
 const ANON = process.env.SUPABASE_ANON_KEY?.trim()
   || readFileSync('/downloads/stack/anon.key', 'utf8').trim();
+// The database is not always on this host: on CI it is inside the compose
+// network, reached with `docker compose exec`. PSQL_CMD names that route; the
+// SQL goes in on stdin so no quoting survives a shell.
 const PG = ['-h', '127.0.0.1', '-U', 'postgres', '-d', 'postgres', '-qtA'];
-const q = (sql) => execFileSync('psql', [...PG, '-c', sql], { encoding: 'utf8' }).trim();
+const PSQL_CMD = process.env.PSQL_CMD?.trim();
+const q = (sql) => (PSQL_CMD
+  ? execFileSync('sh', ['-c', PSQL_CMD], { input: sql, encoding: 'utf8' })
+  : execFileSync('psql', [...PG, '-c', sql], { encoding: 'utf8' })).trim();
 
 const cols = JSON.parse(readFileSync(new URL('./_cols.json', import.meta.url), 'utf8'));
 const mine = q(`SELECT m.org_id FROM ns_members m JOIN auth.users u ON u.id=m.user_id WHERE u.email='${EMAIL}' LIMIT 1`);

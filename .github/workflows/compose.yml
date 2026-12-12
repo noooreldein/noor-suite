@@ -73,8 +73,11 @@ jobs:
         # company: a leak here ends the product, so it is checked on every run.
         run: |
           set -eu
-          # the test reads the anon key from here; it has no local stack file
+          # the test reads the anon key from here, and reaches the database the
+          # only way it exists on this runner: inside the compose network
+          set -a; . deploy/.env; set +a
           SUPABASE_ANON_KEY=$(grep '^ANON_KEY=' deploy/.env | cut -d= -f2-) \
+          PSQL_CMD="docker compose -f deploy/docker-compose.yml exec -T db psql -U postgres -d $POSTGRES_DB -qtA" \
             node tests/e2e/cross-company.mjs http://localhost:8080
 
       - name: Who can see what, by role
