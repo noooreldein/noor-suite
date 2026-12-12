@@ -76,3 +76,8 @@ PGDATABASE="$DUMP_B" sh tests/sql/function-guards.sh
 # Both drift classes here fail only when a customer writes the row, so they are
 # checked against the schema the customer gets.
 PGDATABASE="$DUMP_B" sh tests/sql/reference-types.sh
+
+# And the sweep that came out of the port: no function or trigger may read a
+# table that stopped taking writes. Three defects in one afternoon were guards
+# pointed at tables the app had replaced, so this fails the build instead.
+PGDATABASE="$DUMP_B" sh tests/sql/dead-table-refs.sh

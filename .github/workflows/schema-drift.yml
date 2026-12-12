@@ -15,6 +15,7 @@ on:
       - 'tests/sql/schema-drift.sh'
       - 'tests/sql/purchase-order-function.sh'
       - 'tests/sql/parent-references.sh'
+      - 'tests/sql/dead-table-refs.sh'
       - '.github/workflows/schema-drift.yml'
   workflow_dispatch:
 

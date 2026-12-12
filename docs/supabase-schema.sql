@@ -117,8 +117,8 @@ CREATE FUNCTION public.ns_aging_report(p_as_of date DEFAULT CURRENT_DATE) RETURN
       'd61', COALESCE(SUM(d61),0), 'd90', COALESCE(SUM(d90),0)),
     'clients', COALESCE(jsonb_agg(jsonb_build_object(
       'partnerId', partner_id,
-      'name', COALESCE((SELECT p.data->>'name' FROM public.ns_partners p
-                        WHERE p.org_id IN (SELECT public.ns_my_orgs()) AND p.data->>'id' = partner_id LIMIT 1), partner_id),
+      'name', COALESCE((SELECT p.name FROM public.ns_business_partners p
+                        WHERE p.org_id IN (SELECT public.ns_my_orgs()) AND p.id = partner_id LIMIT 1), partner_id),
       'total', total, 'late', COALESCE(late,0),
       'buckets', jsonb_build_object('d0', COALESCE(d0,0), 'd31', COALESCE(d31,0),
                                     'd61', COALESCE(d61,0), 'd90', COALESCE(d90,0))
@@ -418,8 +418,8 @@ CREATE FUNCTION public.ns_dashboard_figures(p_months integer DEFAULT 6) RETURNS 
            (CURRENT_DATE - inv.d::date) AS days,
            -- the name comes with the row: the browser's partner list is a
            -- separate window and the two do not always arrive together
-           (SELECT p.data->>'name' FROM public.ns_partners p
-             WHERE p.org_id = inv.org_id AND p.data->>'id' = inv.partner_id LIMIT 1) AS partner
+           (SELECT p.name FROM public.ns_business_partners p
+             WHERE p.org_id = inv.org_id AND p.id = inv.partner_id LIMIT 1) AS partner
     FROM inv
     WHERE kind = 'sale' AND status = 'unpaid' AND d ~ '^[0-9]{4}-[0-9]{2}'
       AND d::date < CURRENT_DATE - 14
@@ -526,23 +526,6 @@ BEGIN
   END IF;
 END;
 $$;
-
-
---
--- Name: ns_hr_unsync(); Type: FUNCTION; Schema: public; Owner: -
---
-
-CREATE FUNCTION public.ns_hr_unsync() RETURNS trigger
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'public'
-    AS $$
-BEGIN
-  IF TG_TABLE_NAME = 'ns_employees' THEN DELETE FROM public.ns_hr_employees WHERE id = COALESCE(OLD.data->>'id', OLD.id);
-  ELSIF TG_TABLE_NAME = 'ns_advances' THEN DELETE FROM public.ns_hr_advances WHERE id = COALESCE(OLD.data->>'id', OLD.id);
-  ELSIF TG_TABLE_NAME = 'ns_leaves' THEN DELETE FROM public.ns_hr_leaves WHERE id = COALESCE(OLD.data->>'id', OLD.id);
-  END IF;
-  RETURN OLD;
-END; $$;
 
 
 --
@@ -692,7 +675,7 @@ CREATE FUNCTION public.ns_invoice_reminder_invoice_guard() RETURNS trigger
 BEGIN
   IF NEW.invoice_id IS NULL THEN RETURN NEW; END IF;
   IF NOT EXISTS (
-    SELECT 1 FROM public.ns_invoices i
+    SELECT 1 FROM public.ns_invoice_docs i
     WHERE i.id::text = NEW.invoice_id::text AND i.org_id = NEW.org_id
   ) THEN
     RAISE EXCEPTION 'ns_invoice_reminders_invoice_in_org: invoice % is not an invoice of company %',
@@ -950,7 +933,7 @@ BEGIN
     RETURN NEW;
   END IF;
   IF NOT EXISTS (
-    SELECT 1 FROM public.ns_employees e
+    SELECT 1 FROM public.ns_hr_employees e
     WHERE e.id = v_employee AND e.org_id = NEW.org_id
   ) THEN
     RAISE EXCEPTION '%: employee % is not an employee of org %', TG_NAME, v_employee, NEW.org_id
@@ -1860,11 +1843,11 @@ DECLARE
   r record; v_n int := 0; v_days int; v_kind text; v_title text; v_body text;
 BEGIN
   FOR r IN
-    SELECT i.org_id, i.id, i.doc_no, i.total, p.data->>'name' AS customer,
+    SELECT i.org_id, i.id, i.doc_no, i.total, p.name AS customer,
            COALESCE(i.due_date, i.doc_date + 14) AS due
     FROM public.ns_invoice_docs i
-    LEFT JOIN public.ns_partners p
-      ON p.org_id = i.org_id AND p.data->>'id' = i.partner_id
+    LEFT JOIN public.ns_business_partners p
+      ON p.org_id = i.org_id AND p.id = i.partner_id
     WHERE i.kind = 'sale'
       AND COALESCE(i.status,'') NOT IN ('paid','returned','cancelled')
       AND i.total > 0
@@ -2129,7 +2112,7 @@ DECLARE
   v_items jsonb;
 BEGIN
   SELECT name INTO v_company FROM public.ns_orgs WHERE id = p_org;
-  SELECT data->>'name' INTO v_customer FROM public.ns_partners WHERE id = p_doc->>'partnerId';
+  SELECT name INTO v_customer FROM public.ns_business_partners WHERE id = p_doc->>'partnerId';
 
   SELECT COALESCE(jsonb_agg(jsonb_build_object(
            'name', it->>'name',
@@ -6491,13 +6474,6 @@ CREATE TRIGGER ns_advances_sync_trg AFTER INSERT OR UPDATE OF data ON public.ns_
 
 
 --
--- Name: ns_advances ns_advances_unsync_trg; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER ns_advances_unsync_trg AFTER DELETE ON public.ns_advances FOR EACH ROW EXECUTE FUNCTION public.ns_hr_unsync();
-
-
---
 -- Name: ns_analysis_runs ns_analysis_runs_project_guard; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -6551,13 +6527,6 @@ CREATE TRIGGER ns_company_settings_misc_unsync_trg AFTER DELETE ON public.ns_com
 --
 
 CREATE TRIGGER ns_employees_sync_trg AFTER INSERT OR UPDATE OF data ON public.ns_employees FOR EACH ROW EXECUTE FUNCTION public.ns_employees_sync();
-
-
---
--- Name: ns_employees ns_employees_unsync_trg; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER ns_employees_unsync_trg AFTER DELETE ON public.ns_employees FOR EACH ROW EXECUTE FUNCTION public.ns_hr_unsync();
 
 
 --
@@ -6656,13 +6625,6 @@ CREATE TRIGGER ns_leaves_employee_guard BEFORE INSERT OR UPDATE ON public.ns_lea
 --
 
 CREATE TRIGGER ns_leaves_sync_trg AFTER INSERT OR UPDATE OF data ON public.ns_leaves FOR EACH ROW EXECUTE FUNCTION public.ns_leaves_sync();
-
-
---
--- Name: ns_leaves ns_leaves_unsync_trg; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER ns_leaves_unsync_trg AFTER DELETE ON public.ns_leaves FOR EACH ROW EXECUTE FUNCTION public.ns_hr_unsync();
 
 
 --
