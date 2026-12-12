@@ -178,7 +178,17 @@ jobs:
             sleep 2
           done
           echo "download answered $code"
-          [ "$code" = "200" ] || { echo "the restored file could not be downloaded" >&2; exit 1; }
+          if [ "$code" != "200" ]; then
+            # say why, in the door's own words, instead of leaving a bare 502
+            echo "== the door's answer"; cat /tmp/back.bin; echo
+            echo "== what the bucket holds"
+            docker compose run --rm --no-deps -T --entrypoint aws files-init \
+              --endpoint-url http://files:8333 s3 ls "s3://noor-files/$FILE_ID/" || true
+            echo "== the door's log"; docker compose logs --no-color --tail=40 files-api || true
+            echo "== the gateway's log"; docker compose logs --no-color --tail=20 files || true
+            echo "the restored file could not be downloaded" >&2
+            exit 1
+          fi
           after=$(sha256sum /tmp/back.bin | cut -d' ' -f1)
           echo "after:  $after"
           [ "$before" = "$after" ] || { echo "the restored file differs from the uploaded one" >&2; exit 1; }
