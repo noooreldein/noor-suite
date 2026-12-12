@@ -120,9 +120,11 @@ services:
       POSTGREST_URL: http://rest:3000
       MAX_FILE_BYTES: ${MAX_FILE_BYTES:-10485760}
     healthcheck:
-      # the service answers 401 to a request with no session: that is proof it
-      # is the door and it is serving
-      test: ["CMD-SHELL", "wget -q -O- http://127.0.0.1:8090/files/health 2>&1 | grep -q unauthorized"]
+      # The door answers 401 {"ok":false,"code":"unauthorized"} to a request with
+      # no session: that is proof it is the door and it is serving. The check
+      # asserts both the status and the body, because wget -q prints no body for
+      # an error response, which is why the previous check could never pass.
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:8090/files/health').then(async r=>{const b=await r.text();process.exit(r.status===401&&b.includes('unauthorized')?0:1)}).catch(()=>process.exit(1))\""]
       interval: 3s
       timeout: 3s
       retries: 60
