@@ -89,6 +89,15 @@ const pay = await page.evaluate(() => document.body.innerText);
 check(pay.includes('تشغيل مرتب شهر') && pay.includes('أشهر اتصرفت'), 'the payroll panel renders its run form and its paid months');
 await page.screenshot({ path: '/tmp/compose-payroll.png' });
 
+// the cashier screen: a fresh install must sell, not show a blank page
+await page.evaluate(() => { location.hash = '#/pos'; });
+await sleep(5000);
+const pos = await page.evaluate(() => document.body.innerText);
+const posCards = await page.evaluate(() => document.querySelectorAll('main .pos-grid > *, main [class*=pos] [class*=card], main button').length);
+check(pos.includes('نقطة البيع') && (pos.includes('وردية') || pos.includes('فتح وردية')), 'the POS renders its shift panel', 'shift panel');
+check(posCards > 5, 'the POS has a product grid, not an empty page', `${posCards} interactive elements`);
+await page.screenshot({ path: '/tmp/compose-pos.png' });
+
 await browser.close();
 console.log(fails ? `\n${fails} CHECK(S) FAILED` : '\nall checks passed');
 process.exit(fails ? 1 : 0);
