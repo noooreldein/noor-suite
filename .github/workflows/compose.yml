@@ -118,6 +118,9 @@ jobs:
 
           echo "== start clean, then restore"
           ./start.sh
+          # a fresh volume has no bucket: the door answers 502 until it exists, which
+          # is why the download below used to fail after a restore
+          docker compose run --rm --no-deps -T files-init
           ./restore.sh "$dump"
 
           echo "== the file and the transaction are back"
