@@ -81,3 +81,8 @@ PGDATABASE="$DUMP_B" sh tests/sql/reference-types.sh
 # table that stopped taking writes. Three defects in one afternoon were guards
 # pointed at tables the app had replaced, so this fails the build instead.
 PGDATABASE="$DUMP_B" sh tests/sql/dead-table-refs.sh
+
+# And the stock contract: the stock function sets a quantity, never applies a
+# movement and never goes below zero. The restaurant fork called it with a
+# movement and wiped a shelf; this keeps the next caller from doing the same.
+PGDATABASE="$DUMP_B" sh tests/sql/stock-apply-contract.sh

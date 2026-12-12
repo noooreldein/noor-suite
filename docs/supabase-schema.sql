@@ -20,6 +20,7 @@ SET statement_timeout = 0;
 -- PostgreSQL database dump
 --
 
+\restrict HHwdZwWLJWD8wCllMkdWtimu76WbhR2JPoQzu4U94Nl9fjmfajMzeJoWCR2lEUi
 
 -- Dumped from database version 14.25 (Ubuntu 14.25-0ubuntu0.22.04.2)
 -- Dumped by pg_dump version 14.24 (Ubuntu 14.24-0ubuntu0.22.04.1)
@@ -956,16 +957,28 @@ DECLARE
   key_name text;
   target text;
   v_ref text;
+  v_key text;
+  v_row jsonb;
   found int;
 BEGIN
+  v_row := to_jsonb(NEW);
   -- one trigger may carry several pairs: flatten them all first
   FOREACH pair IN ARRAY string_to_array(array_to_string(TG_ARGV, ','), ',') LOOP
     key_name := split_part(pair, ':', 1);
     target := split_part(pair, ':', 2);
-    IF NEW.data IS NULL OR NOT (NEW.data ? key_name) THEN
-      CONTINUE;
+    -- a typed row keeps the same reference in a snake_case column
+    v_key := lower(regexp_replace(key_name, '([A-Z])', '_\1', 'g'));
+    IF v_row ? 'data' THEN
+      IF NOT (v_row -> 'data' ? key_name) THEN
+        CONTINUE;
+      END IF;
+      v_ref := nullif(v_row -> 'data' ->> key_name, '');
+    ELSE
+      IF NOT (v_row ? v_key) THEN
+        CONTINUE;
+      END IF;
+      v_ref := nullif(v_row ->> v_key, '');
     END IF;
-    v_ref := nullif(NEW.data ->> key_name, '');
     IF v_ref IS NULL THEN
       CONTINUE;
     END IF;
@@ -1410,12 +1423,23 @@ END $$;
 --
 
 CREATE FUNCTION public.ns_product_stock_apply(p_org text, p_product text, p_branch text, p_qty numeric) RETURNS void
-    LANGUAGE sql SECURITY DEFINER
+    LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
+BEGIN
+  -- p_qty is the quantity the branch should hold after this write, not a movement.
+  -- A caller that holds a movement adds it to the current quantity first, which is
+  -- what ns_apply_op does before it calls this; passing the movement itself would
+  -- set the shelf to the size of the sale.
+  IF p_qty IS NOT NULL AND p_qty < 0 THEN
+    RAISE EXCEPTION 'stock cannot be set below zero: product % in branch % would become %', p_product, COALESCE(p_branch, 'main'), p_qty
+      USING ERRCODE = '23514',
+            HINT = 'Pass the resulting quantity (current + movement), not the movement.';
+  END IF;
   INSERT INTO public.ns_product_stock (org_id, product_id, branch_id, qty)
   VALUES (p_org, p_product, COALESCE(p_branch, 'main'), p_qty)
   ON CONFLICT (product_id, branch_id) DO UPDATE SET qty = EXCLUDED.qty, updated_at = now();
+END;
 $$;
 
 
@@ -1465,6 +1489,19 @@ BEGIN
   -- stock: the app sends a branch map when it knows one, or a single figure for
   -- the branch it is working in. Either way the rows are replaced, not merged, so
   -- a quantity removed from the app is removed here too.
+  -- a quantity below zero is refused here for the same reason the stock function
+  -- refuses it: this payload carries an absolute quantity, and no path in the app
+  -- sells stock the company does not have
+  IF p_e ? 'branchStock' AND jsonb_typeof(p_e->'branchStock') = 'object'
+     AND EXISTS (SELECT 1 FROM jsonb_each_text(p_e->'branchStock') x
+                  WHERE COALESCE(NULLIF(x.value, '')::numeric, 0) < 0) THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'negative_stock',
+                              'msg', 'لا يمكن أن يكون المخزون أقل من صفر');
+  END IF;
+  IF p_e ? 'stock' AND (p_e->>'stock') IS NOT NULL AND COALESCE((p_e->>'stock')::numeric, 0) < 0 THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'negative_stock',
+                              'msg', 'لا يمكن أن يكون المخزون أقل من صفر');
+  END IF;
   IF p_e ? 'branchStock' AND jsonb_typeof(p_e->'branchStock') = 'object' THEN
     DELETE FROM ns_product_stock
      WHERE org_id = p_org AND product_id = v_id
@@ -5305,6 +5342,14 @@ ALTER TABLE ONLY public.ns_product_stock
 
 ALTER TABLE ONLY public.ns_product_stock
     ADD CONSTRAINT ns_product_stock_product_id_branch_id_key UNIQUE (product_id, branch_id);
+
+
+--
+-- Name: ns_product_stock ns_product_stock_qty_nonneg; Type: CHECK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_product_stock
+    ADD CONSTRAINT ns_product_stock_qty_nonneg CHECK ((qty >= (0)::numeric)) NOT VALID;
 
 
 --
@@ -9862,4 +9907,5 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_workflows TO authenticated;
 -- PostgreSQL database dump complete
 --
 
+\unrestrict HHwdZwWLJWD8wCllMkdWtimu76WbhR2JPoQzu4U94Nl9fjmfajMzeJoWCR2lEUi
 
