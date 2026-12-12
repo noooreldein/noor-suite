@@ -271,7 +271,11 @@ export function AppStoreProvider({ children, seedFn }: { children: React.ReactNo
     });
     if (backend.getMode() === 'cloud') {
       rows.forEach((row: any) => {
-        const write = backend.PORTED[col] ? backend.updateRow(col as any, row.id, row) : backend.upsert(col as any, row);
+        // a ported row's id can differ from the id the app minted (the table
+        // keys on a uuid and the entity keeps its readable id); rowId is the
+        // row, so an update must use it or it patches nothing
+        const key = row.rowId ?? row.id;
+        const write = backend.PORTED[col] ? backend.updateRow(col as any, key, row) : backend.upsert(col as any, row);
         write.then(ok => { if (!ok) toast('تعذر الحفظ السحابي — سيُعاد تلقائيًا عند الاتصال', 'err'); else signalWrite(); });
       });
     }

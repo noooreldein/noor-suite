@@ -108,3 +108,56 @@ CREATE POLICY ns_blueprints_write ON ns_blueprints FOR ALL
   WITH CHECK (org_id IN (SELECT public.ns_orgs_with_roles(ARRAY['owner', 'manager'])));
 
 COMMIT;
+
+-- ---------------------------------------------------------------------------
+-- The project a run or a blueprint points at must be the same company's
+-- project. The policies protect the row, but nothing stopped a row in my
+-- company from naming a project id that belongs to someone else, and a
+-- reference is data too.
+--
+-- ns_projects is keyed by a uuid while these two tables keep text ids (a row
+-- made offline keeps its id when it is pushed), so a foreign key cannot express
+-- this. A trigger can, and it says which project and which company when it
+-- refuses.
+BEGIN;
+
+ALTER TABLE public.ns_analysis_runs
+  DROP CONSTRAINT IF EXISTS ns_analysis_runs_project_id_agent_id_key;
+ALTER TABLE public.ns_analysis_runs
+  DROP CONSTRAINT IF EXISTS ns_analysis_runs_org_project_agent_key;
+ALTER TABLE public.ns_analysis_runs
+  ADD CONSTRAINT ns_analysis_runs_org_project_agent_key UNIQUE (org_id, project_id, agent_id);
+
+CREATE OR REPLACE FUNCTION public.ns_analysis_project_guard() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.ns_projects p
+    WHERE p.id::text = NEW.project_id AND p.org_id = NEW.org_id
+  ) THEN
+    RAISE EXCEPTION 'project % is not a project of company %', NEW.project_id, NEW.org_id
+      USING ERRCODE = 'foreign_key_violation';
+  END IF;
+  RETURN NEW;
+END $$;
+
+DROP TRIGGER IF EXISTS ns_analysis_runs_project_guard ON public.ns_analysis_runs;
+CREATE TRIGGER ns_analysis_runs_project_guard
+  BEFORE INSERT OR UPDATE ON public.ns_analysis_runs
+  FOR EACH ROW EXECUTE FUNCTION public.ns_analysis_project_guard();
+
+DROP TRIGGER IF EXISTS ns_blueprints_project_guard ON public.ns_blueprints;
+CREATE TRIGGER ns_blueprints_project_guard
+  BEFORE INSERT OR UPDATE ON public.ns_blueprints
+  FOR EACH ROW EXECUTE FUNCTION public.ns_analysis_project_guard();
+
+COMMIT;
+
+-- ---------------------------------------------------------------------------
+-- The grants. RLS decides which rows a member may touch; the grant decides
+-- whether the role may touch the table at all, and without it every read is
+-- 42501 "permission denied for table" no matter what the policy says. The
+-- engine's migration enabled RLS and stopped there, so the screen it adds was
+-- refused for the company's own owner.
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.ns_analysis_runs TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.ns_blueprints TO authenticated;

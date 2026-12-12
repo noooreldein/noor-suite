@@ -16,6 +16,15 @@
 -- stay as the record of how the columns were introduced and are idempotent).
 
 SET statement_timeout = 0;
+--
+-- PostgreSQL database dump
+--
+
+
+-- Dumped from database version 14.25 (Ubuntu 14.25-0ubuntu0.22.04.2)
+-- Dumped by pg_dump version 14.24 (Ubuntu 14.24-0ubuntu0.22.04.1)
+
+SET statement_timeout = 0;
 SET lock_timeout = 0;
 SET idle_in_transaction_session_timeout = 0;
 SET client_encoding = 'UTF8';
@@ -30,7 +39,6 @@ SET row_security = off;
 -- Name: public; Type: SCHEMA; Schema: -; Owner: -
 --
 
--- public schema already exists
 
 
 --
@@ -117,6 +125,25 @@ CREATE FUNCTION public.ns_aging_report(p_as_of date DEFAULT CURRENT_DATE) RETURN
     )), '[]'::jsonb)
   ) FROM per_client;
 $$;
+
+
+--
+-- Name: ns_analysis_project_guard(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_analysis_project_guard() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.ns_projects p
+    WHERE p.id::text = NEW.project_id AND p.org_id = NEW.org_id
+  ) THEN
+    RAISE EXCEPTION 'project % is not a project of company %', NEW.project_id, NEW.org_id
+      USING ERRCODE = 'foreign_key_violation';
+  END IF;
+  RETURN NEW;
+END $$;
 
 
 --
@@ -1940,6 +1967,52 @@ ALTER TABLE ONLY public.ns_agent_runs ALTER COLUMN started_date SET (pg_attver=6
 ALTER TABLE ONLY public.ns_agent_runs ALTER COLUMN completed_date SET (pg_attver=63482360);
 
 ALTER TABLE ONLY public.ns_agent_runs FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: ns_analysis_runs; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_analysis_runs (
+    id text NOT NULL,
+    org_id text NOT NULL,
+    project_id text NOT NULL,
+    created_by_user_id text,
+    agent_id text NOT NULL,
+    agent_name text NOT NULL,
+    "order" integer NOT NULL,
+    status text DEFAULT 'pending'::text NOT NULL,
+    attempts integer DEFAULT 0 NOT NULL,
+    depends_on text[] DEFAULT '{}'::text[] NOT NULL,
+    summary text,
+    output text,
+    error text,
+    started_at timestamp with time zone,
+    completed_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ns_analysis_runs_order_check CHECK ((("order" >= 1) AND ("order" <= 20))),
+    CONSTRAINT ns_analysis_runs_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'queued'::text, 'running'::text, 'completed'::text, 'failed'::text])))
+);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN id SET (pg_attver=411373480);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN org_id SET (pg_attver=411373480);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN project_id SET (pg_attver=411373480);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN created_by_user_id SET (pg_attver=411373480);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN agent_id SET (pg_attver=411373480);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN agent_name SET (pg_attver=411373480);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN "order" SET (pg_attver=411373480);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN status SET (pg_attver=411373480);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN attempts SET (pg_attver=411373480);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN depends_on SET (pg_attver=411373480);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN summary SET (pg_attver=411373480);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN output SET (pg_attver=411373480);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN error SET (pg_attver=411373480);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN started_at SET (pg_attver=411373480);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN completed_at SET (pg_attver=411373480);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN created_at SET (pg_attver=411373480);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN updated_at SET (pg_attver=411373480);
+
+ALTER TABLE ONLY public.ns_analysis_runs FORCE ROW LEVEL SECURITY;
 
 
 --
@@ -4289,6 +4362,22 @@ ALTER TABLE ONLY public.ns_agent_runs
 
 
 --
+-- Name: ns_analysis_runs ns_analysis_runs_org_project_agent_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_analysis_runs
+    ADD CONSTRAINT ns_analysis_runs_org_project_agent_key UNIQUE (org_id, project_id, agent_id);
+
+
+--
+-- Name: ns_analysis_runs ns_analysis_runs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_analysis_runs
+    ADD CONSTRAINT ns_analysis_runs_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: ns_approval_requests ns_approval_requests_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -4932,6 +5021,20 @@ CREATE INDEX ns_agent_runs_status_idx ON public.ns_agent_runs USING btree (statu
 
 
 --
+-- Name: ns_analysis_runs_org_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_analysis_runs_org_idx ON public.ns_analysis_runs USING btree (org_id);
+
+
+--
+-- Name: ns_analysis_runs_project_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_analysis_runs_project_idx ON public.ns_analysis_runs USING btree (project_id, "order");
+
+
+--
 -- Name: ns_approval_requests_created_by_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -5016,6 +5119,13 @@ CREATE INDEX ns_blueprints_org_id_idx ON public.ns_blueprints USING btree (org_i
 
 
 --
+-- Name: ns_blueprints_org_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_blueprints_org_idx ON public.ns_blueprints USING btree (org_id);
+
+
+--
 -- Name: ns_blueprints_owner_user_id_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -5027,6 +5137,13 @@ CREATE INDEX ns_blueprints_owner_user_id_idx ON public.ns_blueprints USING btree
 --
 
 CREATE INDEX ns_blueprints_project_id_idx ON public.ns_blueprints USING btree (project_id);
+
+
+--
+-- Name: ns_blueprints_project_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_blueprints_project_idx ON public.ns_blueprints USING btree (project_id, version DESC);
 
 
 --
@@ -5779,6 +5896,20 @@ CREATE TRIGGER ns_advances_unsync_trg AFTER DELETE ON public.ns_advances FOR EAC
 
 
 --
+-- Name: ns_analysis_runs ns_analysis_runs_project_guard; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_analysis_runs_project_guard BEFORE INSERT OR UPDATE ON public.ns_analysis_runs FOR EACH ROW EXECUTE FUNCTION public.ns_analysis_project_guard();
+
+
+--
+-- Name: ns_blueprints ns_blueprints_project_guard; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_blueprints_project_guard BEFORE INSERT OR UPDATE ON public.ns_blueprints FOR EACH ROW EXECUTE FUNCTION public.ns_analysis_project_guard();
+
+
+--
 -- Name: ns_branches ns_branches_op_sync_trg; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -6277,6 +6408,26 @@ CREATE POLICY ns_agent_runs_write ON public.ns_agent_runs USING (false) WITH CHE
 
 
 --
+-- Name: ns_analysis_runs; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_analysis_runs ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_analysis_runs ns_analysis_runs_read; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_analysis_runs_read ON public.ns_analysis_runs FOR SELECT USING ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+
+
+--
+-- Name: ns_analysis_runs ns_analysis_runs_write; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_analysis_runs_write ON public.ns_analysis_runs USING ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text]) AS ns_orgs_with_roles))) WITH CHECK ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text]) AS ns_orgs_with_roles)));
+
+
+--
 -- Name: ns_approval_requests; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -6383,7 +6534,7 @@ CREATE POLICY ns_blueprints_read ON public.ns_blueprints FOR SELECT USING ((org_
 -- Name: ns_blueprints ns_blueprints_write; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY ns_blueprints_write ON public.ns_blueprints USING (false) WITH CHECK (false);
+CREATE POLICY ns_blueprints_write ON public.ns_blueprints USING ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text]) AS ns_orgs_with_roles))) WITH CHECK ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text]) AS ns_orgs_with_roles)));
 
 
 --
@@ -8380,6 +8531,13 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_agent_runs TO authenticated
 
 
 --
+-- Name: TABLE ns_analysis_runs; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_analysis_runs TO authenticated;
+
+
+--
 -- Name: TABLE ns_approval_requests; Type: ACL; Schema: public; Owner: -
 --
 
@@ -8916,5 +9074,5 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_workflows TO authenticated;
 -- PostgreSQL database dump complete
 --
 
---  hhat6kFZjaUntsKVygjupDsgvHddOdhMa9DzFOU8vjyYy7GPea5AhQHbeczZJyo
+
 
