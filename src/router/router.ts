@@ -15,6 +15,7 @@ export const routes = [
   { path: 'workshop', title: 'أوامر التشغيل' },
   { path: 'projects', title: 'المشاريع' },
   { path: 'quotations', title: 'عروض الأسعار' },
+  { path: 'analysis', title: 'تحليل المشاريع' },
   { path: 'pipeline', title: 'مشاريع العملاء' },
   { path: 'reminders', title: 'التذكيرات' },
   { path: 'accounting', title: 'المحاسبة' },

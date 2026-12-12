@@ -13,13 +13,14 @@ const icons: Record<string, string> = {
   dashboard: '◧', pos: '▣', sales: '▤', purchases: '▦', purchaseOrders: '⧉', inventory: '❋',
   partners: '☺', crm: '◈', hr: '✚', workshop: '⚒', projects: '◫', accounting: '₪',
   reports: '▤▤', bi: '⌁', calendar: '▦▦', settings: '⚙', etax: '⌗',
+  quotations: '☺', pipeline: '☺', reminders: '☺', team: '☺', analysis: '✧',
 };
 
 const groups: { label: string; items: RoutePath[] }[] = [
   { label: 'الرئيسية', items: ['dashboard', 'pos'] },
   { label: 'المبيعات', items: ['sales', 'etax', 'workshop', 'crm', 'partners'] },
   { label: 'المخازن', items: ['inventory', 'purchaseOrders', 'purchases'] },
-  { label: 'الإدارة', items: ['hr', 'projects', 'pipeline', 'quotations', 'reminders', 'accounting'] },
+  { label: 'الإدارة', items: ['hr', 'projects', 'pipeline', 'quotations', 'analysis', 'reminders', 'accounting'] },
   { label: 'التحليلات', items: ['reports', 'bi', 'calendar', 'settings', 'team'] },
 ];
 

@@ -40,6 +40,15 @@ if [ -d /noor/port ]; then
   done
 fi
 
+# The analysis engine's tables. Kept in their own directory so the port's
+# migrations and the engine's do not have to share a numbering.
+if [ -d /noor/engine ]; then
+  for f in /noor/engine/*.sql; do
+    echo "migrate: engine/$(basename "$f")"
+    psql -v ON_ERROR_STOP=1 -q -f "$f"
+  done
+fi
+
 echo "migrate: reloading PostgREST schema cache"
 psql -q -c "NOTIFY pgrst, 'reload schema'"
 
