@@ -86,6 +86,9 @@ services:
       - ./migrate.sh:/migrate.sh:ro
       - ./db/10-supabase-compat.sql:/noor/10-supabase-compat.sql:ro
       - ../docs/supabase-schema.sql:/noor/20-schema.sql:ro
+      # the port migrations: without these a fresh deploy has the JSONB tables
+      # and none of the ported ones, and every ported loader reads empty
+      - ../docs/merge/port:/noor/port:ro
     entrypoint: ["/bin/sh", "/migrate.sh"]
     restart: "no"
 

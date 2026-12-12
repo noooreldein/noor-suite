@@ -20,6 +20,16 @@ psql -v ON_ERROR_STOP=1 -q -f /noor/10-supabase-compat.sql
 echo "migrate: Noor Suite schema"
 psql -v ON_ERROR_STOP=1 -q -f /noor/20-schema.sql
 
+# The port migrations, in order. They are idempotent and they only read the
+# JSONB tables, so a fresh database ends up with the same columns a migrated one
+# has. Skipping them leaves the ported loaders reading tables that do not exist.
+if [ -d /noor/port ]; then
+  for f in /noor/port/*.sql; do
+    echo "migrate: $(basename "$f")"
+    psql -v ON_ERROR_STOP=1 -q -f "$f"
+  done
+fi
+
 echo "migrate: reloading PostgREST schema cache"
 psql -q -c "NOTIFY pgrst, 'reload schema'"
 
