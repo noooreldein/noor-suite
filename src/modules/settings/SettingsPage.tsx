@@ -37,11 +37,21 @@ export function SettingsPage() {
   const fileRef = useRef<HTMLInputElement>(null);
   const [form, setForm] = useState(settings);
 
+  // the journal count comes from the journals table, not the legacy ledger
+  // blob: a count that keeps reading a collection nothing writes to is a wrong
+  // number that never raises an error
+  const [journalTotal, setJournalTotal] = useState<number | null>(null);
+  useEffect(() => {
+    let live = true;
+    backend.journalsPage(0, 1).then(r => { if (live) setJournalTotal(r.total); }).catch(() => { if (live) setJournalTotal(null); });
+    return () => { live = false; };
+  }, []);
+
   const counts = [
     ['المنتجات', data.products.length], ['الجهات', data.partners.length],
     ['الفواتير', data.invoices.length], ['الفرص', data.leads.length],
     ['الموظفين', data.employees.length], ['المهام', data.tasks.length],
-    ['قيود اليومية', data.ledger.length],
+    ['قيود اليومية', journalTotal ?? data.journals.length],
   ];
 
   return (
