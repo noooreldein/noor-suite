@@ -8,7 +8,7 @@ import { Badge } from '../../components/ui/Badge';
 import { Table } from '../../components/ui/Table';
 import { StatCard } from '../../components/ui/StatCard';
 import { Modal } from '../../components/ui/Modal';
-import { num } from '../../lib/format';
+import { num, money } from '../../lib/format';
 import { fmtDate, today } from '../../lib/dates';
 import { download, toCSV } from '../../lib/csv';
 import { printHTML } from '../../lib/print';
@@ -212,10 +212,10 @@ export function AccountingPage() {
   return (
     <>
       <div className="kpis">
-        <StatCard label="الإيرادات (الفترة)" value={num(pl.totalRev)} sub={from || to ? `${from || '…'} ← ${to || '…'}` : 'كل الفترات'} tone="green" />
-        <StatCard label="المصروفات (الفترة)" value={num(pl.totalExp)} tone="red" />
-        <StatCard label="صافي الربح" value={num(pl.net)} tone={pl.net >= 0 ? 'green' : 'red'} />
-        <StatCard label="إجمالي الأصول" value={num(bs.totalAssets)} tone="primary" />
+        <StatCard label="الإيرادات (الفترة)" value={money(pl.totalRev)} sub={from || to ? `${from || '…'} ← ${to || '…'}` : 'كل الفترات'} tone="green" />
+        <StatCard label="المصروفات (الفترة)" value={money(pl.totalExp)} tone="red" />
+        <StatCard label="صافي الربح" value={money(pl.net)} tone={pl.net >= 0 ? 'green' : 'red'} />
+        <StatCard label="إجمالي الأصول" value={money(bs.totalAssets)} tone="primary" />
       </div>
 
       <div className="toolbar">
@@ -316,16 +316,16 @@ export function AccountingPage() {
               render={r => [
                 <span key="c" className="mono">{r.code}</span>,
                 <span key="n">{r.name}</span>,
-                <span key="o" className="mono">{r.opening ? num(r.opening) : '—'}</span>,
-                <span key="d" className="mono" style={{ color: 'var(--red)' }}>{r.debit ? num(r.debit) : '—'}</span>,
-                <span key="cr" className="mono" style={{ color: 'var(--green)' }}>{r.credit ? num(r.credit) : '—'}</span>,
-                <b key="b" className="mono">{num(r.closing)}</b>,
+                <span key="o" className="mono">{r.opening ? money(r.opening) : '—'}</span>,
+                <span key="d" className="mono" style={{ color: 'var(--red)' }}>{r.debit ? money(r.debit) : '—'}</span>,
+                <span key="cr" className="mono" style={{ color: 'var(--green)' }}>{r.credit ? money(r.credit) : '—'}</span>,
+                <b key="b" className="mono">{money(r.closing)}</b>,
               ]} />
             <div className="row" style={{ justifyContent: 'space-between', padding: '14px 16px', fontWeight: 700 }}>
               <span>الإجمالي</span>
-              <span className="mono" style={{ color: 'var(--red)' }}>مدين {num(tb.totals.debit)}</span>
-              <span className="mono" style={{ color: 'var(--green)' }}>دائن {num(tb.totals.credit)}</span>
-              <span className="mono">صافي {num(tb.totals.closing)}</span>
+              <span className="mono" style={{ color: 'var(--red)' }}>مدين {money(tb.totals.debit)}</span>
+              <span className="mono" style={{ color: 'var(--green)' }}>دائن {money(tb.totals.credit)}</span>
+              <span className="mono">صافي {money(tb.totals.closing)}</span>
             </div>
           </div>
         </div>

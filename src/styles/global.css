@@ -27,6 +27,12 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--primary-sof
 table { width: 100%; border-collapse: collapse; background: var(--card); }
 table.fixed { table-layout: fixed; }
 table.fixed td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A number that is cut off is a wrong number: a trial balance reading "...188,263.35"
+   is unusable. Text cells may still ellipsize; cells that hold a figure take the width
+   they need, and the card scrolls sideways rather than hiding the value. */
+table.fixed td .mono, table.fixed td.num { overflow: visible; text-overflow: clip; }
+table.fixed { min-width: 100%; }
+.card table.fixed, .card .tbl-scroll { overflow-x: auto; display: block; }
 th { font-size: 11.5px; color: var(--soft); font-weight: 600; text-align: start; padding: 11px 14px; border-bottom: 1px solid var(--line); background: transparent; white-space: nowrap; }
 td { padding: 11px 14px; border-bottom: 1px solid var(--line); font-size: 13px; vertical-align: middle; }
 tbody tr:hover td { background: var(--primary-soft); }
