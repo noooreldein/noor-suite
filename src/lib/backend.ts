@@ -46,9 +46,10 @@ export async function loadAll(): Promise<DBData | null> {
   for (const c of COLLS) {
     const ported = PORTED[c];
     const cap = LOAD_LIMITS[c];
-    // purchase orders: the table and the trigger are in place, but the read
-    // switch stays off until the page is proven to render from it — the probe
-    // order did not appear, and an unproven switch is not a slice
+    if (c === 'purchaseOrders') {
+      out[c] = await loadPurchaseOrders();
+      continue;
+    }
     if (c === 'stockMoves') {
       out[c] = await loadStockMoves(cap ?? 300);
       continue;
