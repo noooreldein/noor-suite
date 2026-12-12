@@ -48,31 +48,13 @@ CREATE INDEX IF NOT EXISTS ns_analysis_runs_project_idx ON ns_analysis_runs (pro
 -- ---------------------------------------------------------------------------
 -- ns_blueprints — the report, one row per version.
 -- Replaces the business app's blueprints.
-CREATE TABLE IF NOT EXISTS ns_blueprints (
-  id             text PRIMARY KEY,
-  org_id         text NOT NULL,
-  project_id     text NOT NULL,
-  created_by_user_id text,
-  title          text NOT NULL,
-  language       text NOT NULL DEFAULT 'ar' CHECK (language IN ('ar', 'en')),
-  version        integer NOT NULL DEFAULT 1,
-  status         text NOT NULL DEFAULT 'draft'
-                 CHECK (status IN ('draft', 'in_review', 'approved', 'rejected', 'changes_requested')),
-  executive_summary text NOT NULL DEFAULT '',
-  confidence     text NOT NULL DEFAULT 'medium' CHECK (confidence IN ('low', 'medium', 'high')),
-  limitations    text NOT NULL DEFAULT '',
-  assumptions    jsonb NOT NULL DEFAULT '[]'::jsonb,
-  sections       jsonb NOT NULL DEFAULT '[]'::jsonb,   -- exactly the fifteen, in order
-  financial_scenarios jsonb NOT NULL DEFAULT '[]'::jsonb,
-  roadmap        jsonb NOT NULL DEFAULT '[]'::jsonb,
-  recommended_services jsonb NOT NULL DEFAULT '[]'::jsonb,
-  sources        jsonb NOT NULL DEFAULT '[]'::jsonb,
-  reviewed_by    text,
-  reviewed_at    timestamptz,
-  review_note    text,
-  created_at     timestamptz NOT NULL DEFAULT now(),
-  updated_at     timestamptz NOT NULL DEFAULT now()
-);
+-- ns_blueprints is created by 001_tables.sql (the business app's shape: it has
+-- created_date and approved_date). This file does not create it again: a second
+-- CREATE TABLE IF NOT EXISTS would silently do nothing and the engine's columns
+-- would be missing on a fresh install. 036_blueprint_columns.sql adds what the
+-- engine writes (reviewed_by, reviewed_at, created_at, updated_at) to the table
+-- that already exists. tests/sql/migration-shape.sh fails the build if any table
+-- is created twice.
 CREATE INDEX IF NOT EXISTS ns_blueprints_org_idx ON ns_blueprints (org_id);
 CREATE INDEX IF NOT EXISTS ns_blueprints_project_idx ON ns_blueprints (project_id, version DESC);
 

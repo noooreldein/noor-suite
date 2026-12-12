@@ -1014,6 +1014,17 @@ async function rawUpsert(c: Coll, e: any): Promise<boolean> {
     const { data, error } = await sb.rpc('ns_journal_upsert', { p_e: e, p_org: activeOrg });
     return !error && data?.ok !== false;
   }
+  // a product is a catalogue row plus a stock row per branch: one call, one
+  // transaction, so the quantity and the facts cannot disagree
+  if (c === 'products') {
+    const { data, error } = await sb.rpc('ns_product_upsert', {
+      p_e: e, p_org: activeOrg, p_branch: (e as any).__branch ?? null,
+    });
+    if (error) return false;
+    if (data?.ok === false) return false;
+    if (data?.id) e.rowId = data.id;
+    return true;
+  }
   // a payroll run is a header plus its lines: one server call, one transaction,
   // and the function refuses a total that does not equal its lines
   if (c === 'payrollRuns') {

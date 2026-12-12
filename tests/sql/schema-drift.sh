@@ -63,6 +63,10 @@ else
   exit 1
 fi
 
+# Before any of that: two shapes that make a migration quietly do nothing — an
+# open transaction rolled back at end of file, and a table created twice.
+sh tests/sql/migration-shape.sh
+
 # The same database also proves the function door: any definer function that takes
 # a company id must check membership or be unreachable from the API.
 PGDATABASE="$DUMP_B" sh tests/sql/function-guards.sh

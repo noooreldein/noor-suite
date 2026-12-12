@@ -4,7 +4,7 @@ import { Modal } from '../../components/ui/Modal';
 import { Button } from '../../components/ui/Button';
 
 export function ProductFormModal({ id, onClose }: { id: string | null; onClose: () => void }) {
-  const { data, add, update, toast } = useStore();
+  const { data, add, update, toast, branch } = useStore();
   const p = id ? data.products.find(x => x.id === id) : undefined;
   const [form, setForm] = useState({
     name: p?.name ?? '', sku: p?.sku ?? '', category: p?.category ?? '',
@@ -24,7 +24,9 @@ export function ProductFormModal({ id, onClose }: { id: string | null; onClose: 
       : undefined;
     const payload: any = { ...rest, packUnit };
     if (!packUnit) delete payload.packUnit;
-    id ? update('products', id, payload) : add('products', payload);
+    // the branch the person is working in, so a plain stock figure lands in
+    // the right branch's stock row (the function writes both in one transaction)
+    id ? update('products', id, { ...payload, __branch: branch }) : add('products', { ...payload, __branch: branch });
     toast('تم حفظ المنتج ✓');
     onClose();
   };
