@@ -12,12 +12,21 @@ import { readFileSync } from 'node:fs';
 
 const BASE = process.env.BASE || 'http://127.0.0.1:8088';
 const ANON = readFileSync('/downloads/stack/anon.key', 'utf8').trim();
-const PASS = 'RoleTest12345!';
+const PASS = process.env.ROLE_PASS || 'RoleTest12345!';
+const DOMAIN = process.env.ROLE_DOMAIN || 'madar.demo';
+// the owner is whoever the screens step signed in as; the rest are made by the
+// workflow with one fixed password
+let ownerEmail = process.env.OWNER_EMAIL || 'demo_nile2@madar.demo';
+let ownerPass = process.env.OWNER_PASS || 'Demo12345!';
+try {
+  const [e, p] = readFileSync('/tmp/screens-user.txt', 'utf8').split('\n');
+  if (e && p) { ownerEmail = process.env.OWNER_EMAIL || e; ownerPass = process.env.OWNER_PASS || p; }
+} catch { /* local run */ }
 const USERS = {
-  owner: ['demo_nile2@madar.demo', 'Demo12345!'],
-  cashier: ['role_cashier@madar.demo', PASS],
-  warehouse: ['role_warehouse@madar.demo', PASS],
-  sales: ['role_sales@madar.demo', PASS],
+  owner: [ownerEmail, ownerPass],
+  cashier: [`role_cashier@${DOMAIN}`, PASS],
+  warehouse: [`role_warehouse@${DOMAIN}`, PASS],
+  sales: [`role_sales@${DOMAIN}`, PASS],
 };
 // what each role may read. Payroll and salaries are the ones that matter: an
 // employee's pay is not a cashier's business.

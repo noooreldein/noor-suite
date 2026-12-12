@@ -75,6 +75,27 @@ jobs:
           set -eu
           node tests/e2e/cross-company.mjs http://localhost:8080
 
+      - name: Who can see what, by role
+        # One user per role in the same company, then the API is asked directly:
+        # a cashier must not read payroll, a warehouse user must not read the sales
+        # book. Creating the users here keeps the test honest on a fresh install.
+        run: |
+          set -eu
+          set -a; . deploy/.env; set +a
+          ANON=$(grep '^ANON_KEY=' deploy/.env | cut -d= -f2-)
+          for r in cashier warehouse sales; do
+            curl -s -X POST "http://localhost:8080/auth/v1/signup" -H "apikey: $ANON" \
+              -H 'content-type: application/json' \
+              -d "{\"email\":\"role_$r@noor.test\",\"password\":\"RoleTest12345!\"}" >/dev/null
+            uid=$(docker compose -f deploy/docker-compose.yml exec -T db psql -U postgres -d "$POSTGRES_DB" -tAc \
+              "select id from auth.users where email='role_$r@noor.test'")
+            org=$(docker compose -f deploy/docker-compose.yml exec -T db psql -U postgres -d "$POSTGRES_DB" -tAc \
+              "select org_id from ns_members order by created_at limit 1")
+            docker compose -f deploy/docker-compose.yml exec -T db psql -U postgres -d "$POSTGRES_DB" -q -c \
+              "insert into ns_members (id, org_id, user_id, role) values ('mem_${r}_ci', '$org', '$uid', '$r') on conflict (id) do update set role='$r'"
+          done
+          ROLE_DOMAIN=noor.test node tests/e2e/role-matrix.mjs http://localhost:8080
+
       - name: The file door — upload, read back, and the refusals
         working-directory: deploy
         run: |

@@ -276,3 +276,15 @@ sits in the foreground. Two people working on two machines is normal in an ERP, 
 the proper answer is a push channel (websocket or server-sent events on the company
 channel), and it belongs on the roadmap with this sentence beside it rather than on
 the defect list.
+
+### A screen's permission and its table's policy are decided together
+The app's module permissions (src/lib/permissions.ts) and the database's row
+policies drifted apart: the HR module was hidden from cashiers in the UI while
+ns_hr_employees and ns_hr_payroll_runs granted read to everyone in the company, so
+a cashier's browser could not open the screen but their token could read every
+salary. Fixed in 024/025, and tests/e2e/role-matrix.mjs now asks the API as each
+role and fails if a role reaches past its job.
+Rule for the next person adding a screen: decide the module's roles and the table's
+read policy in the same change, and add the role to the matrix. Granting a ported
+table's read to "everyone in the company" is the default that caused this; it is
+only right for data every role genuinely needs (products, branches, partners).
