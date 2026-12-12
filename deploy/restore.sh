@@ -35,7 +35,11 @@ fi
 
 echo "restore: starting the API again"
 # files-api belongs here: a restore that leaves the file door down answers 502
-# to every download, and the data looks lost when it is all there
-docker compose start auth rest web files-api
+# to every download, and the data looks lost when it is all there. It starts
+# FIRST, and the proxy that fronts it starts after the door is healthy: a proxy
+# that comes up while the door does not exist yet answers 502 for every request
+# even once the door is listening.
+docker compose start auth rest files-api
 docker compose up -d --wait files-api || echo "restore: the file door did not report healthy — check files-api" >&2
+docker compose start web
 echo "restore: done — reload the page"
