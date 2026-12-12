@@ -1,0 +1,64 @@
+#!/bin/sh
+# Does docs/supabase-schema.sql still match the migrations?
+#
+#   PGHOST=... PGUSER=... sh tests/sql/schema-drift.sh
+#
+# Builds two databases from empty: one from the schema file alone, one from the
+# schema file followed by every migration in docs/merge/port. If the two schemas
+# differ, the dump has drifted from the migrations (or a migration changes the
+# schema without the dump being regenerated), and the build fails.
+#
+# The dump is the definition a fresh install uses; the migrations are the record
+# of how it got there. They must agree, or one of them is lying to somebody.
+set -eu
+PSQL="psql -q -v ON_ERROR_STOP=1"
+DUMP_A=drift_a
+DUMP_B=drift_b
+
+for db in "$DUMP_A" "$DUMP_B"; do
+  psql -q -c "drop database if exists $db" -c "create database $db"
+  $PSQL -d "$db" <<'SQL'
+CREATE SCHEMA IF NOT EXISTS auth;
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='anon') THEN CREATE ROLE anon NOLOGIN; END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='service_role') THEN CREATE ROLE service_role NOLOGIN BYPASSRLS; END IF;
+END $$;
+CREATE TABLE IF NOT EXISTS auth.users (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  email text UNIQUE,
+  encrypted_password text,
+  raw_user_meta_data jsonb DEFAULT '{}'::jsonb,
+  created_at timestamptz DEFAULT now(),
+  updated_at timestamptz DEFAULT now()
+);
+GRANT USAGE ON SCHEMA auth TO anon, authenticated, service_role;
+SQL
+  $PSQL -d "$db" -f deploy/db/10-supabase-compat.sql >/dev/null
+  $PSQL -d "$db" -f docs/supabase-schema.sql >/dev/null
+done
+
+for f in docs/merge/port/*.sql; do
+  echo "drift: applying $(basename "$f") to $DUMP_B"
+  $PSQL -d "$DUMP_B" -f "$f" >/dev/null
+done
+
+norm() {
+  pg_dump --schema-only --no-owner --no-comments --schema=public "$1" \
+    | grep -v -E '^\\(un)?restrict' \
+    | grep -v -E '^(--|SET |SELECT pg_catalog|$)' \
+    | sed -E 's/ SET \(pg_attver=[0-9]+\)//' \
+    | grep -v -E '^[[:space:]]*--' \
+    | grep -v -E '^$' \
+    | sed 's/[[:space:]]*$//'
+}
+norm "$DUMP_A" > /tmp/drift_a.sql
+norm "$DUMP_B" > /tmp/drift_b.sql
+
+if diff -q /tmp/drift_a.sql /tmp/drift_b.sql >/dev/null; then
+  echo "drift: OK — the schema file and the migrations describe the same schema"
+else
+  echo "drift: FAILED — the schema file and the migrations disagree:" >&2
+  diff -u /tmp/drift_a.sql /tmp/drift_b.sql | head -80 >&2
+  exit 1
+fi

@@ -1785,16 +1785,14 @@ CREATE FUNCTION public.ns_trial_balance(p_from date DEFAULT NULL::date, p_to dat
     SET search_path TO 'public'
     AS $$
   WITH entries AS (
-    SELECT j.data
-    FROM public.ns_journals j
-    WHERE j.org_id IN (SELECT public.ns_my_orgs())
-      AND (p_from IS NULL OR (j.data->>'date')::date >= p_from)
-      AND (p_to IS NULL OR (j.data->>'date')::date <= p_to)
+    SELECT e.id FROM public.ns_journal_entries e
+    WHERE e.org_id IN (SELECT public.ns_my_orgs())
+      AND (p_from IS NULL OR e.entry_date >= p_from)
+      AND (p_to IS NULL OR e.entry_date <= p_to)
   ), lines AS (
-    SELECT l->>'code' AS code,
-           COALESCE((l->>'debit')::numeric,0) AS debit,
-           COALESCE((l->>'credit')::numeric,0) AS credit
-    FROM entries e, jsonb_array_elements(e.data->'lines') l
+    SELECT l.code, l.debit, l.credit
+    FROM public.ns_journal_lines l
+    WHERE l.entry_id IN (SELECT id FROM entries)
   ), per_acct AS (
     SELECT code, SUM(debit) AS debit, SUM(credit) AS credit FROM lines GROUP BY code
   )
@@ -1803,8 +1801,6 @@ CREATE FUNCTION public.ns_trial_balance(p_from date DEFAULT NULL::date, p_to dat
       'code', code, 'debit', debit, 'credit', credit, 'balance', debit - credit) ORDER BY code), '[]'::jsonb),
     'debit', COALESCE(SUM(debit),0), 'credit', COALESCE(SUM(credit),0),
     'difference', COALESCE(SUM(debit) - SUM(credit), 0),
-    -- how many entries the figures were computed over, so a windowed list can
-    -- say what it is a window of
     'entries', (SELECT count(*) FROM entries)
   ) FROM per_acct;
 $$;
@@ -8865,4 +8861,5 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_workflows TO authenticated;
 -- PostgreSQL database dump complete
 --
 
+--  Xk6RDlYetN2hCA6Dafc7z8ujI1tNwVjmeN1Ybr99ZQby8z73SYMtbSknskqj8J3
 
