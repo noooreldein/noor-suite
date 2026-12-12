@@ -11,7 +11,7 @@
  */
 import fs from 'node:fs';
 
-const GW = process.env.GATEWAY_URL || 'http://127.0.0.1:8085';
+const GW = 'http://127.0.0.1:8085';
 const out = [];
 const line = (label, ok, detail = '') => {
   out.push(`${ok ? 'PASS' : 'FAIL'}  ${label}${detail ? `  — ${detail}` : ''}`);
@@ -151,6 +151,35 @@ const crossWrite = await rest('ns_services', B.token, {
   body: JSON.stringify({ id: crypto.randomUUID(), org_id: orgA, key: 'sneaky', name_ar: 'تسلل', billing: 'one_time', price: 1 }),
 });
 line('B cannot write a row into A\'s catalogue', !crossWrite.ok, `status ${crossWrite.status}`);
+
+// --- the JSONB reference ties, one per shape: a valid reference is accepted and
+// an orphan is refused, naming the guard in the error so nobody has to trust it.
+const partnerId = crypto.randomUUID();
+const branchId = crypto.randomUUID();
+const productId = crypto.randomUUID();
+await rest('ns_partners', A.token, { method: 'POST', body: JSON.stringify({ id: partnerId, org_id: orgA, data: { name: 'شركة الأمل', kind: 'customer' } }) });
+await rest('ns_branches', A.token, { method: 'POST', body: JSON.stringify({ id: branchId, org_id: orgA, data: { name: 'الفرع الرئيسي' } }) });
+await rest('ns_products', A.token, { method: 'POST', body: JSON.stringify({ id: productId, org_id: orgA, data: { name: 'ثلاجة', price: 15000, stock: 4 } }) });
+
+const goodMove = await rest('ns_stock_moves', A.token, { method: 'POST', body: JSON.stringify({ id: crypto.randomUUID(), org_id: orgA, data: { productId, branchId, qty: 2, kind: 'in' } }) });
+line('a stock move naming a real product and branch is accepted', goodMove.ok, `status ${goodMove.status}`);
+
+const orphanMove = await rest('ns_stock_moves', A.token, { method: 'POST', body: JSON.stringify({ id: crypto.randomUUID(), org_id: orgA, data: { productId: crypto.randomUUID(), branchId, qty: 1, kind: 'in' } }) });
+line('a stock move naming a product that does not exist is refused', !orphanMove.ok && String(orphanMove.body?.message || '').includes('_ref_guard'), `${orphanMove.status} ${String(orphanMove.body?.message || '').slice(0, 90)}`);
+
+const bProduct = crypto.randomUUID();
+await rest('ns_products', B.token, { method: 'POST', body: JSON.stringify({ id: bProduct, org_id: orgB, data: { name: 'منتج الشركة الأخرى', price: 1, stock: 1 } }) });
+const crossMove = await rest('ns_stock_moves', A.token, { method: 'POST', body: JSON.stringify({ id: crypto.randomUUID(), org_id: orgA, data: { productId: bProduct, branchId, qty: 1, kind: 'in' } }) });
+line('a stock move naming another company\'s product is refused', !crossMove.ok && String(crossMove.body?.message || '').includes('_ref_guard'), `${crossMove.status} ${String(crossMove.body?.message || '').slice(0, 90)}`);
+
+const goodInvoice = await rest('ns_invoices', A.token, { method: 'POST', body: JSON.stringify({ id: crypto.randomUUID(), org_id: orgA, data: { partnerId, branchId, no: 'INV-1', total: 15000, status: 'paid' } }) });
+line('an invoice naming a real partner and branch is accepted', goodInvoice.ok, `status ${goodInvoice.status}`);
+
+const orphanInvoice = await rest('ns_invoices', A.token, { method: 'POST', body: JSON.stringify({ id: crypto.randomUUID(), org_id: orgA, data: { partnerId: crypto.randomUUID(), no: 'INV-2', total: 100 } }) });
+line('an invoice naming a partner that does not exist is refused', !orphanInvoice.ok && String(orphanInvoice.body?.message || '').includes('_ref_guard'), `${orphanInvoice.status} ${String(orphanInvoice.body?.message || '').slice(0, 90)}`);
+
+const orphanLead = await rest('ns_leads', A.token, { method: 'POST', body: JSON.stringify({ id: crypto.randomUUID(), org_id: orgA, data: { partnerId: crypto.randomUUID(), stage: 'new', value: 1000 } }) });
+line('a lead naming a partner that does not exist is refused', !orphanLead.ok && String(orphanLead.body?.message || '').includes('_ref_guard'), `${orphanLead.status} ${String(orphanLead.body?.message || '').slice(0, 90)}`);
 
 fs.writeFileSync('/tmp/cloud-proof.txt', out.join('\n') + '\n');
 fs.writeFileSync('/tmp/cloud-proof.json', JSON.stringify({ A: A.email, B: B.email, orgA, orgB, projectId, quote: quote ?? null }, null, 2));

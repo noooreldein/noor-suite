@@ -18,6 +18,12 @@ exercised" into evidence.
    store writes, and a leave naming an employee outside the company refused.
 8. Every one of those rows is invisible to the second company, and a cross-company
    write is refused.
+9. The JSONB reference ties (028, 029): a stock move, an invoice and a lead that
+   name a row of another company, or a row that does not exist, are refused, and
+   the error names the guard — `ns_stock_moves_ref_guard: ns_stock_moves.productId
+   names ns_products <id> which is not a row of this company`. A valid reference
+   is accepted, and a product plus its stock move written in one transaction are
+   both accepted, because those triggers are deferred to COMMIT.
 
 ## Running it without docker
 
@@ -43,6 +49,25 @@ node deploy/proof/gateway.mjs   # also starts the stand-in model on :8092
 # 3. the proof
 GATEWAY_URL=http://127.0.0.1:8085 node deploy/proof/cloud-proof.mjs
 ```
+
+## What is still only proven in visitor mode
+
+Kept here so it moves off the list rather than out of memory.
+
+1. **Files and attachments.** They go through the files-api door into the
+   SeaweedFS bucket; that was not stood up, so a cloud upload is untested.
+   NEXT.
+2. **The screens in cloud mode.** The data plane is real; the UI was driven in
+   visitor mode. Sign a browser session in through GoTrue and click through the
+   screens. AFTER FILES.
+3. **The licence gate and the module lock.** `deploy/gate` and the licence service
+   were not run; in visitor mode there is no gate at all.
+4. **The reminders scheduler.** `deploy/reminders.sh` calling `ns_run_reminders`
+   was not run.
+5. **A real model behind ai-api.** The provider here is a stand-in answering fixed
+   JSON, so the runner's checks and the contract are proven and the writing is not.
+6. **Two-device sync.** One device, one session.
+7. **The e-invoice module**, which needs an ETA environment.
 
 The model behind ai-api in this run is a stand-in that answers fixed JSON, so the
 proof covers the runner's session check, its company check, the provider contract
