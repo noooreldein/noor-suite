@@ -186,3 +186,26 @@ said anything was wrong: the branches panel simply showed one branch.
 So: after every migration that creates a table or changes a function signature,
 run `NOTIFY pgrst, 'reload schema'` and wait a few seconds before testing, and
 treat an empty ported collection as "check the cache" before "check the code".
+
+### A failed read looks exactly like an empty company (silent fallback)
+Every loader in src/lib/backend.ts returns an empty list when its query fails:
+`if (error || !data) return []`. That covers loadPartners, loadCatalog,
+loadStockMoves, loadJournalsWindow, loadInvoicesWindow, loadPurchaseOrders,
+loadEmployees, loadAdvances, loadLeaves, loadPayrollRuns, loadBranches and
+loadShifts, and the generic collection read throws into a catch in App.tsx that
+only toasts. So a permissions error, a stale PostgREST cache or a network blip
+shows a company with no branches, no staff and no products, with nothing on
+screen saying a read failed. Seen for real with ns_op_branches: one default
+branch shown as though that were the truth.
+Fix: each loader returns what it read plus a flag, the store keeps the previous
+values for a collection whose read failed, and the shell shows one thin line
+("تعذر تحميل الفروع") instead of a plausible empty list. Fix it in the loaders,
+not per screen, so it is fixed once.
+
+### The POS screen does not render for the demo company's login
+Opening #/pos with demo_nile2@madar.demo shows the shell and nothing else: no
+product grid, no shift panel, no lock message. moduleAllowed('pos') is gated on
+the licence's plan.features through MODULE_FEATURE, so it is either a plan gate
+that fails to say so, or a fault in the page. Not diagnosed yet: it is on the
+list to settle after the port, and the answer decides whether it is a licensing
+message that needs writing or a cashier screen that is broken.
