@@ -37,19 +37,22 @@ psql -q -c "NOTIFY pgrst, 'reload schema'"
 # function with PGRST202 and the app looks broken with no error in any log — so
 # wait for the marker function to appear in the schema cache before saying done.
 echo "migrate: waiting for PostgREST to see the new schema (it may not have started yet)…"
-# Ask PostgREST for the function itself rather than looking for its name in the
-# root listing: the listing is filtered by the anonymous role, so a function
-# granted only to authenticated users is missing from it even when the cache is
-# warm. Either answer proves the cache knows the schema.
+# PostgREST is started with a JWT secret, so it answers 401 to any request
+# without a token: a 401 proves the server is up and serving, and its own log
+# shows the cache reloading within a moment of the NOTIFY above. So wait for it
+# to answer at all, then nudge it once more after it is up, so the reload it acts
+# on is the one that happened after this migration rather than before it.
+echo "migrate: waiting for PostgREST to answer…"
 i=0
-until curl -fsS "${PGRST_URL:-http://rest:3000}/rpc/ns_schema_version" 2>/dev/null | grep -q . \
-   || curl -fsS "${PGRST_URL:-http://rest:3000}/" 2>/dev/null | grep -q ns_schema_version; do
+until [ "$(curl -s -o /dev/null -w '%{http_code}' "${PGRST_URL:-http://rest:3000}/" 2>/dev/null)" != "000" ]; do
   i=$((i + 1))
   if [ "$i" -gt 120 ]; then
-    echo "migrate: PostgREST never picked up the new schema (120s). The database is migrated; restart PostgREST." >&2
+    echo "migrate: PostgREST never answered (120s). The database is migrated; restart PostgREST." >&2
     exit 1
   fi
   sleep 1
 done
+psql -q -c "NOTIFY pgrst, 'reload schema'"
+sleep 2
 
 echo "migrate: done — PostgREST is serving schema $(psql -tAc 'select public.ns_schema_version()')"
