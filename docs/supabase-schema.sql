@@ -870,6 +870,74 @@ $$;
 
 
 --
+-- Name: ns_jsonb_employee_guard(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_jsonb_employee_guard() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+  v_employee text;
+BEGIN
+  -- only rows that actually carry a reference are checked
+  IF NEW.data IS NULL OR NOT (NEW.data ? 'employeeId') THEN
+    RETURN NEW;
+  END IF;
+  v_employee := nullif(NEW.data ->> 'employeeId', '');
+  IF v_employee IS NULL THEN
+    RETURN NEW;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.ns_employees e
+    WHERE e.id = v_employee AND e.org_id = NEW.org_id
+  ) THEN
+    RAISE EXCEPTION '%: employee % is not an employee of org %', TG_NAME, v_employee, NEW.org_id
+      USING ERRCODE = '23503',
+            HINT = 'The employee must exist in this company before a leave, advance or attendance row can name it.';
+  END IF;
+  RETURN NEW;
+END $$;
+
+
+--
+-- Name: ns_jsonb_ref_guard(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_jsonb_ref_guard() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $_$
+DECLARE
+  pair text;
+  key_name text;
+  target text;
+  v_ref text;
+  found int;
+BEGIN
+  -- one trigger may carry several pairs: flatten them all first
+  FOREACH pair IN ARRAY string_to_array(array_to_string(TG_ARGV, ','), ',') LOOP
+    key_name := split_part(pair, ':', 1);
+    target := split_part(pair, ':', 2);
+    IF NEW.data IS NULL OR NOT (NEW.data ? key_name) THEN
+      CONTINUE;
+    END IF;
+    v_ref := nullif(NEW.data ->> key_name, '');
+    IF v_ref IS NULL THEN
+      CONTINUE;
+    END IF;
+    -- the referenced row must exist in the same company
+    EXECUTE format('SELECT 1 FROM public.%I WHERE id = $1 AND org_id = $2', target)
+      INTO found USING v_ref, NEW.org_id;
+    IF found IS NULL THEN
+      RAISE EXCEPTION '%: %.% names % % which is not a row of this company', TG_NAME, TG_TABLE_NAME, key_name, target, v_ref
+        USING ERRCODE = '23503',
+              HINT = format('Create the %s row in this company first, or clear %s on this row.', target, key_name);
+    END IF;
+  END LOOP;
+  RETURN NEW;
+END $_$;
+
+
+--
 -- Name: ns_leads_crm_sync(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -1930,6 +1998,40 @@ CREATE FUNCTION public.ns_trial_balance(p_from date DEFAULT NULL::date, p_to dat
     'entries', (SELECT count(*) FROM entries)
   ) FROM per_acct;
 $$;
+
+
+--
+-- Name: ns_typed_ref_guard(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_typed_ref_guard() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $_$
+DECLARE
+  pair text;
+  col_name text;
+  target text;
+  v_ref text;
+  found int;
+BEGIN
+  FOREACH pair IN ARRAY string_to_array(array_to_string(TG_ARGV, ','), ',') LOOP
+    col_name := split_part(pair, ':', 1);
+    target := split_part(pair, ':', 2);
+    EXECUTE format('SELECT ($1).%I::text', col_name) INTO v_ref USING NEW;
+    IF v_ref IS NULL OR v_ref = '' THEN
+      CONTINUE;
+    END IF;
+    EXECUTE format('SELECT 1 FROM public.%I WHERE id::text = $1 AND org_id = $2', target)
+      INTO found USING v_ref, NEW.org_id;
+    IF found IS NULL THEN
+      RAISE EXCEPTION '%: %.% names % % which is not a row of this company',
+        TG_NAME, TG_TABLE_NAME, col_name, target, v_ref
+        USING ERRCODE = '23503',
+              HINT = format('Create the %s row in this company first, or clear %s on this row.', target, col_name);
+    END IF;
+  END LOOP;
+  RETURN NEW;
+END $_$;
 
 
 --
@@ -5998,6 +6100,13 @@ CREATE TRIGGER ns_activity_misc_unsync_trg AFTER DELETE ON public.ns_activity FO
 
 
 --
+-- Name: ns_advances ns_advances_employee_guard; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_advances_employee_guard BEFORE INSERT OR UPDATE ON public.ns_advances FOR EACH ROW EXECUTE FUNCTION public.ns_jsonb_employee_guard();
+
+
+--
 -- Name: ns_advances ns_advances_sync_trg; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -6016,6 +6125,13 @@ CREATE TRIGGER ns_advances_unsync_trg AFTER DELETE ON public.ns_advances FOR EAC
 --
 
 CREATE TRIGGER ns_analysis_runs_project_guard BEFORE INSERT OR UPDATE ON public.ns_analysis_runs FOR EACH ROW EXECUTE FUNCTION public.ns_analysis_project_guard();
+
+
+--
+-- Name: ns_attendance ns_attendance_employee_guard; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_attendance_employee_guard BEFORE INSERT OR UPDATE ON public.ns_attendance FOR EACH ROW EXECUTE FUNCTION public.ns_jsonb_employee_guard();
 
 
 --
@@ -6068,6 +6184,20 @@ CREATE TRIGGER ns_employees_unsync_trg AFTER DELETE ON public.ns_employees FOR E
 
 
 --
+-- Name: ns_hr_advances ns_hr_advances_typed_ref_guard; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_hr_advances_typed_ref_guard BEFORE INSERT OR UPDATE ON public.ns_hr_advances FOR EACH ROW EXECUTE FUNCTION public.ns_typed_ref_guard('employee_id:ns_hr_employees');
+
+
+--
+-- Name: ns_hr_leaves ns_hr_leaves_typed_ref_guard; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_hr_leaves_typed_ref_guard BEFORE INSERT OR UPDATE ON public.ns_hr_leaves FOR EACH ROW EXECUTE FUNCTION public.ns_typed_ref_guard('employee_id:ns_hr_employees');
+
+
+--
 -- Name: ns_invoice_docs ns_invoice_docs_no_delete_trg; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -6089,6 +6219,13 @@ CREATE TRIGGER ns_invoice_docs_shift_open_trg BEFORE INSERT OR UPDATE OF shift_i
 
 
 --
+-- Name: ns_invoices ns_invoices_ref_guard; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE CONSTRAINT TRIGGER ns_invoices_ref_guard AFTER INSERT OR UPDATE ON public.ns_invoices DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ns_jsonb_ref_guard('partnerId:ns_partners,branchId:ns_branches,shiftId:ns_shifts');
+
+
+--
 -- Name: ns_leads ns_leads_crm_sync_trg; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -6100,6 +6237,20 @@ CREATE TRIGGER ns_leads_crm_sync_trg AFTER INSERT OR UPDATE OF data ON public.ns
 --
 
 CREATE TRIGGER ns_leads_crm_unsync_trg AFTER DELETE ON public.ns_leads FOR EACH ROW EXECUTE FUNCTION public.ns_leads_crm_unsync();
+
+
+--
+-- Name: ns_leads ns_leads_ref_guard; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE CONSTRAINT TRIGGER ns_leads_ref_guard AFTER INSERT OR UPDATE ON public.ns_leads DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ns_jsonb_ref_guard('partnerId:ns_partners');
+
+
+--
+-- Name: ns_leaves ns_leaves_employee_guard; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_leaves_employee_guard BEFORE INSERT OR UPDATE ON public.ns_leaves FOR EACH ROW EXECUTE FUNCTION public.ns_jsonb_employee_guard();
 
 
 --
@@ -6152,10 +6303,24 @@ CREATE TRIGGER ns_products_sync_stock_trg AFTER INSERT OR UPDATE OF data ON publ
 
 
 --
+-- Name: ns_purchase_orders ns_purchase_orders_ref_guard; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE CONSTRAINT TRIGGER ns_purchase_orders_ref_guard AFTER INSERT OR UPDATE ON public.ns_purchase_orders DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ns_jsonb_ref_guard('partnerId:ns_partners,branchId:ns_branches');
+
+
+--
 -- Name: ns_purchase_orders ns_purchase_orders_sync_trg; Type: TRIGGER; Schema: public; Owner: -
 --
 
 CREATE TRIGGER ns_purchase_orders_sync_trg AFTER INSERT OR UPDATE OF data ON public.ns_purchase_orders FOR EACH ROW EXECUTE FUNCTION public.ns_purchase_orders_sync();
+
+
+--
+-- Name: ns_reminders ns_reminders_ref_guard; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE CONSTRAINT TRIGGER ns_reminders_ref_guard AFTER INSERT OR UPDATE ON public.ns_reminders DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ns_jsonb_ref_guard('invoiceId:ns_invoices');
 
 
 --
@@ -6170,6 +6335,27 @@ CREATE TRIGGER ns_shifts_op_sync_trg AFTER INSERT OR UPDATE OF data ON public.ns
 --
 
 CREATE TRIGGER ns_shifts_op_unsync_trg AFTER DELETE ON public.ns_shifts FOR EACH ROW EXECUTE FUNCTION public.ns_op_row_unsync('shifts');
+
+
+--
+-- Name: ns_shifts ns_shifts_ref_guard; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE CONSTRAINT TRIGGER ns_shifts_ref_guard AFTER INSERT OR UPDATE ON public.ns_shifts DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ns_jsonb_ref_guard('branchId:ns_branches');
+
+
+--
+-- Name: ns_stock_movements ns_stock_movements_typed_ref_guard; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_stock_movements_typed_ref_guard BEFORE INSERT OR UPDATE ON public.ns_stock_movements FOR EACH ROW EXECUTE FUNCTION public.ns_typed_ref_guard('product_id:ns_products,branch_id:ns_op_branches');
+
+
+--
+-- Name: ns_stock_moves ns_stock_moves_ref_guard; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE CONSTRAINT TRIGGER ns_stock_moves_ref_guard AFTER INSERT OR UPDATE ON public.ns_stock_moves DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ns_jsonb_ref_guard('productId:ns_products,branchId:ns_branches');
 
 
 --
@@ -6362,6 +6548,13 @@ CREATE TRIGGER ns_touch BEFORE UPDATE ON public.ns_work_orders FOR EACH ROW EXEC
 
 
 --
+-- Name: ns_wo_work_orders ns_wo_work_orders_typed_ref_guard; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_wo_work_orders_typed_ref_guard BEFORE INSERT OR UPDATE ON public.ns_wo_work_orders FOR EACH ROW EXECUTE FUNCTION public.ns_typed_ref_guard('customer_id:ns_partners');
+
+
+--
 -- Name: ns_work_orders ns_work_orders_misc_sync_trg; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -6373,6 +6566,13 @@ CREATE TRIGGER ns_work_orders_misc_sync_trg AFTER INSERT OR UPDATE OF data ON pu
 --
 
 CREATE TRIGGER ns_work_orders_misc_unsync_trg AFTER DELETE ON public.ns_work_orders FOR EACH ROW EXECUTE FUNCTION public.ns_misc_row_unsync('workOrders');
+
+
+--
+-- Name: ns_work_orders ns_work_orders_ref_guard; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE CONSTRAINT TRIGGER ns_work_orders_ref_guard AFTER INSERT OR UPDATE ON public.ns_work_orders DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ns_jsonb_ref_guard('partnerId:ns_partners,invoiceId:ns_invoices');
 
 
 --
