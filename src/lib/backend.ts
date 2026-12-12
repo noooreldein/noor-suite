@@ -91,6 +91,9 @@ export async function loadAll(): Promise<DBData | null> {
     if (c === 'branches') return loadBranches();
     if (c === 'accounts') return loadAccounts();
     if (c === 'leads') return loadLeads();
+    if (c === 'companySettings') return loadCompanySettings();
+    if (c === 'activity') return loadActivity(cap ?? 200);
+    if (c === 'workOrders') return loadWorkOrders();
     if (c === 'shifts') return loadShifts(cap ?? 300);
     if (ported) {
       // a ported collection can be capped too: notifications are a feed, and a
@@ -512,6 +515,42 @@ export async function loadLeads(): Promise<any[]> {
   return data.map((r: any) => ({
     id: r.id, name: r.name ?? '', company: r.company ?? '', phone: r.phone ?? '',
     stage: r.stage ?? 'new', value: Number(r.value ?? 0), notes: r.notes ?? '',
+    createdAt: r.created_at, rowId: r.id, orgId: r.org_id ?? null,
+  }));
+}
+
+/** Company settings, the activity log and work orders, from their ported tables. */
+export async function loadCompanySettings(): Promise<any[]> {
+  const { data, error } = await hrScope(sb.from('ns_co_company_settings').select('*'));
+  if (error) throw new Error(error.message);
+  return (data ?? []).map((r: any) => ({
+    id: r.id, poApprovalLimit: r.po_approval_limit == null ? undefined : Number(r.po_approval_limit),
+    createdAt: r.created_at, rowId: r.id, orgId: r.org_id ?? null,
+  }));
+}
+
+export async function loadActivity(cap: number): Promise<any[]> {
+  const { data, error } = await hrScope(sb.from('ns_aud_activity').select('*').order('at', { ascending: false }).limit(cap));
+  if (error) throw new Error(error.message);
+  return (data ?? []).map((r: any) => ({
+    id: r.id, at: r.at ?? r.created_at, by: r.actor ?? undefined, kind: r.kind ?? undefined,
+    ref: r.ref ?? undefined, text: r.text ?? undefined, month: r.month ?? undefined,
+    total: r.total == null ? undefined : Number(r.total), doc: r.doc ?? undefined,
+    doc_type: r.doc_type ?? undefined, revision: r.revision ?? undefined,
+    client_ip: r.client_ip ?? undefined, user_agent: r.user_agent ?? undefined,
+    createdAt: r.created_at, rowId: r.id, orgId: r.org_id ?? null,
+  }));
+}
+
+export async function loadWorkOrders(): Promise<any[]> {
+  const { data, error } = await hrScope(sb.from('ns_wo_work_orders').select('*').order('created_at', { ascending: false }));
+  if (error) throw new Error(error.message);
+  return (data ?? []).map((r: any) => ({
+    id: r.id, number: r.number ?? '', customerId: r.customer_id ?? undefined,
+    technician: r.technician ?? undefined, description: r.description ?? undefined,
+    status: r.status ?? 'new', dueDate: r.due_date ?? undefined, deliveredAt: r.delivered_at ?? undefined,
+    parts: r.parts ?? [], labor: r.labor ?? [], subtotal: Number(r.subtotal ?? 0),
+    vat: Number(r.vat ?? 0), total: Number(r.total ?? 0), invoiceId: r.invoice_id ?? undefined,
     createdAt: r.created_at, rowId: r.id, orgId: r.org_id ?? null,
   }));
 }
