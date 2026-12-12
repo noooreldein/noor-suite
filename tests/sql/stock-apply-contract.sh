@@ -14,15 +14,18 @@ set -eu
 : "${PGHOST:=127.0.0.1}"; export PGHOST
 : "${PGUSER:=postgres}"; export PGUSER
 : "${PGPASSWORD:=postgres}"; export PGPASSWORD
+# run against the database the caller names (schema-drift points this at the one
+# it built from the migrations); default to the usual one
+: "${PGDATABASE:=postgres}"; export PGDATABASE
 
 ORG=org_stockcontract
 PRO=pro_stockcontract
 LEG=prd_stockcontract_legacy
 USR=11111111-2222-3333-4444-555555555555
 
-q() { psql -qtA -d postgres -v ON_ERROR_STOP=1 -c "$1"; }
+q() { psql -qtA -v ON_ERROR_STOP=1 -c "$1"; }
 
-out=$(psql -qtA -d postgres -v ON_ERROR_STOP=0 <<SQL 2>&1
+out=$(psql -qtA -v ON_ERROR_STOP=0 <<SQL 2>&1
 BEGIN;
 
 -- a company of our own, with one owner, so the membership check has something to
