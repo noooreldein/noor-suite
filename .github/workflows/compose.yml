@@ -73,7 +73,9 @@ jobs:
         # company: a leak here ends the product, so it is checked on every run.
         run: |
           set -eu
-          node tests/e2e/cross-company.mjs http://localhost:8080
+          # the test reads the anon key from here; it has no local stack file
+          SUPABASE_ANON_KEY=$(grep '^ANON_KEY=' deploy/.env | cut -d= -f2-) \
+            node tests/e2e/cross-company.mjs http://localhost:8080
 
       - name: Who can see what, by role
         # One user per role in the same company, then the API is asked directly:

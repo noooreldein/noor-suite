@@ -21,7 +21,9 @@ try {
 } catch { /* local run */ }
 EMAIL = EMAIL || 'demo_nile2@madar.demo';
 PASS = PASS || 'Demo12345!';
-const ANON = readFileSync('/downloads/stack/anon.key', 'utf8').trim();
+// the stack's anon key: from the environment on CI, from the local stack here
+const ANON = process.env.SUPABASE_ANON_KEY?.trim()
+  || readFileSync('/downloads/stack/anon.key', 'utf8').trim();
 const PG = ['-h', '127.0.0.1', '-U', 'postgres', '-d', 'postgres', '-qtA'];
 const q = (sql) => execFileSync('psql', [...PG, '-c', sql], { encoding: 'utf8' }).trim();
 
