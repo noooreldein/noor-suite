@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { EmptyState } from './EmptyState';
 
 interface Props<T> {
@@ -12,8 +12,29 @@ interface Props<T> {
 }
 
 export function Table<T>({ cols, rows, render, empty, widths }: Props<T>) {
+  const wrap = useRef<HTMLDivElement>(null);
+  const [wide, setWide] = useState(false);
+  // only claim the table scrolls when it actually does: a short table on a phone
+  // must not carry a hint about columns that are all already visible
+  useEffect(() => {
+    const el = wrap.current;
+    if (!el) return;
+    const check = () => setWide(el.scrollWidth > el.clientWidth + 2);
+    check();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(check) : null;
+    ro?.observe(el);
+    window.addEventListener('resize', check);
+    return () => { ro?.disconnect(); window.removeEventListener('resize', check); };
+  }, [rows.length]);
   if (!rows.length) return <EmptyState msg={empty} />;
   return (
+    // on a phone a wide table is wider than the card: the wrapper scrolls and the
+    // visible scrollbar says so, rather than cutting a figure off at the edge
+    <>
+    {/* above the table, not below it: the cut column is at eye level, and a hint
+        under a tall table is only found by someone already scrolling */}
+    {wide && <div className="tbl-hint">اسحب الجدول جانبيًا لرؤية بقية الأعمدة ←</div>}
+    <div className="tbl-scroll" ref={wrap}>
     <table className={widths ? 'fixed' : undefined}>
       {widths && (
         <colgroup>
@@ -31,5 +52,7 @@ export function Table<T>({ cols, rows, render, empty, widths }: Props<T>) {
         ))}
       </tbody>
     </table>
+    </div>
+    </>
   );
 }

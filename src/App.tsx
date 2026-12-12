@@ -4,7 +4,6 @@ import { I18nProvider } from './i18n/I18n';
 import { useRoute, routeTitle } from './router/router';
 import { Sidebar } from './components/layout/Sidebar';
 import { Topbar } from './components/layout/Topbar';
-import { NotificationCenter } from './modules/notifications/NotificationCenter';
 import { DashboardPage } from './modules/dashboard/DashboardPage';
 import { PosPage } from './modules/pos/PosPage';
 import { SalesPage } from './modules/sales/SalesPage';
@@ -184,7 +183,6 @@ function Shell() {
       <Sidebar route={route} onNavigate={navigate} />
       <main className="main-area">
         <Topbar title={title} />
-        <div style={{ position: 'fixed', top: 14, insetInlineEnd: 256, zIndex: 60 }}><NotificationCenter /></div>
         {moduleAllowed(route) ? <Page /> : <ModuleLock route={route} title={title} />}
         <Toasts />
       </main>

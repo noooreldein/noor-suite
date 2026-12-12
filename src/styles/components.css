@@ -1,7 +1,7 @@
 /* ===== App shell ===== */
 .shell { display: flex; min-height: 100vh; }
 .sidebar { width: 232px; background: var(--sidebar); color: #94a3b8; display: flex; flex-direction: column; position: fixed; top: 0; bottom: 0; inset-inline-end: 0; z-index: 50; padding: 18px 12px; }
-.main-area { flex: 1; margin-inline-end: 232px; padding: 0 26px 50px; }
+.main-area { flex: 1; min-width: 0; margin-inline-end: 232px; padding: 0 26px 50px; }
 /* Phones: the sidebar is off-canvas, not merely shifted.
    It is pinned with inset-inline-end, which is the LEFT edge in Arabic, so the
    old translateX(100%) moved it 232px to the right — still on screen, over the
@@ -10,7 +10,7 @@
 @media (max-width: 900px) {
   .sidebar { display: none; }
   .sidebar.open { display: flex; width: min(84vw, 300px); box-shadow: 0 0 40px rgba(15,23,42,.35); }
-  .main-area { margin-inline-end: 0; padding: 0 14px 70px; }
+  .main-area { margin-inline-end: 0; padding: 0 14px 70px; min-width: 0; }
   .modal { max-width: calc(100vw - 16px); padding: 16px; }
   .card { overflow-x: auto; }
   .card-body { padding: 14px; }
@@ -139,3 +139,40 @@ label.field { font-size: 12px; font-weight: 600; color: var(--soft); display: bl
 .auth-tabs { display: flex; gap: 6px; margin-top: 20px; background: var(--bg); padding: 4px; border-radius: 10px; }
 .auth-tabs button { flex: 1; padding: 8px; border: none; border-radius: 8px; background: transparent; font-family: inherit; font-size: 13px; font-weight: 600; color: var(--soft); cursor: pointer; }
 .auth-tabs button.active { background: var(--primary); color: #fff; }
+
+/* ===== Top bar at phone widths =====
+   The controls used to share one line with the title at any width, so on a phone
+   the title was squeezed, the demo chip sat on the search field and the keyboard
+   hint wrapped inside its own box. Below 700px the controls take their own row
+   under the title, and the hint is hidden because a touch screen has no Ctrl. */
+.topbar h1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.topbar-actions { margin-inline-start: auto; display: flex; gap: 10px; align-items: center; flex-wrap: nowrap; }
+.topbar-branch { width: auto; padding: 6px 10px; }
+.demo-chip { background: #fff4d6; color: #7a5b00; border: 1px solid #e8c874; white-space: nowrap; }
+.demo-chip-short { display: none; }
+@media (max-width: 700px) {
+  .topbar { flex-wrap: wrap; row-gap: 8px; padding: 10px 0 8px; }
+  .topbar h1 { font-size: 15px; flex: 1 1 auto; }
+  .topbar-actions { width: 100%; margin-inline-start: 0; gap: 8px; }
+  .gs-trigger { flex: 1 1 auto; justify-content: center; padding: 7px 10px; font-size: 12px; }
+  .gs-kbd { display: none; }
+  .topbar-date { display: none; }
+  .demo-chip { font-size: 11px; padding: 3px 8px; }
+  .demo-chip-full { display: none; }
+  .demo-chip-short { display: inline; }
+}
+
+/* A table wider than the card scrolls, and the thumb stays visible so the cut
+   column reads as "more to the side" instead of a broken number. */
+.tbl-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.tbl-scroll::-webkit-scrollbar { height: 8px; }
+.tbl-scroll::-webkit-scrollbar-track { background: transparent; }
+.tbl-scroll::-webkit-scrollbar-thumb { background: var(--line); border-radius: 999px; }
+.tbl-scroll td .mono, .tbl-scroll td b.mono { white-space: nowrap; }
+
+/* A table wider than the card says so in words, because a figure cut at the edge
+   reads as a broken number until someone tells you it scrolls. */
+.tbl-hint { display: none; }
+@media (max-width: 900px) {
+  .tbl-hint { display: block; font-size: 11.5px; color: var(--soft); padding: 0 2px 6px; }
+}
