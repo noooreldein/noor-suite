@@ -496,7 +496,26 @@ async function rawApplyOp(op: Operation): Promise<ApplyOutcome> {
   op.opId = p_op.opId;
   let data: any = null, error: any = null;
   try { ({ data, error } = await sb.rpc('ns_apply_op', { p_op })); } catch { return { status: 'unreachable' }; }
-  if (error) return { status: 'unreachable' }; // transport/server down -> safe to retry (idempotent)
+  if (error) {
+    // A refusal the server will repeat for ever (a constraint, a permission, a
+    // bad row) is not "offline": telling the person it will retry when connected
+    // hid a real refusal behind a success-shaped message and filled the queue
+    // with rows that could never land.
+    const st = Number((error as any).status ?? 0);
+    const code = (error as any).code;
+    // PostgREST errors carry a SQLSTATE in `code` and often no HTTP status, so
+    // both signals count: a constraint or permission class code never gets better
+    // by retrying.
+    const permanent = (st >= 400 && st < 500 && st !== 401 && st !== 408 && st !== 429)
+      || /^(23|42)/.test(String(code ?? ''));
+    if (permanent) {
+      const msg = code === '23505'
+        ? 'العملية اترفضت — السجل موجود بالفعل (اتسجل قبل كده)'
+        : ((error as any).message ?? 'تم رفض العملية');
+      return { status: 'rejected', msg };
+    }
+    return { status: 'unreachable' }; // transport/server down -> safe to retry (idempotent)
+  }
   if (data && data.ok === false) return { status: 'rejected', msg: data.msg ?? 'تم رفض العملية' };
   return { status: 'applied', invoices: Array.isArray(data?.invoices) ? data.invoices : [] };
 }
