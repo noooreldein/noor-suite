@@ -385,7 +385,7 @@ DECLARE
   v_id text; v_br text; v_dlt numeric; v_new numeric;
   v_prev jsonb; v_bs jsonb; v_entry jsonb; v_computed jsonb; v_tot numeric;
   v_row_org text; v_row_user uuid; v_req text[];
-  v_no text; v_inv jsonb;
+  v_no text; v_inv jsonb; v_bs_k record;
   pr record;
 BEGIN
   IF v_user IS NULL THEN RETURN jsonb_build_object('ok', false, 'code', 'unauthenticated'); END IF;
@@ -542,6 +542,11 @@ BEGIN
       data = jsonb_set(jsonb_set((pr.value)->'prev', '{branchStock}', (pr.value)->'bs'), '{stock}', to_jsonb(v_tot)),
       updated_at = now()
     WHERE id = pr.key;
+    -- the same movement lands in the stock table, in this transaction: the two
+    -- cannot disagree, and nothing reads the table until a slice proves it
+    FOR v_bs_k IN SELECT * FROM jsonb_each_text((pr.value)->'bs') AS x(k, v) LOOP
+      PERFORM public.ns_product_stock_apply(v_org, pr.key, v_bs_k.k, v_bs_k.v::numeric);
+    END LOOP;
   END LOOP;
 
   INSERT INTO public.ns_ops (id, org_id, user_id, created_at) VALUES (v_opid, v_org, v_user, now());
