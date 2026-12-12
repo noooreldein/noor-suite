@@ -156,7 +156,10 @@ const LOAD_LIMITS: Partial<Record<Coll, number>> = {
 // Same business object, one shape: the ported tables replace the JSONB ones for
 // tasks and notifications. The sales invoice keeps its own table because it is a
 // different object from the ported billing invoice (see docs/merge/ci-notes.md).
-type PortedShape = { table: string; orderCol?: string; toRow: (e: any, uid: string) => any; fromRow: (r: any) => any };
+// keepId: the app's id IS the row id on a text-keyed table (an account code,
+// a branch). Those ids are referenced by other rows, so inventing a uuid for
+// them would break every reference that already points at them.
+type PortedShape = { table: string; orderCol?: string; keepId?: boolean; toRow: (e: any, uid: string) => any; fromRow: (r: any) => any };
 const isUuid = (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v || '');
 export const PORTED: Partial<Record<Coll, PortedShape>> = {
   tasks: {
@@ -170,6 +173,41 @@ export const PORTED: Partial<Record<Coll, PortedShape>> = {
     fromRow: r => ({ id: r.id, title: r.title, description: r.description ?? undefined,
       stage: r.status, priority: r.priority, assignee: r.assignee_name ?? undefined,
       due: r.due_date ?? undefined, createdAt: r.created_date }),
+  },
+  // staff, branches and the chart of accounts write to their own tables too.
+  // Their ids are text and load-bearing: an account id is what a journal line
+  // points at, so keepId keeps the app's id as the row id.
+  employees: {
+    table: 'ns_hr_employees', keepId: true,
+    toRow: (e, uid) => ({
+      id: e.rowId ?? e.id, org_id: activeOrg, user_id: uid,
+      name: e.name ?? '', role: e.role ?? null, department: e.department ?? null,
+      phone: e.phone ?? null, salary: e.salary ?? 0, allowances: e.allowances ?? 0,
+      deductions: e.deductions ?? 0, leave_balance: e.leaveBalance ?? null,
+      hired_at: e.hiredAt || null, salary_history: e.salaryHistory ?? [],
+    }),
+    fromRow: r => ({ id: r.id, name: r.name ?? '', role: r.role ?? '', department: r.department ?? '',
+      phone: r.phone ?? '', salary: Number(r.salary ?? 0), allowances: Number(r.allowances ?? 0),
+      deductions: Number(r.deductions ?? 0), leaveBalance: r.leave_balance == null ? undefined : Number(r.leave_balance),
+      hiredAt: r.hired_at ?? undefined, salaryHistory: r.salary_history ?? [] }),
+  },
+  branches: {
+    table: 'ns_op_branches', keepId: true,
+    toRow: (e, uid) => ({
+      id: e.rowId ?? e.id, org_id: activeOrg, user_id: uid,
+      name: e.name ?? '', address: e.address ?? null,
+    }),
+    fromRow: r => ({ id: r.id, name: r.name ?? '', address: r.address ?? undefined }),
+  },
+  accounts: {
+    table: 'ns_led_accounts', keepId: true,
+    toRow: (e, uid) => ({
+      id: e.rowId ?? e.id, org_id: activeOrg, user_id: uid,
+      code: e.code ?? null, name: e.name ?? '', acct_type: e.type ?? 'asset',
+      parent: e.parent ?? null, is_group: !!e.isGroup, opening: e.opening ?? 0,
+    }),
+    fromRow: r => ({ id: r.id, code: r.code ?? '', name: r.name ?? '', type: r.acct_type ?? 'asset',
+      parent: r.parent ?? undefined, isGroup: !!r.is_group, opening: Number(r.opening ?? 0) }),
   },
   // leads, work orders and company settings write straight to their columns.
   // They used to be written into a JSONB blob and copied across by a trigger;
@@ -844,7 +882,7 @@ async function rawUpsert(c: Coll, e: any): Promise<boolean> {
     // A ported table keys on a uuid, but an entity made in the app carries a
     // readable id. The row gets the uuid, and the entity is told which row it
     // is, so a later edit or delete finds the row instead of missing it.
-    if (!isUuid(row.id)) { row.id = crypto.randomUUID(); e.rowId = row.id; }
+    if (!isUuid(row.id) && !ported.keepId) { row.id = crypto.randomUUID(); e.rowId = row.id; }
     const { error } = await sb.from(ported.table).upsert(row);
     return !error;
   }
