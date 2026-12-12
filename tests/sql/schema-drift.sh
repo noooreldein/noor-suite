@@ -62,3 +62,7 @@ else
   diff -u /tmp/drift_a.sql /tmp/drift_b.sql | head -80 >&2
   exit 1
 fi
+
+# The same database also proves the function door: any definer function that takes
+# a company id must check membership or be unreachable from the API.
+PGDATABASE="$DUMP_B" sh tests/sql/function-guards.sh

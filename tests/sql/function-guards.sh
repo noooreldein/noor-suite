@@ -1,0 +1,41 @@
+#!/bin/sh
+# Every function that takes a company id must either check the caller belongs to
+# that company, or be unreachable from the API.
+#
+#   PGHOST=... PGUSER=... sh tests/sql/function-guards.sh
+#
+# A SECURITY DEFINER function runs as its owner and bypasses the table policies,
+# so a function that takes a company id without checking is a door around the
+# cross-company guarantee. This fails the build if one appears.
+set -eu
+n=$(psql -qtA -v ON_ERROR_STOP=1 <<'SQL'
+WITH fn AS (
+  SELECT p.oid, p.proname, pg_get_function_identity_arguments(p.oid) AS args,
+         p.prosrc,
+         has_function_privilege('authenticated', p.oid, 'EXECUTE') OR
+         has_function_privilege('anon', p.oid, 'EXECUTE') AS reachable
+  FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+  WHERE n.nspname = 'public'
+    AND p.prosecdef                       -- only a definer function bypasses the policies
+    AND pg_get_function_identity_arguments(p.oid) ~* '(^|, )p?_?org(_id)? '
+), bad AS (
+  SELECT proname, args,
+         CASE WHEN NOT reachable THEN 'reachable from the API? no — but no check either'
+              ELSE 'reachable from the API with an unchecked company id' END AS why
+  FROM fn
+  WHERE prosrc !~* 'ns_my_orgs|ns_orgs_with_roles|ns_member|auth\.uid\(\)'
+    AND reachable
+)
+SELECT count(*) FROM bad;
+SQL
+)
+if [ "$n" != "0" ]; then
+  echo "function-guards: FAILED — $n function(s) take a company id, run as their owner, and are reachable from the API without checking membership" >&2
+  psql -qtA -c "SELECT p.proname || ' ' || pg_get_function_identity_arguments(p.oid) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+    WHERE n.nspname='public' AND p.prosecdef AND pg_get_function_identity_arguments(p.oid) ~* '(^|, )p?_?org(_id)? '
+      AND p.prosrc !~* 'ns_my_orgs|ns_orgs_with_roles|ns_member|auth\.uid\(\)'
+      AND (has_function_privilege('authenticated',p.oid,'EXECUTE') OR has_function_privilege('anon',p.oid,'EXECUTE'))" >&2
+  exit 1
+fi
+echo "function-guards: OK — every definer function that takes a company id checks membership or is not reachable"
+
