@@ -64,11 +64,9 @@ jobs:
         # payroll panel all have something in them.
         run: |
           set -eu
-          mkdir -p /tmp/screens && cd /tmp/screens
-          npm init -y >/dev/null 2>&1
-          npm i --silent puppeteer-core@23 >/dev/null 2>&1
-          cd "$GITHUB_WORKSPACE"
-          NODE_PATH=/tmp/screens/node_modules node tests/e2e/compose-screens.mjs http://localhost:8080
+          # install it next to the script: NODE_PATH does not apply to ESM imports
+          npm i --no-save --silent puppeteer-core@23
+          node tests/e2e/compose-screens.mjs http://localhost:8080
 
       - name: The file door — upload, read back, and the refusals
         working-directory: deploy
