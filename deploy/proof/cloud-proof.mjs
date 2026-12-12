@@ -158,7 +158,11 @@ const partnerId = crypto.randomUUID();
 const branchId = crypto.randomUUID();
 const productId = crypto.randomUUID();
 await rest('ns_partners', A.token, { method: 'POST', body: JSON.stringify({ id: partnerId, org_id: orgA, data: { name: 'شركة الأمل', kind: 'customer' } }) });
-await rest('ns_branches', A.token, { method: 'POST', body: JSON.stringify({ id: branchId, org_id: orgA, data: { name: 'الفرع الرئيسي' } }) });
+// the branch is created where the app creates it: ns_op_branches. Writing it into
+// the JSONB archive instead proves the mirror, not the path a real branch takes —
+// and that is how a guard pointed at the archive passed this proof while every
+// sale in the app was refused.
+await rest('ns_op_branches', A.token, { method: 'POST', body: JSON.stringify({ id: branchId, org_id: orgA, user_id: A.id, name: 'الفرع الرئيسي' }) });
 await rest('ns_products', A.token, { method: 'POST', body: JSON.stringify({ id: productId, org_id: orgA, data: { name: 'ثلاجة', price: 15000, stock: 4 } }) });
 
 const goodMove = await rest('ns_stock_moves', A.token, { method: 'POST', body: JSON.stringify({ id: crypto.randomUUID(), org_id: orgA, data: { productId, branchId, qty: 2, kind: 'in' } }) });

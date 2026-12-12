@@ -18,6 +18,7 @@ on:
       - 'tests/sql/dead-table-refs.sh'
       - 'tests/sql/stock-apply-contract.sh'
       - 'tests/sql/branch-reference-guards.sh'
+      - 'tests/sql/apply-op-branch-refusal.sh'
       - '.github/workflows/schema-drift.yml'
   workflow_dispatch:
 

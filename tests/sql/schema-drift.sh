@@ -91,3 +91,7 @@ PGDATABASE="$DUMP_B" sh tests/sql/stock-apply-contract.sh
 # ns_branches, which refuses every sale with a branch; this keeps them at
 # ns_op_branches and proves a missing branch is still refused.
 PGDATABASE="$DUMP_B" sh tests/sql/branch-reference-guards.sh
+
+# And the operation engine cannot write a branch into the JSONB archive: it writes
+# whatever table name it is given, and a branch belongs in ns_op_branches.
+PGDATABASE="$DUMP_B" sh tests/sql/apply-op-branch-refusal.sh
