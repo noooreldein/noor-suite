@@ -34,5 +34,8 @@ else
 fi
 
 echo "restore: starting the API again"
-docker compose start auth rest web
+# files-api belongs here: a restore that leaves the file door down answers 502
+# to every download, and the data looks lost when it is all there
+docker compose start auth rest web files-api
+docker compose up -d --wait files-api || echo "restore: the file door did not report healthy — check files-api" >&2
 echo "restore: done — reload the page"
