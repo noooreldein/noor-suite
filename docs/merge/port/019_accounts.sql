@@ -5,7 +5,7 @@
 -- no DROP: this file runs on every deploy, and dropping the table would
 -- throw away rows that are not in the JSONB. If a key change is ever needed,
 -- write it as an ALTER in its own migration.
-CREATE TABLE public.ns_led_accounts (
+CREATE TABLE IF NOT EXISTS public.ns_led_accounts (
   id         text NOT NULL,
   org_id     text NOT NULL,
   user_id    uuid,

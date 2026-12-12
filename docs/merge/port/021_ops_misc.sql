@@ -5,7 +5,7 @@
 -- no DROP: this file runs on every deploy, and dropping the table would
 -- throw away rows that are not in the JSONB. If a key change is ever needed,
 -- write it as an ALTER in its own migration.
-CREATE TABLE public.ns_co_company_settings (
+CREATE TABLE IF NOT EXISTS public.ns_co_company_settings (
   id                text NOT NULL,
   org_id            text NOT NULL,
   user_id           uuid,
@@ -18,7 +18,7 @@ CREATE TABLE public.ns_co_company_settings (
 -- no DROP: this file runs on every deploy, and dropping the table would
 -- throw away rows that are not in the JSONB. If a key change is ever needed,
 -- write it as an ALTER in its own migration.
-CREATE TABLE public.ns_aud_activity (
+CREATE TABLE IF NOT EXISTS public.ns_aud_activity (
   id          text NOT NULL,
   org_id      text NOT NULL,
   user_id     uuid,
@@ -42,7 +42,7 @@ CREATE INDEX IF NOT EXISTS ns_aud_activity_at_idx ON public.ns_aud_activity (org
 -- no DROP: this file runs on every deploy, and dropping the table would
 -- throw away rows that are not in the JSONB. If a key change is ever needed,
 -- write it as an ALTER in its own migration.
-CREATE TABLE public.ns_wo_work_orders (
+CREATE TABLE IF NOT EXISTS public.ns_wo_work_orders (
   id           text NOT NULL,
   org_id       text NOT NULL,
   user_id      uuid,
