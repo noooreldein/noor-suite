@@ -51,8 +51,13 @@ await sleep(4000);
 await page.evaluate(() => { [...document.querySelectorAll('button')].find(b => b.innerText.includes('ميزان المراجعة'))?.click(); });
 await sleep(3000);
 const acc = await page.evaluate(() => document.body.innerText);
-check(acc.includes('1101') && acc.includes('الأصول'), 'the chart of accounts has its rows', '1101 / الأصول');
+check(acc.includes('1101'), 'the trial balance lists account codes', '1101');
 check(acc.includes('متوازن'), 'the trial balance renders balanced');
+// the chart itself, on its own tab
+await page.evaluate(() => { [...document.querySelectorAll('button')].find(b => b.innerText.includes('دليل الحسابات'))?.click(); });
+await sleep(2500);
+const chart = await page.evaluate(() => document.body.innerText);
+check(chart.includes('الأصول') && chart.includes('الخصوم'), 'the chart of accounts has its rows', 'الأصول / الخصوم');
 await page.screenshot({ path: '/tmp/compose-accounts.png' });
 
 // branches
