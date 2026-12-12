@@ -223,9 +223,18 @@ BEGIN
   FOR d IN SELECT * FROM jsonb_array_elements(COALESCE(p_op->'deltas','[]'::jsonb)) LOOP
     v_id := d->>'p'; v_br := d->>'b'; v_dlt := (d->>'d')::numeric;
     IF (v_computed->v_id) IS NULL THEN
-      SELECT data INTO v_prev FROM public.ns_products WHERE id = v_id AND (org_id = v_org OR (org_id IS NULL AND user_id = v_user)) FOR UPDATE;
-      IF v_prev IS NULL THEN RETURN jsonb_build_object('ok', false, 'code', 'product_not_found', 'msg', 'منتج غير موجود: ' || v_id); END IF;
-      v_bs := COALESCE(v_prev->'branchStock', jsonb_build_object('main', COALESCE(v_prev->'stock', '0'::jsonb)));
+      -- the product lives in the catalogue now and its quantities in the stock
+      -- table. Reading the old JSONB blob is what made a product created in the
+      -- app invisible to every operation: the screen said it added stock, and
+      -- the function answered product_not_found.
+      PERFORM 1 FROM public.ns_catalog_products
+       WHERE id = v_id AND org_id = v_org FOR UPDATE;
+      IF NOT FOUND THEN
+        RETURN jsonb_build_object('ok', false, 'code', 'product_not_found', 'msg', 'منتج غير موجود: ' || v_id);
+      END IF;
+      SELECT COALESCE(jsonb_object_agg(branch_id, qty), '{}'::jsonb) INTO v_bs
+        FROM public.ns_product_stock WHERE org_id = v_org AND product_id = v_id;
+      IF v_bs = '{}'::jsonb THEN v_bs := jsonb_build_object('main', 0); END IF;
       v_computed := v_computed || jsonb_build_object(v_id, jsonb_build_object('prev', v_prev, 'bs', v_bs));
     END IF;
     v_entry := v_computed->v_id;
@@ -315,11 +324,6 @@ BEGIN
   END LOOP;
 
   FOR pr IN SELECT * FROM jsonb_each(v_computed) LOOP
-    SELECT sum(v::numeric) INTO v_tot FROM jsonb_each_text((pr.value)->'bs') AS x(k, v);
-    UPDATE public.ns_products SET
-      data = jsonb_set(jsonb_set((pr.value)->'prev', '{branchStock}', (pr.value)->'bs'), '{stock}', to_jsonb(v_tot)),
-      updated_at = now()
-    WHERE id = pr.key;
     -- the same movement lands in the stock table, in this transaction: the two
     -- cannot disagree, and nothing reads the table until a slice proves it
     FOR v_bs_k IN SELECT * FROM jsonb_each_text((pr.value)->'bs') AS x(k, v) LOOP
@@ -2724,7 +2728,7 @@ CREATE TABLE public.ns_biz_notifications (
     created_date timestamp with time zone DEFAULT now() NOT NULL,
     updated_date timestamp with time zone DEFAULT now() NOT NULL,
     created_by_user_id uuid,
-    owner_user_id uuid NOT NULL,
+    owner_user_id uuid DEFAULT auth.uid() NOT NULL,
     title text NOT NULL,
     message text,
     type text,
@@ -6537,7 +6541,7 @@ CREATE TRIGGER ns_invoice_reminders_invoice_guard BEFORE INSERT OR UPDATE OF inv
 -- Name: ns_invoices ns_invoices_ref_guard; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE CONSTRAINT TRIGGER ns_invoices_ref_guard AFTER INSERT OR UPDATE ON public.ns_invoices DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ns_jsonb_ref_guard('partnerId:ns_partners,branchId:ns_branches,shiftId:ns_shifts');
+CREATE CONSTRAINT TRIGGER ns_invoices_ref_guard AFTER INSERT OR UPDATE ON public.ns_invoices DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ns_jsonb_ref_guard('partnerId:ns_business_partners,branchId:ns_branches,shiftId:ns_shifts');
 
 
 --
@@ -6558,7 +6562,7 @@ CREATE TRIGGER ns_leads_crm_unsync_trg AFTER DELETE ON public.ns_leads FOR EACH 
 -- Name: ns_leads ns_leads_ref_guard; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE CONSTRAINT TRIGGER ns_leads_ref_guard AFTER INSERT OR UPDATE ON public.ns_leads DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ns_jsonb_ref_guard('partnerId:ns_partners');
+CREATE CONSTRAINT TRIGGER ns_leads_ref_guard AFTER INSERT OR UPDATE ON public.ns_leads DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ns_jsonb_ref_guard('partnerId:ns_business_partners');
 
 
 --
@@ -6649,7 +6653,7 @@ CREATE TRIGGER ns_purchase_orders_delete_trg AFTER DELETE ON public.ns_purchase_
 -- Name: ns_purchase_orders ns_purchase_orders_ref_guard; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE CONSTRAINT TRIGGER ns_purchase_orders_ref_guard AFTER INSERT OR UPDATE ON public.ns_purchase_orders DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ns_jsonb_ref_guard('partnerId:ns_partners,branchId:ns_branches');
+CREATE CONSTRAINT TRIGGER ns_purchase_orders_ref_guard AFTER INSERT OR UPDATE ON public.ns_purchase_orders DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ns_jsonb_ref_guard('partnerId:ns_business_partners,branchId:ns_branches');
 
 
 --
@@ -6698,7 +6702,7 @@ CREATE TRIGGER ns_stock_movements_typed_ref_guard BEFORE INSERT OR UPDATE ON pub
 -- Name: ns_stock_moves ns_stock_moves_ref_guard; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE CONSTRAINT TRIGGER ns_stock_moves_ref_guard AFTER INSERT OR UPDATE ON public.ns_stock_moves DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ns_jsonb_ref_guard('productId:ns_products,branchId:ns_branches');
+CREATE CONSTRAINT TRIGGER ns_stock_moves_ref_guard AFTER INSERT OR UPDATE ON public.ns_stock_moves DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ns_jsonb_ref_guard('productId:ns_catalog_products,branchId:ns_branches');
 
 
 --
@@ -6915,7 +6919,7 @@ CREATE TRIGGER ns_work_orders_misc_unsync_trg AFTER DELETE ON public.ns_work_ord
 -- Name: ns_work_orders ns_work_orders_ref_guard; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE CONSTRAINT TRIGGER ns_work_orders_ref_guard AFTER INSERT OR UPDATE ON public.ns_work_orders DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ns_jsonb_ref_guard('partnerId:ns_partners,invoiceId:ns_invoices');
+CREATE CONSTRAINT TRIGGER ns_work_orders_ref_guard AFTER INSERT OR UPDATE ON public.ns_work_orders DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ns_jsonb_ref_guard('partnerId:ns_business_partners,invoiceId:ns_invoices');
 
 
 --
@@ -8076,6 +8080,13 @@ ALTER TABLE public.ns_members ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE public.ns_notifications ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_biz_notifications ns_notifications_member_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_notifications_member_insert ON public.ns_biz_notifications FOR INSERT WITH CHECK (((owner_user_id = auth.uid()) AND ((org_id IS NULL) OR (org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)))));
+
 
 --
 -- Name: ns_biz_notifications ns_notifications_read; Type: POLICY; Schema: public; Owner: -

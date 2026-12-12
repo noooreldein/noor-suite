@@ -40,7 +40,7 @@ interface StoreCtx {
   /** add a row that the server already wrote (through a function) */
   append: (col: Collection, rec: any) => void;
   appendMany: (col: Collection, recs: any[]) => void;
-  runOperation: (fn: () => void) => void;
+  runOperation: (fn: () => void) => Promise<backend.ApplyOutcome>;
   enterCloud: () => void;
   enterLocal: () => void;
   exportAll: () => string;
@@ -138,12 +138,17 @@ export function AppStoreProvider({ children, seedFn }: { children: React.ReactNo
 
   /** Run a composite operation (sale, receive, transfer...) so that every
    * write inside fn reaches the cloud as ONE atomic server-side RPC. */
-  const runOperation = useCallback((fn: () => void) => {
+  // Returns the outcome so a caller can wait for the server before telling the
+  // person it worked. A composite operation that the server refuses used to be
+  // toasted as a success by the caller, and the refusal arrived afterwards as a
+  // message that vanished in three seconds.
+  const runOperation = useCallback(async (fn: () => void): Promise<backend.ApplyOutcome> => {
     const batch: backend.Operation = { orgId: backend.getActiveOrg(), upserts: [], deltas: [], deletes: [] };
     opBatch.current = batch;
     try { fn(); } finally { opBatch.current = null; }
-    if (backend.getMode() === 'cloud')
-      backend.applyOperation(batch).then(async r => {
+    if (backend.getMode() !== 'cloud') return { status: 'applied' };
+    {
+      const r = await backend.applyOperation(batch);
         if (r.status === 'rejected') {
           // business rejection (stock/permission): undo the optimistic local
           // changes by re-adopting the server state
@@ -168,7 +173,8 @@ export function AppStoreProvider({ children, seedFn }: { children: React.ReactNo
         } else if (r.status === 'unreachable') {
           toast('تعذر تنفيذ العملية سحابيًا — سيُعاد تلقائيًا عند الاتصال', 'err');
         }
-      });
+      return r;
+    }
   }, []);
 
   const setSettings = useCallback((patch: Partial<Settings>) => {

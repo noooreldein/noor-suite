@@ -446,6 +446,22 @@ export interface Operation {
   deltas: { p: string; b: string; d: number }[];
   deletes: { c: Coll; id: string }[];
 }
+/** The last write failure, so the retry queue can tell "offline, try again" from
+ *  "the server will never accept this row". A permanent refusal used to sit in
+ *  the queue forever, and a queue full of rows that can never land is how a real
+ *  write gets lost later. */
+let lastWriteError: { status?: number; code?: string } | null = null;
+let droppedWrites = 0;
+const permanentFailure = (e: { status?: number; code?: string } | null): boolean => {
+  if (!e) return false;
+  const st = Number(e.status ?? 0);
+  if (st === 0) return false;                       // offline or network: retry
+  if (st === 401 || st === 408 || st === 429) return false;
+  if (st >= 500) return false;
+  return st >= 400;                                 // 400, 403, 404, 409, 422
+};
+export const droppedWriteCount = () => droppedWrites;
+
 const QKEY = 'ns_retry_queue';
 let queue: Op[] = [];
 try { queue = JSON.parse(localStorage.getItem(QKEY) ?? '[]'); } catch { queue = []; }
@@ -1007,6 +1023,7 @@ async function rawUpsert(c: Coll, e: any): Promise<boolean> {
     // is, so a later edit or delete finds the row instead of missing it.
     if (!isUuid(row.id) && !ported.keepId) { row.id = crypto.randomUUID(); e.rowId = row.id; }
     const { error } = await sb.from(ported.table).upsert(row);
+    lastWriteError = error ? { status: (error as any).status, code: (error as any).code } : null;
     return !error;
   }
   // the journal is an entry plus its lines, written in one transaction
@@ -1050,25 +1067,33 @@ async function rawUpsert(c: Coll, e: any): Promise<boolean> {
   }
   const rowId = e.rowId ?? e.id;
   const { error } = await sb.from(tbl(c)).upsert({ id: rowId, user_id: user.id, org_id: activeOrg, data: e });
+  lastWriteError = error ? { status: (error as any).status, code: (error as any).code } : null;
   return !error;
 }
 async function rawDelete(c: Coll, id: string): Promise<boolean> {
   const ported = PORTED[c];
   const { error } = await sb.from(ported ? ported.table : tbl(c)).delete().eq('id', id);
+  lastWriteError = error ? { status: (error as any).status, code: (error as any).code } : null;
   return !error;
 }
 
 /** Upsert a row. Returns true on confirmed save; on failure the op is queued for retry. */
 export async function upsert(c: Coll, e: any): Promise<boolean> {
   const ok = await rawUpsert(c, e);
-  if (!ok) { queue.push({ coll: c, kind: 'upsert', entity: e }); persistQueue(); }
+  if (!ok) {
+    if (permanentFailure(lastWriteError)) { droppedWrites++; }
+    else { queue.push({ coll: c, kind: 'upsert', entity: e }); persistQueue(); }
+  }
   return ok;
 }
 
 /** Delete a row. Returns true on confirmed delete; queued for retry on failure. */
 export async function remove(c: Coll, id: string, rowId?: string): Promise<boolean> {
   const ok = await rawDelete(c, rowId ?? id);
-  if (!ok) { queue.push({ coll: c, kind: 'delete', id }); persistQueue(); }
+  if (!ok) {
+    if (permanentFailure(lastWriteError)) { droppedWrites++; }
+    else { queue.push({ coll: c, kind: 'delete', id }); persistQueue(); }
+  }
   return ok;
 }
 
@@ -1193,7 +1218,9 @@ export async function flushQueue(): Promise<number> {
       if (r.status === 'unreachable') still.push(op);
     } else {
       const ok = op.kind === 'upsert' ? await rawUpsert(op.coll, op.entity) : await rawDelete(op.coll, op.id!);
-      if (!ok) still.push(op);
+      if (!ok) {
+        if (permanentFailure(lastWriteError)) droppedWrites++; else still.push(op);
+      }
     }
   }
   queue = still;
