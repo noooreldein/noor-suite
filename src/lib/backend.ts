@@ -841,7 +841,10 @@ async function rawUpsert(c: Coll, e: any): Promise<boolean> {
   const ported = PORTED[c];
   if (ported) {
     const row = ported.toRow(e, user.id);
-    if (!isUuid(row.id)) row.id = crypto.randomUUID();
+    // A ported table keys on a uuid, but an entity made in the app carries a
+    // readable id. The row gets the uuid, and the entity is told which row it
+    // is, so a later edit or delete finds the row instead of missing it.
+    if (!isUuid(row.id)) { row.id = crypto.randomUUID(); e.rowId = row.id; }
     const { error } = await sb.from(ported.table).upsert(row);
     return !error;
   }
