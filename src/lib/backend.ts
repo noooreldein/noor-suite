@@ -519,6 +519,27 @@ export async function loadLeads(): Promise<any[]> {
   }));
 }
 
+/** The counts on the settings "about" card, counted in the database.
+ *  A count taken from a loaded page is a lie the moment the page caps: the
+ *  invoices card read 400 for a company with 5,950 invoices. Every number here
+ *  is `count(*)` over the table the screen lists, scoped to the active company. */
+export async function loadCounts(): Promise<Record<string, number>> {
+  const tables: Record<string, string> = {
+    products: 'ns_products', partners: 'ns_partners', invoices: 'ns_invoices',
+    leads: 'ns_crm_leads', employees: 'ns_hr_employees', tasks: 'ns_tasks',
+    journals: 'ns_journals', branches: 'ns_branches',
+  };
+  const out: Record<string, number> = {};
+  const entries = Object.entries(tables);
+  const results = await Promise.all(entries.map(async ([key, table]) => {
+    const { count, error } = await hrScope(sb.from(table).select('*', { count: 'exact', head: true }));
+    if (error) throw new Error(`${key}: ${error.message}`);
+    return [key, count ?? 0] as [string, number];
+  }));
+  for (const [k, v] of results) out[k] = v;
+  return out;
+}
+
 /** Company settings, the activity log and work orders, from their ported tables. */
 export async function loadCompanySettings(): Promise<any[]> {
   const { data, error } = await hrScope(sb.from('ns_co_company_settings').select('*'));

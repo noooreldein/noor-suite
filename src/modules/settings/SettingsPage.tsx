@@ -37,21 +37,21 @@ export function SettingsPage() {
   const fileRef = useRef<HTMLInputElement>(null);
   const [form, setForm] = useState(settings);
 
-  // the journal count comes from the journals table, not the legacy ledger
-  // blob: a count that keeps reading a collection nothing writes to is a wrong
-  // number that never raises an error
-  const [journalTotal, setJournalTotal] = useState<number | null>(null);
+  // Every number on this card is counted in the database. Counting a loaded
+  // page showed 400 invoices for a company with 5,950, and a card where one
+  // number is a page cap makes the other five worthless.
+  const [counts, setCounts] = useState<Record<string, number> | null>(null);
   useEffect(() => {
     let live = true;
-    backend.journalsPage(0, 1).then(r => { if (live) setJournalTotal(r.total); }).catch(() => { if (live) setJournalTotal(null); });
+    backend.loadCounts().then(c => { if (live) setCounts(c); }).catch(() => { if (live) setCounts(null); });
     return () => { live = false; };
   }, []);
-
-  const counts = [
-    ['المنتجات', data.products.length], ['الجهات', data.partners.length],
-    ['الفواتير', data.invoices.length], ['الفرص', data.leads.length],
-    ['الموظفين', data.employees.length], ['المهام', data.tasks.length],
-    ['قيود اليومية', journalTotal ?? data.journals.length],
+  const countRows: [string, number | string][] = [
+    ['المنتجات', counts?.products ?? '—'], ['الجهات', counts?.partners ?? '—'],
+    ['الفواتير', counts?.invoices ?? '—'], ['الفرص', counts?.leads ?? '—'],
+    ['الموظفين', counts?.employees ?? '—'], ['المهام', counts?.tasks ?? '—'],
+    ['الفروع', counts?.branches ?? '—'],
+    ['قيود اليومية', counts?.journals ?? '—'],
   ];
 
   return (
@@ -152,7 +152,7 @@ export function SettingsPage() {
             <h3 style={{ fontSize: 16 }}>مدار سويت v2.6.0</h3>
             <p style={{ color: 'var(--soft)', margin: '6px 0 16px' }}>نظام إدارة أعمال متكامل مبني بـ React + TypeScript بدون أي مكتبات إضافية.</p>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-              {counts.map(([label, count]) => (
+              {countRows.map(([label, count]) => (
                 <div key={label as string} className="row" style={{ justifyContent: 'space-between', background: 'var(--bg)', padding: '8px 12px', borderRadius: 8, fontSize: 12.5 }}>
                   <span>{label}</span><b>{count as number}</b>
                 </div>
