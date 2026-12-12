@@ -33,9 +33,7 @@ import { Onboarding } from './components/system/Onboarding';
 import { LockScreen } from './components/system/LockScreen';
 import { AuthScreen } from './components/system/AuthScreen';
 
-/** The public demo build (GitHub Pages) runs on the visitor's own device only:
- *  no sign-in, no server, and no credentials in the bundle. */
-const PUBLIC_DEMO = (import.meta as any).env?.VITE_PUBLIC_DEMO === '1';
+import { PUBLIC_DEMO } from './lib/demoMode';
 import * as backend from './lib/backend';
 import { detectConflicts, logSync } from './lib/sync';
 import { ErrorBoundary } from './components/system/ErrorBoundary';
@@ -79,7 +77,7 @@ const pages: Record<string, () => JSX.Element> = {
 };
 
 function Gate() {
-  const { data, ingest, enterCloud, enterLocal, toast, loadFailures, setLoadFailures } = useStore();
+  const { data, ingest, enterCloud, enterLocal, toast, loadFailures, setLoadFailures, reseed } = useStore();
   const { refresh: refreshOrg } = useOrg();
   const [unlocked, setUnlocked] = useState(() => !data.settings?.passwordHash);
   const [auth, setAuth] = useState<'checking' | 'out' | 'in'>('checking');
@@ -87,7 +85,15 @@ function Gate() {
   useEffect(() => {
     // A public-demo build is guest-only: no session is looked for, so the sign-in
     // screen cannot appear, and nothing can point at a hosted project.
-    if (PUBLIC_DEMO) { enterLocal(); setAuth('in'); return; }
+    if (PUBLIC_DEMO) {
+      // The site's button promises you are inside in one click, so a visitor with
+      // nothing saved yet gets the demo company instead of the setup form. A
+      // visitor who already has local data keeps it, and nothing leaves the device.
+      if (!data.settings?.companyName) reseed();
+      enterLocal();
+      setAuth('in');
+      return;
+    }
     (async () => {
     const { data: s } = await backend.getSession();
       if (s.session) {
@@ -154,8 +160,11 @@ function Gate() {
 
   if (auth === 'checking') return null;
   if (auth === 'out' && !PUBLIC_DEMO) return <AuthScreen onDone={() => location.reload()} onGuest={() => { localStorage.setItem('ns_guest', '1'); enterLocal(); setAuth('in'); }} />;
-  if (!data.settings?.companyName) return <Onboarding />;
-  if (data.settings?.passwordHash && !unlocked) return <LockScreen onUnlock={() => setUnlocked(true)} />;
+  // the demo build never asks for anything on the way in: no setup form, no lock
+  if (!PUBLIC_DEMO) {
+    if (!data.settings?.companyName) return <Onboarding />;
+    if (data.settings?.passwordHash && !unlocked) return <LockScreen onUnlock={() => setUnlocked(true)} />;
+  }
   return <Shell />;
 }
 
