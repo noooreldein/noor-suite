@@ -1034,6 +1034,15 @@ async function rawUpsert(c: Coll, e: any): Promise<boolean> {
     if (data?.id) e.rowId = data.id;
     return true;
   }
+  // a purchase order is a header plus its lines: one server call, one
+  // transaction, and the function refuses a total that is not its lines
+  if (c === 'purchaseOrders') {
+    const { data, error } = await sb.rpc('ns_purchase_order_upsert', { p_order: e, p_org: activeOrg });
+    if (error) return false;
+    if (data?.ok === false) return false;
+    if (data?.id) e.rowId = data.id;
+    return true;
+  }
   // the invoice is a document plus its lines: one server call, one transaction
   if (c === 'invoices') {
     const { data, error } = await sb.rpc('ns_invoice_upsert', { p_e: e, p_org: activeOrg });
