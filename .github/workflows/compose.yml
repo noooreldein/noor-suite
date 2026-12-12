@@ -12,6 +12,7 @@ on:
       - 'docs/supabase-schema.sql'
       - 'tests/e2e/compose-smoke.sh'
       - 'tests/e2e/compose-files.sh'
+      - 'tests/e2e/compose-screens.mjs'
       - '.github/workflows/compose.yml'
 
 permissions:
@@ -54,6 +55,20 @@ jobs:
 
       - name: One transaction through the API, asserted in the database
         run: sh tests/e2e/compose-smoke.sh http://localhost:8080
+
+      - name: The screens a customer opens first
+        # A database that migrates and an app that renders nothing is the failure
+        # this workflow exists to catch, so this opens the app on the fresh stack:
+        # sign up, set the company up with the demo seed, then check that the chart
+        # of accounts, the trial balance, the branches panel, the staff list and the
+        # payroll panel all have something in them.
+        run: |
+          set -eu
+          mkdir -p /tmp/screens && cd /tmp/screens
+          npm init -y >/dev/null 2>&1
+          npm i --silent puppeteer-core@23 >/dev/null 2>&1
+          cd "$GITHUB_WORKSPACE"
+          NODE_PATH=/tmp/screens/node_modules node tests/e2e/compose-screens.mjs http://localhost:8080
 
       - name: The file door — upload, read back, and the refusals
         working-directory: deploy
@@ -116,6 +131,14 @@ jobs:
           echo "journals after: $rows_after"
           [ "$rows_after" -ge "$rows_before" ] || { echo "the database lost rows in the restore" >&2; exit 1; }
           echo "RESTORE PROOF OK: file $before, journals $rows_before -> $rows_after"
+
+      - name: The screens' screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: compose-screens
+          path: /tmp/compose-*.png
+          if-no-files-found: warn
 
       - name: Container logs (only when something failed)
         if: failure()
