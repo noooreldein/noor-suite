@@ -17,8 +17,18 @@ done
 echo "migrate: auth.uid()/auth.role() for PostgREST's JWT claims"
 psql -v ON_ERROR_STOP=1 -q -f /noor/10-supabase-compat.sql
 
-echo "migrate: Noor Suite schema"
-psql -v ON_ERROR_STOP=1 -q -f /noor/20-schema.sql
+# The schema file is a dump, not a set of IF NOT EXISTS statements, so it applies
+# to an empty database only. A restore brings a database that already has the
+# schema, and a restart brings one too; applying the dump there fails on the first
+# function. So: apply it when the app's tables are absent, skip it when they are,
+# and always run the migrations below, which are idempotent and are how an
+# existing database gets a new column.
+if psql -tAc "select to_regclass('public.ns_settings') is not null" | grep -q t; then
+  echo "migrate: the schema is already there — skipping the dump, applying the migrations"
+else
+  echo "migrate: Noor Suite schema"
+  psql -v ON_ERROR_STOP=1 -q -f /noor/20-schema.sql
+fi
 
 # The port migrations, in order. They are idempotent and they only read the
 # JSONB tables, so a fresh database ends up with the same columns a migrated one
