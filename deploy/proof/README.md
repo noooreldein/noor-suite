@@ -62,12 +62,27 @@ GATEWAY_URL=http://127.0.0.1:8085 node deploy/proof/cloud-proof.mjs
 
 Kept here so it moves off the list rather than out of memory.
 
-1. **The blueprint row does not save in cloud mode.** The screens run (see
-   `cloud-ui.mjs`: 10 of 10 steps pass), but writing a blueprint to
-   ns_blueprints comes back 404/42883 — an operator/cast error against the merged
-   table. Two defects the run already found are fixed (the provider never sent
-   the company, and the row map used columns the merged table does not have);
-   this one is open. NEXT.
+1. ~~The blueprint row does not save in cloud mode.~~ Fixed in 030. The 42883
+   was not in the write itself: the project guard from the merge review compares
+   `p.id::text = NEW.project_id`, which is right for ns_analysis_runs (project_id
+   text) and a hard error for ns_blueprints (project_id uuid). Every blueprint
+   write failed while the analysis ran and the screen showed a blueprint that had
+   never been saved. The guard now compares both sides as text. `cloud-ui.mjs` is
+   11 of 11 and the new step reloads the page and looks for the blueprint again,
+   so the row is proven to be in Postgres and not only on screen. Aligning the
+   runs column to uuid was tried and reverted: PostgREST sends a PATCHed
+   project_id as text and a uuid column rejects it with 42804, so the run would
+   save and then fail every status write.
+2. **Two columns name an id of another table in a different type.** Found by
+   comparing every `*_id` column in the merged schema with the id it names.
+   ns_analysis_runs.project_id (text) vs ns_projects.id (uuid) is the one above,
+   absorbed by the guard. ns_invoice_reminders.invoice_id was uuid against
+   ns_invoices.id text, which would have failed the first reminder the scheduler
+   writes; 031 makes it text and adds ns_invoice_reminders_invoice_in_org, which
+   names itself in the error. Every other reference column agrees.
+   Note for the scheduler: ns_invoice_reminders' write policy is closed to app
+   users (`WITH CHECK false`), so reminders are written by the scheduler's own
+   role, not by a signed-in user.
 3. **The licence gate and the module lock.** `deploy/gate` and the licence service
    were not run; in visitor mode there is no gate at all.
 4. **The reminders scheduler.** `deploy/reminders.sh` calling `ns_run_reminders`

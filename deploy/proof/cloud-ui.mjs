@@ -124,6 +124,15 @@ await page.evaluate(() => { const c = document.querySelectorAll(".card"); const 
 await page.waitForTimeout(700);
 await page.screenshot({ path: `${OUT}/04-blueprint.png` });
 
+await step("the blueprint survives a reload (it is in Postgres, not just on screen)", async () => {
+  await page.reload({ waitUntil: "networkidle" });
+  await page.waitForTimeout(3500);
+  await page.evaluate(() => { location.hash = "#/analysis"; });
+  await page.waitForTimeout(2500);
+  const body = await page.locator("body").innerText();
+  if (!/الخدمات المقترحة|Business Blueprint/.test(body)) throw new Error("the blueprint did not come back after a reload");
+});
+
 await step("a quotation is built from the recommendation", async () => {
   const build = page.locator("button:has-text('بناء عرض سعر من التوصيات')").first();
   if (!(await build.count())) throw new Error("no build button");
