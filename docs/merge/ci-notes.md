@@ -158,3 +158,21 @@ So the reload is part of the deploy, not a formality:
   PostgREST, because a silent success there is a broken app later.
 - `ns_schema_version()` carries a version string that the schema file bumps, so
   a deploy can also assert which schema it is actually serving.
+
+## Known defects found during the port (not yet fixed)
+
+### A second tab can show numbers that are out of date
+Seen on 2026-12-12 while testing the HR read switch. In one browser process with
+two tabs on the app, the second tab kept showing the pre-write employee count for
+the full 30 seconds the test polled it, while the API and the ported table already
+had the new row, and a fresh browser process showed the right number. The table-only
+row test (a row inserted straight into ns_hr_employees with nothing in the JSONB,
+which the screen shows) rules out the read path, so the stale figure lives in the
+app shell: the store keeps the first snapshot it received and does not adopt a newer
+one written by another tab, and there is no cross-tab notification to trigger a
+re-read.
+Why it matters: in an ERP a tab showing an old number is a wrong number in front of
+a customer, and every user who works with two screens will hit it.
+Where to fix: src/store/AppStore.tsx (ingest and commit) and the load in src/App.tsx.
+The fix is a storage event listener that re-reads on a write from another tab, plus a
+last-write timestamp per collection so an older snapshot can never win.
