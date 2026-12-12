@@ -601,16 +601,25 @@ CREATE FUNCTION public.ns_invoice_next_no(p_org text, p_kind text, p_year intege
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-DECLARE v_last integer; v_prefix text := public.ns_invoice_prefix(p_kind);
+DECLARE v_no text;
 BEGIN
+  -- A request from a person is checked; a maintenance session with no JWT (a
+  -- psql migration or the demo generator running as the database owner) is not,
+  -- because it has no claims to check and already holds the database password.
+  IF p_org IS NULL THEN
+    RAISE EXCEPTION 'a company id is required' USING ERRCODE = '22023';
+  END IF;
+  IF auth.uid() IS NOT NULL AND p_org NOT IN (SELECT public.ns_my_orgs()) THEN
+    RAISE EXCEPTION 'not a member of this company' USING ERRCODE = '42501';
+  END IF;
   INSERT INTO public.ns_invoice_series (org_id, kind, year, last)
-       VALUES (p_org, p_kind, p_year, 1)
-  ON CONFLICT (org_id, kind, year)
-    DO UPDATE SET last = public.ns_invoice_series.last + 1
-    RETURNING last INTO v_last;
-  RETURN v_prefix || '-' || p_year::text || '-' || lpad(v_last::text, 6, '0');
-END;
-$$;
+  VALUES (p_org, p_kind, p_year, 1)
+  ON CONFLICT (org_id, kind, year) DO UPDATE SET last = public.ns_invoice_series.last + 1
+  RETURNING last INTO v_no;
+  RETURN CASE p_kind
+    WHEN 'sale' THEN 'INV-' WHEN 'purchase' THEN 'PUR-' WHEN 'return' THEN 'RET-' ELSE 'DOC-' END
+    || p_year::text || '-' || lpad(v_no, 6, '0');
+END; $$;
 
 
 --
@@ -8054,11 +8063,32 @@ GRANT ALL ON FUNCTION public.ns_catalog(p_search text, p_limit integer) TO authe
 
 
 --
+-- Name: FUNCTION ns_crm_sync(p_org text, p_user uuid, p_data jsonb, p_created timestamp with time zone); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.ns_crm_sync(p_org text, p_user uuid, p_data jsonb, p_created timestamp with time zone) FROM PUBLIC;
+
+
+--
 -- Name: FUNCTION ns_dashboard_figures(p_months integer); Type: ACL; Schema: public; Owner: -
 --
 
 REVOKE ALL ON FUNCTION public.ns_dashboard_figures(p_months integer) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.ns_dashboard_figures(p_months integer) TO authenticated;
+
+
+--
+-- Name: FUNCTION ns_hr_payroll_sync(p_org text, p_user uuid, p_data jsonb, p_created timestamp with time zone); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.ns_hr_payroll_sync(p_org text, p_user uuid, p_data jsonb, p_created timestamp with time zone) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION ns_hr_sync(p_which text, p_org text, p_user uuid, p_data jsonb, p_created timestamp with time zone, p_updated timestamp with time zone); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.ns_hr_sync(p_which text, p_org text, p_user uuid, p_data jsonb, p_created timestamp with time zone, p_updated timestamp with time zone) FROM PUBLIC;
 
 
 --
@@ -8124,6 +8154,20 @@ GRANT ALL ON FUNCTION public.ns_journal_upsert(p_e jsonb, p_org text) TO authent
 
 
 --
+-- Name: FUNCTION ns_led_sync(p_org text, p_user uuid, p_data jsonb, p_created timestamp with time zone); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.ns_led_sync(p_org text, p_user uuid, p_data jsonb, p_created timestamp with time zone) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION ns_misc_sync(p_which text, p_org text, p_user uuid, p_data jsonb, p_created timestamp with time zone); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.ns_misc_sync(p_which text, p_org text, p_user uuid, p_data jsonb, p_created timestamp with time zone) FROM PUBLIC;
+
+
+--
 -- Name: FUNCTION ns_my_orgs(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -8137,6 +8181,13 @@ GRANT ALL ON FUNCTION public.ns_my_orgs() TO authenticated;
 
 REVOKE ALL ON FUNCTION public.ns_notifications_unread() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.ns_notifications_unread() TO authenticated;
+
+
+--
+-- Name: FUNCTION ns_op_sync(p_which text, p_org text, p_user uuid, p_data jsonb, p_created timestamp with time zone); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.ns_op_sync(p_which text, p_org text, p_user uuid, p_data jsonb, p_created timestamp with time zone) FROM PUBLIC;
 
 
 --
@@ -8861,5 +8912,5 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_workflows TO authenticated;
 -- PostgreSQL database dump complete
 --
 
---  Xk6RDlYetN2hCA6Dafc7z8ujI1tNwVjmeN1Ybr99ZQby8z73SYMtbSknskqj8J3
+--  qSMP51RHTBZVxMsMFhIIw8dS1zXuoITUTIdHfkLTPj8qoSAaDRCwHQDiqTsqiye
 
