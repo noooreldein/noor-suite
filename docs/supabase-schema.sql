@@ -20,7 +20,7 @@ SET statement_timeout = 0;
 -- PostgreSQL database dump
 --
 
-\restrict ume51jPWn7RuAjPHS7aahmb943cNauxOkSh6HNDsuJC3xiuj7ObKSGTu2q8yEmJ
+\restrict rJClD0N6Gyrn8hrB3BRXxScFeF7ICRY105KiIjoOKNaWgaTChAjxsEwDfjEf8HS
 
 -- Dumped from database version 14.25 (Ubuntu 14.25-0ubuntu0.22.04.2)
 -- Dumped by pg_dump version 14.24 (Ubuntu 14.24-0ubuntu0.22.04.1)
@@ -699,6 +699,9 @@ BEGIN
     RAISE EXCEPTION 'invoice % belongs to another company', p_e->>'id' USING ERRCODE = 'insufficient_privilege';
   END IF;
 
+  -- the foreign keys decide whether the partner and the branch exist; this only
+  -- turns their violation into a sentence the person filling the form can act on
+  BEGIN
   INSERT INTO public.ns_invoice_docs (
     id, org_id, user_id, kind, partner_id, branch_id, doc_date, due_date, subtotal, vat,
     total, collected, status, note, payment_method, shift_id, work_order_id, secret, etax,
@@ -725,6 +728,11 @@ BEGIN
     etax = COALESCE(EXCLUDED.etax, public.ns_invoice_docs.etax),
     original_id = COALESCE(EXCLUDED.original_id, public.ns_invoice_docs.original_id),
     updated_at = now();
+  EXCEPTION WHEN foreign_key_violation THEN
+    RAISE EXCEPTION 'الفاتورة تشير إلى جهة أو فرع غير موجود في هذه الشركة'
+      USING ERRCODE = '23503',
+            HINT = 'اختر الجهة والفرع من القائمة، أو أنشئهما أولاً.';
+  END;
 
   -- the lines are replaced wholesale: an invoice edit is a new set of lines
   DELETE FROM public.ns_invoice_lines WHERE invoice_id = p_e->>'id';
@@ -6123,6 +6131,13 @@ CREATE INDEX ns_notifications_owner_user_id_idx ON public.ns_biz_notifications U
 
 
 --
+-- Name: ns_op_branches_id_org_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ns_op_branches_id_org_key ON public.ns_op_branches USING btree (id, org_id);
+
+
+--
 -- Name: ns_op_branches_org_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -7104,6 +7119,22 @@ ALTER TABLE ONLY public.ns_hr_payroll_lines
 
 ALTER TABLE ONLY public.ns_hr_payroll_lines
     ADD CONSTRAINT ns_hr_payroll_lines_run_id_fkey FOREIGN KEY (run_id) REFERENCES public.ns_hr_payroll_runs(id) ON DELETE CASCADE;
+
+
+--
+-- Name: ns_invoice_docs ns_invoice_docs_branch_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_invoice_docs
+    ADD CONSTRAINT ns_invoice_docs_branch_fk FOREIGN KEY (branch_id, org_id) REFERENCES public.ns_op_branches(id, org_id) ON DELETE RESTRICT NOT VALID;
+
+
+--
+-- Name: ns_invoice_docs ns_invoice_docs_partner_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_invoice_docs
+    ADD CONSTRAINT ns_invoice_docs_partner_fk FOREIGN KEY (partner_id, org_id) REFERENCES public.ns_business_partners(id, org_id) ON DELETE RESTRICT NOT VALID;
 
 
 --
@@ -9973,5 +10004,5 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_workflows TO authenticated;
 -- PostgreSQL database dump complete
 --
 
-\unrestrict ume51jPWn7RuAjPHS7aahmb943cNauxOkSh6HNDsuJC3xiuj7ObKSGTu2q8yEmJ
+\unrestrict rJClD0N6Gyrn8hrB3BRXxScFeF7ICRY105KiIjoOKNaWgaTChAjxsEwDfjEf8HS
 

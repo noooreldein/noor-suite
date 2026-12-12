@@ -95,3 +95,7 @@ PGDATABASE="$DUMP_B" sh tests/sql/branch-reference-guards.sh
 # And the operation engine cannot write a branch into the JSONB archive: it writes
 # whatever table name it is given, and a branch belongs in ns_op_branches.
 PGDATABASE="$DUMP_B" sh tests/sql/apply-op-branch-refusal.sh
+
+# And an invoice written by the app must name a partner and a branch that exist in
+# its company: the keys are on ns_invoice_docs, the table the app writes.
+PGDATABASE="$DUMP_B" sh tests/sql/invoice-reference-fks.sh
