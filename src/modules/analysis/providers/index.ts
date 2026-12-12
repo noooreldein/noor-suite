@@ -51,6 +51,10 @@ export interface ProviderConfig {
   endpoint?: string;
   /** Returns the caller's Supabase access token. Never a provider key. */
   getToken?: () => string | null;
+  /** The company the work belongs to. The runner checks membership of it, so a
+   *  call without it is refused: found by running the screens in cloud mode,
+   *  where every completion came back 403 until this was sent. */
+  orgId?: string | null;
   timeoutMs?: number;
 }
 
@@ -97,6 +101,7 @@ function remoteProvider(cfg: ProviderConfig): ModelProvider {
     stub: false,
     async complete(req) {
       const token = cfg.getToken?.() || null;
+      const orgId = cfg.orgId || null;
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
       try {
@@ -105,8 +110,9 @@ function remoteProvider(cfg: ProviderConfig): ModelProvider {
           headers: {
             'content-type': 'application/json',
             ...(token ? { authorization: `Bearer ${token}` } : {}),
+            ...(orgId ? { 'x-org-id': orgId } : {}),
           },
-          body: JSON.stringify(req),
+          body: JSON.stringify({ ...req, org_id: orgId }),
           signal: controller.signal,
         });
         if (!res.ok) {

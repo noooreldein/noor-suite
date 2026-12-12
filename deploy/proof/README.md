@@ -62,9 +62,12 @@ GATEWAY_URL=http://127.0.0.1:8085 node deploy/proof/cloud-proof.mjs
 
 Kept here so it moves off the list rather than out of memory.
 
-1. **The screens in cloud mode.** The data plane is real; the UI was driven in
-   visitor mode. Sign a browser session in through GoTrue and click through the
-   screens. NEXT.
+1. **The blueprint row does not save in cloud mode.** The screens run (see
+   `cloud-ui.mjs`: 10 of 10 steps pass), but writing a blueprint to
+   ns_blueprints comes back 404/42883 — an operator/cast error against the merged
+   table. Two defects the run already found are fixed (the provider never sent
+   the company, and the row map used columns the merged table does not have);
+   this one is open. NEXT.
 3. **The licence gate and the module lock.** `deploy/gate` and the licence service
    were not run; in visitor mode there is no gate at all.
 4. **The reminders scheduler.** `deploy/reminders.sh` calling `ns_run_reminders`

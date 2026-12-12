@@ -98,8 +98,8 @@ export function AnalysisPage() {
 
   const kind = providerKind((data.settings as any)?.aiProvider);
   const provider = useMemo(
-    () => createProvider({ kind, getToken: () => tokenRef.current }),
-    [kind],
+    () => createProvider({ kind, getToken: () => tokenRef.current, orgId: org?.id ?? null }),
+    [kind, org?.id],
   );
 
   const state = stateOf(runs);
@@ -137,7 +137,8 @@ export function AnalysisPage() {
         onProject: (patch) => update('projects' as any, project.id, patch),
         onEvent: logEvent,
         onBlueprint: (bp) => { add('blueprints' as any, bp); },
-        makeId: (prefix) => uid(prefix),
+        // ns_blueprints keys on a uuid in the merged schema; the runs key on text
+        makeId: (prefix) => (prefix === 'bp' ? crypto.randomUUID() : uid(prefix)),
         shouldStop: () => stopRef.current,
       });
       if (result.error) toast(result.error, 'err');

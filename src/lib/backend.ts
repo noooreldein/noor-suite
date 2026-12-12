@@ -380,15 +380,18 @@ export const PORTED: Partial<Record<Coll, PortedShape>> = {
       assumptions: e.assumptions ?? [], sections: e.sections ?? [],
       financial_scenarios: e.financial_scenarios ?? [], roadmap: e.roadmap ?? [],
       recommended_services: e.recommended_services ?? [], sources: e.sources ?? [],
-      reviewed_by: e.reviewed_by ?? null, reviewed_at: e.reviewed_at ?? null, review_note: e.review_note ?? null,
+      // the merged table has review_note and approved_date, not reviewed_by/reviewed_at:
+      // the reviewer's name travels inside the note, so a decision is one column
+      review_note: e.review_note ?? (e.reviewed_by ? `${e.reviewed_by}: ${e.reviewed_at ?? ''}` : null),
+      approved_date: e.reviewed_at ?? null,
     }),
     fromRow: r => ({ id: r.id, project_id: r.project_id, title: r.title, language: r.language,
       version: Number(r.version || 1), status: r.status, executive_summary: r.executive_summary,
       confidence: r.confidence, limitations: r.limitations, assumptions: r.assumptions ?? [],
       sections: r.sections ?? [], financial_scenarios: r.financial_scenarios ?? [],
       roadmap: r.roadmap ?? [], recommended_services: r.recommended_services ?? [],
-      sources: r.sources ?? [], reviewed_by: r.reviewed_by, reviewed_at: r.reviewed_at,
-      review_note: r.review_note, created_at: r.created_at }),
+      sources: r.sources ?? [], reviewed_at: r.approved_date, review_note: r.review_note,
+      created_at: r.created_date }),
   },
 };
 

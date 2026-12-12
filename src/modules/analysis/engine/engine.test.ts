@@ -227,11 +227,13 @@ describe('the provider boundary', () => {
       return { ok: true, json: async () => ({ json: { title: 'x' }, raw: '{}', provider: 'test' }) } as any;
     });
     vi.stubGlobal('fetch', fetchMock);
-    const p = createProvider({ kind: 'remote', endpoint: '/ai', getToken: () => 'session-token' });
+    const p = createProvider({ kind: 'remote', endpoint: '/ai', getToken: () => 'session-token', orgId: 'org_x' });
     const out = await p.complete({ system: 's', user: 'u', schema: BLUEPRINT_SCHEMA });
     expect(out.json).toEqual({ title: 'x' });
     expect(calls[0].url).toBe('/ai/complete');
     expect(calls[0].init.headers.authorization).toBe('Bearer session-token');
+    expect(calls[0].init.headers['x-org-id']).toBe('org_x');
+    expect(JSON.parse(calls[0].init.body).org_id).toBe('org_x');
     const body = calls[0].init.body;
     expect(body).not.toMatch(/api[_-]?key/i);
     expect(body).not.toMatch(/sk-/);
