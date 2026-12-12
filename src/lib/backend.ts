@@ -1001,6 +1001,15 @@ async function rawUpsert(c: Coll, e: any): Promise<boolean> {
     const { data, error } = await sb.rpc('ns_journal_upsert', { p_e: e, p_org: activeOrg });
     return !error && data?.ok !== false;
   }
+  // a payroll run is a header plus its lines: one server call, one transaction,
+  // and the function refuses a total that does not equal its lines
+  if (c === 'payrollRuns') {
+    const { data, error } = await sb.rpc('ns_payroll_run_upsert', { p_run: e, p_org: activeOrg });
+    if (error) return false;
+    if (data?.ok === false) return false;
+    if (data?.id) e.rowId = data.id;
+    return true;
+  }
   // the invoice is a document plus its lines: one server call, one transaction
   if (c === 'invoices') {
     const { data, error } = await sb.rpc('ns_invoice_upsert', { p_e: e, p_org: activeOrg });
