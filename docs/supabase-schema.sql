@@ -1517,6 +1517,59 @@ END $$;
 
 
 --
+-- Name: ns_ref_delete_guard(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_ref_delete_guard() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $_$
+DECLARE
+  pair text;
+  spec text;
+  child text;
+  col text;
+  json_key text;
+  n bigint;
+  blockers text[] := '{}';
+BEGIN
+  FOREACH pair IN ARRAY TG_ARGV LOOP
+    -- "child_table:column" for a typed column,
+    -- "child_table:data.key" for a reference inside a JSONB row
+    child := split_part(pair, ':', 1);
+    spec := split_part(pair, ':', 2);
+    IF child = '' OR spec = '' THEN
+      CONTINUE;
+    END IF;
+    IF to_regclass('public.' || child) IS NULL THEN
+      CONTINUE;
+    END IF;
+
+    IF spec LIKE 'data.%' THEN
+      json_key := substr(spec, 6);
+      EXECUTE format('SELECT count(*) FROM public.%I WHERE org_id = $1 AND data ->> %L = $2', child)
+        INTO n USING OLD.org_id, json_key, OLD.id;
+    ELSE
+      col := spec;
+      EXECUTE format('SELECT count(*) FROM public.%I WHERE org_id = $1 AND %I::text = $2', child, col)
+        INTO n USING OLD.org_id, OLD.id;
+    END IF;
+
+    IF n > 0 THEN
+      blockers := blockers || format('%s row(s) in %s', n, child);
+    END IF;
+  END LOOP;
+
+  IF array_length(blockers, 1) > 0 THEN
+    RAISE EXCEPTION 'cannot delete % % in %: % still point at it',
+      TG_TABLE_NAME, OLD.id, OLD.org_id, array_to_string(blockers, ', ')
+      USING ERRCODE = 'foreign_key_violation',
+            HINT = 'Remove or re-point those rows first, or keep this row.';
+  END IF;
+  RETURN OLD;
+END $_$;
+
+
+--
 -- Name: ns_run_reminders(date); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -6191,6 +6244,13 @@ CREATE TRIGGER ns_hr_advances_typed_ref_guard BEFORE INSERT OR UPDATE ON public.
 
 
 --
+-- Name: ns_hr_employees ns_hr_employees_delete_guard; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_hr_employees_delete_guard BEFORE DELETE ON public.ns_hr_employees FOR EACH ROW EXECUTE FUNCTION public.ns_ref_delete_guard('ns_hr_leaves:employee_id', 'ns_hr_advances:employee_id', 'ns_hr_payroll_lines:employee_id');
+
+
+--
 -- Name: ns_hr_leaves ns_hr_leaves_typed_ref_guard; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -6268,6 +6328,20 @@ CREATE TRIGGER ns_leaves_unsync_trg AFTER DELETE ON public.ns_leaves FOR EACH RO
 
 
 --
+-- Name: ns_op_branches ns_op_branches_delete_guard; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_op_branches_delete_guard BEFORE DELETE ON public.ns_op_branches FOR EACH ROW EXECUTE FUNCTION public.ns_ref_delete_guard('ns_stock_movements:branch_id');
+
+
+--
+-- Name: ns_partners ns_partners_delete_guard; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_partners_delete_guard BEFORE DELETE ON public.ns_partners FOR EACH ROW EXECUTE FUNCTION public.ns_ref_delete_guard('ns_wo_work_orders:customer_id');
+
+
+--
 -- Name: ns_partners ns_partners_sync_trg; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -6286,6 +6360,13 @@ CREATE TRIGGER ns_payroll_runs_sync_trg AFTER INSERT OR UPDATE OF data ON public
 --
 
 CREATE TRIGGER ns_payroll_runs_unsync_trg AFTER DELETE ON public.ns_payroll_runs FOR EACH ROW EXECUTE FUNCTION public.ns_payroll_runs_unsync();
+
+
+--
+-- Name: ns_products ns_products_delete_guard; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_products_delete_guard BEFORE DELETE ON public.ns_products FOR EACH ROW EXECUTE FUNCTION public.ns_ref_delete_guard('ns_stock_movements:product_id');
 
 
 --
