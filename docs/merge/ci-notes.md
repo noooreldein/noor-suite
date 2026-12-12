@@ -265,3 +265,14 @@ migrations (a fresh install had none of the ported tables), and its PostgREST
 wait could never succeed because PostgREST is started with a JWT secret and
 answers 401 to an unauthenticated request, so the wait now accepts any answer
 and nudges the reload once the server is up.
+
+### Known limitation: two devices, one company (roadmap, not a defect)
+Two tabs in one browser now share their writes: each write raises a signal in
+localStorage and the other tabs re-read the company until the change is visible
+(deadline three seconds, stopping as soon as the payload changes), and a tab that
+comes back into view re-reads too. Two *devices* have no such signal — localStorage
+is per browser — so they get fresh data when the window regains focus, not while it
+sits in the foreground. Two people working on two machines is normal in an ERP, so
+the proper answer is a push channel (websocket or server-sent events on the company
+channel), and it belongs on the roadmap with this sentence beside it rather than on
+the defect list.

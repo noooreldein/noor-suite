@@ -55,6 +55,7 @@ export function AppStoreProvider({ children, seedFn }: { children: React.ReactNo
   const setBranch = useCallback((id: string) => { setBranchState(id); localStorage.setItem('ns_branch', id); }, []);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [loadFailures, setLoadFailures] = useState<string[]>([]);
+  const dataRef = useRef<db.DBData | null>(null);
 
   /* Two tabs, one company: a tab that never hears about another tab's write shows
    * numbers that are minutes out of date, which in an ERP is a wrong number in
@@ -67,7 +68,7 @@ export function AppStoreProvider({ children, seedFn }: { children: React.ReactNo
     try { localStorage.setItem(WRITE_KEY, JSON.stringify({ at: Date.now(), tab: TAB_ID })); } catch { /* storage full */ }
   }, [TAB_ID]);
 
-  useEffect(() => { if (!cloud) db.save(data); }, [data, cloud]);
+  useEffect(() => { dataRef.current = data; if (!cloud) db.save(data); }, [data, cloud]);
 
   // apply theme & direction
   useEffect(() => {
@@ -197,15 +198,24 @@ export function AppStoreProvider({ children, seedFn }: { children: React.ReactNo
     refreshing.current = true;
     try {
       // The other tab's signal can arrive a moment before its write is visible to
-      // this connection, so read twice: immediately, then again shortly after. A
-      // tab that silently keeps yesterday's number is worse than a second request.
-      for (let attempt = 0; attempt < 3; attempt++) {
+      // this connection. So read, and keep reading until the data actually changes
+      // or three seconds pass — a deadline rather than a fixed count, so it stops
+      // as soon as the first read already has the new rows.
+      const deadline = Date.now() + 3000;
+      // Baseline on the first read, then keep reading until the payload changes
+      // (the other tab's write has landed) or the deadline passes.
+      let previous: string | null = null;
+      for (;;) {
         const remote = await backend.loadAll();
         if (remote) {
+          const next = JSON.stringify(remote);
           ingest(remote);
           setLoadFailures(backend.getLoadFailures().map(c => backend.FAILURE_LABELS[c] ?? c));
+          if (previous !== null && next !== previous) break;
+          previous = next;
         }
-        if (attempt < 2) await new Promise(r => setTimeout(r, 1200));
+        if (Date.now() >= deadline) break;
+        await new Promise(r => setTimeout(r, 400));
       }
     } catch { /* the next signal or focus will try again */ }
     finally { refreshing.current = false; }
