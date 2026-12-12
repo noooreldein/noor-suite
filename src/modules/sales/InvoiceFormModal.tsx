@@ -19,7 +19,10 @@ export function InvoiceFormModal({ kind, onClose }: { kind: 'sale' | 'purchase';
 
   const [partnerId, setPartnerId] = useState(partners[0]?.id ?? '');
   const [date, setDate] = useState(today());
-  const [status, setStatus] = useState<'paid' | 'unpaid'>('paid');
+  // a new invoice is not paid until somebody says it is: defaulting to paid
+  // recorded every credit sale as settled, which quietly emptied the aging
+  // report and silenced the reminders for it
+  const [status, setStatus] = useState<'paid' | 'unpaid'>('unpaid');
   const [lines, setLines] = useState<{ productId: string; qty: number; unit?: UnitKey }[]>([]);
 
   const addLine = () => setLines(l => [...l, { productId: products[0]?.id ?? '', qty: 1, unit: 'base' }]);

@@ -57,7 +57,7 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
       ...inv.items.map((it: any) => `- ${it.name} × ${it.qty} = ${num(it.qty * it.price)}`),
       '',
       `الإجمالي قبل الضريبة: ${money(sub)}`,
-      `الضريبة (${st?.vatRate ?? 0}%): ${money(vat)}`,
+      `الضريبة (\u2066${st?.vatRate ?? 0}%\u2067): ${money(vat)}`,
       `*الإجمالي: ${money(sub + vat)} ${st?.currency ?? ''}*`,
       inv.status === 'unpaid' ? '\nالحالة: غير مدفوعة — برجاء السداد' : '\nالحالة: مدفوعة ✓',
     ].join('\n');
@@ -93,7 +93,7 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
       <div style="display:flex;justify-content:flex-end;margin-top:16px">
         <table style="width:280px;border:none">
           <tr><td style="border:none;padding:4px 0">الإجمالي قبل الضريبة</td><td style="border:none;padding:4px 0;text-align:left" class="mono">${money(sub)}</td></tr>
-          <tr><td style="border:none;padding:4px 0">ضريبة (${st?.vatRate ?? 0}%)</td><td style="border:none;padding:4px 0;text-align:left" class="mono">${money(vat)}</td></tr>
+          <tr><td style="border:none;padding:4px 0">ضريبة <span dir="ltr">(${st?.vatRate ?? 0}%)</span></td><td style="border:none;padding:4px 0;text-align:left" class="mono">${money(vat)}</td></tr>
           <tr style="font-weight:800;font-size:15px"><td style="border:none;border-top:2px solid #4f46e5;padding:8px 0;color:#4f46e5">الإجمالي المستحق</td><td style="border:none;border-top:2px solid #4f46e5;padding:8px 0;text-align:left" class="mono">${money(sub + vat)} ${st?.currency ?? ''}</td></tr>
         </table>
       </div>
