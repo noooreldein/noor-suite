@@ -56,6 +56,17 @@ export function AppStoreProvider({ children, seedFn }: { children: React.ReactNo
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [loadFailures, setLoadFailures] = useState<string[]>([]);
 
+  /* Two tabs, one company: a tab that never hears about another tab's write shows
+   * numbers that are minutes out of date, which in an ERP is a wrong number in
+   * front of a customer. Every successful write raises a signal in localStorage
+   * (the one thing tabs share) and every tab listens for it; a tab coming back
+   * into view also re-reads, for the case where the signal was missed. */
+  const TAB_ID = useMemo(() => Math.random().toString(36).slice(2), []);
+  const WRITE_KEY = 'ns_last_write';
+  const signalWrite = useCallback(() => {
+    try { localStorage.setItem(WRITE_KEY, JSON.stringify({ at: Date.now(), tab: TAB_ID })); } catch { /* storage full */ }
+  }, [TAB_ID]);
+
   useEffect(() => { if (!cloud) db.save(data); }, [data, cloud]);
 
   // apply theme & direction
@@ -82,7 +93,7 @@ export function AppStoreProvider({ children, seedFn }: { children: React.ReactNo
     commit(d => ({ ...d, [col]: [...(d as any)[col], full] }));
     if (opBatch.current) { opBatch.current.upserts.push({ c: col as any, e: full }); return id; }
     if (backend.getMode() === 'cloud')
-      backend.upsert(col as any, full).then(ok => { if (!ok) toast('تعذر الحفظ السحابي — سيُعاد تلقائيًا عند الاتصال', 'err'); });
+      backend.upsert(col as any, full).then(ok => { if (!ok) toast('تعذر الحفظ السحابي — سيُعاد تلقائيًا عند الاتصال', 'err'); else signalWrite(); });
     return id;
   }, [commit]);
 
@@ -104,7 +115,7 @@ export function AppStoreProvider({ children, seedFn }: { children: React.ReactNo
       const write = backend.PORTED[col]
         ? backend.updateRow(col as any, id, patch)
         : backend.upsert(col as any, merged);
-      write.then(ok => { if (!ok) toast('تعذر الحفظ السحابي — سيُعاد تلقائيًا عند الاتصال', 'err'); });
+      write.then(ok => { if (!ok) toast('تعذر الحفظ السحابي — سيُعاد تلقائيًا عند الاتصال', 'err'); else signalWrite(); });
     }
   }, [commit, data]);
 
@@ -114,7 +125,7 @@ export function AppStoreProvider({ children, seedFn }: { children: React.ReactNo
     commit(d => ({ ...d, [col]: (d as any)[col].filter((r: any) => r.id !== id) }));
     if (opBatch.current) { opBatch.current.deletes.push({ c: col as any, id: rowId ?? id }); return; }
     if (backend.getMode() === 'cloud')
-      backend.remove(col as any, id, rowId).then(ok => { if (!ok) toast('تعذر الحذف السحابي — سيُعاد تلقائيًا عند الاتصال', 'err'); });
+      backend.remove(col as any, id, rowId).then(ok => { if (!ok) toast('تعذر الحذف السحابي — سيُعاد تلقائيًا عند الاتصال', 'err'); else signalWrite(); });
   }, [commit]);
 
   /** Run a composite operation (sale, receive, transfer...) so that every
@@ -177,6 +188,52 @@ export function AppStoreProvider({ children, seedFn }: { children: React.ReactNo
     // branch) that every company needs, whatever the server sent
     setData(db.normalize(remote));
   }, []);
+
+  /* Re-read the company from the server and adopt it, unless this tab has writes
+   * of its own still in flight (adopting then would throw them away). */
+  const refreshing = useRef(false);
+  const refreshFromServer = useCallback(async () => {
+    if (backend.getMode() !== 'cloud' || refreshing.current) return;
+    refreshing.current = true;
+    try {
+      // The other tab's signal can arrive a moment before its write is visible to
+      // this connection, so read twice: immediately, then again shortly after. A
+      // tab that silently keeps yesterday's number is worse than a second request.
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const remote = await backend.loadAll();
+        if (remote) {
+          ingest(remote);
+          setLoadFailures(backend.getLoadFailures().map(c => backend.FAILURE_LABELS[c] ?? c));
+        }
+        if (attempt < 2) await new Promise(r => setTimeout(r, 1200));
+      }
+    } catch { /* the next signal or focus will try again */ }
+    finally { refreshing.current = false; }
+  }, [ingest]);
+
+  useEffect(() => {
+    // The mode is local until the user signs in, so it must not be checked when
+    // the listeners are attached — only when an event actually arrives.
+    let timer: any = null;
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== 'ns_last_write' || !e.newValue) return;
+      let who = '';
+      try { who = JSON.parse(e.newValue).tab; } catch { return; }
+      if (who === TAB_ID) return;               // our own write
+      clearTimeout(timer);
+      timer = setTimeout(() => { refreshFromServer(); }, 400);
+    };
+    const onVisible = () => { if (document.visibilityState === 'visible') refreshFromServer(); };
+    window.addEventListener('storage', onStorage);
+    window.addEventListener('focus', onVisible);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener('storage', onStorage);
+      window.removeEventListener('focus', onVisible);
+      document.removeEventListener('visibilitychange', onVisible);
+      clearTimeout(timer);
+    };
+  }, [refreshFromServer, TAB_ID]);
 
   const enterCloud = useCallback(() => { backend.setMode('cloud'); setCloud(true); }, []);
 
