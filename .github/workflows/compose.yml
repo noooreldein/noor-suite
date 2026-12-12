@@ -26,7 +26,11 @@ jobs:
   compose:
     name: boot the stack and post one transaction
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # The steps below add up to more than 20 minutes on a cold runner: the build
+    # and health wait (14), the screens, the two audits, the file door and the
+    # dump -> wipe -> restore (15 on its own). A 20-minute job timeout cancelled
+    # the restore step on every run, which is why it never had a result.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
