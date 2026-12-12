@@ -13,6 +13,8 @@ on:
       - 'docs/supabase-schema.sql'
       - 'docs/merge/port/**'
       - 'tests/sql/schema-drift.sh'
+      - 'tests/sql/reference-types.sh'
+      - 'tests/sql/function-guards.sh'
       - '.github/workflows/schema-drift.yml'
   workflow_dispatch:
 
@@ -48,3 +50,11 @@ jobs:
           pg_dump --version
       - name: Build one database from the dump, one from the dump plus the migrations
         run: sh tests/sql/schema-drift.sh
+      - name: Does every reference column agree with the id it names
+        # a child column of one type pointing at a parent id of another cannot be
+        # tied by the database, and the first write across them fails with an
+        # error that reads like a bug in the writer (ns_blueprints.project_id,
+        # ns_invoice_reminders.invoice_id were both found this way)
+        run: sh tests/sql/reference-types.sh
+      - name: Does every function that takes a company id check membership
+        run: sh tests/sql/function-guards.sh

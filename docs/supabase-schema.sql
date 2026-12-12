@@ -137,7 +137,7 @@ CREATE FUNCTION public.ns_analysis_project_guard() RETURNS trigger
 BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM public.ns_projects p
-    WHERE p.id::text = NEW.project_id AND p.org_id = NEW.org_id
+    WHERE p.id = NEW.project_id AND p.org_id = NEW.org_id
   ) THEN
     RAISE EXCEPTION 'project % is not a project of company %', NEW.project_id, NEW.org_id
       USING ERRCODE = 'foreign_key_violation';
@@ -2242,7 +2242,7 @@ ALTER TABLE ONLY public.ns_agent_runs FORCE ROW LEVEL SECURITY;
 CREATE TABLE public.ns_analysis_runs (
     id text NOT NULL,
     org_id text NOT NULL,
-    project_id text NOT NULL,
+    project_id uuid NOT NULL,
     created_by_user_id text,
     agent_id text NOT NULL,
     agent_name text NOT NULL,
@@ -2262,21 +2262,21 @@ CREATE TABLE public.ns_analysis_runs (
 );
 ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN id SET (pg_attver=411373480);
 ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN org_id SET (pg_attver=411373480);
-ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN project_id SET (pg_attver=411373480);
-ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN created_by_user_id SET (pg_attver=411373480);
-ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN agent_id SET (pg_attver=411373480);
-ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN agent_name SET (pg_attver=411373480);
-ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN "order" SET (pg_attver=411373480);
-ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN status SET (pg_attver=411373480);
-ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN attempts SET (pg_attver=411373480);
-ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN depends_on SET (pg_attver=411373480);
-ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN summary SET (pg_attver=411373480);
-ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN output SET (pg_attver=411373480);
-ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN error SET (pg_attver=411373480);
-ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN started_at SET (pg_attver=411373480);
-ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN completed_at SET (pg_attver=411373480);
-ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN created_at SET (pg_attver=411373480);
-ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN updated_at SET (pg_attver=411373480);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN project_id SET (pg_attver=529025552);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN created_by_user_id SET (pg_attver=529025552);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN agent_id SET (pg_attver=529025552);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN agent_name SET (pg_attver=529025552);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN "order" SET (pg_attver=529025552);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN status SET (pg_attver=529025552);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN attempts SET (pg_attver=529025552);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN depends_on SET (pg_attver=529025552);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN summary SET (pg_attver=529025552);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN output SET (pg_attver=529025552);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN error SET (pg_attver=529025552);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN started_at SET (pg_attver=529025552);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN completed_at SET (pg_attver=529025552);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN created_at SET (pg_attver=529025552);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN updated_at SET (pg_attver=529025552);
 
 ALTER TABLE ONLY public.ns_analysis_runs FORCE ROW LEVEL SECURITY;
 
@@ -3313,7 +3313,7 @@ CREATE TABLE public.ns_invoice_reminders (
     updated_date timestamp with time zone DEFAULT now() NOT NULL,
     created_by_user_id uuid,
     org_id text NOT NULL,
-    invoice_id uuid NOT NULL,
+    invoice_id text NOT NULL,
     to_phone text,
     body text NOT NULL,
     status text,
@@ -3328,14 +3328,14 @@ ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN created_date SET (pg_a
 ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN updated_date SET (pg_attver=63708280);
 ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN created_by_user_id SET (pg_attver=63708280);
 ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN org_id SET (pg_attver=63708280);
-ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN invoice_id SET (pg_attver=63708280);
-ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN to_phone SET (pg_attver=63708280);
-ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN body SET (pg_attver=63708280);
-ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN status SET (pg_attver=63708280);
-ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN days_overdue SET (pg_attver=63708280);
-ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN sent_by_user_id SET (pg_attver=63708280);
-ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN sent_by_name SET (pg_attver=63708280);
-ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN automatic SET (pg_attver=63708280);
+ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN invoice_id SET (pg_attver=529251232);
+ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN to_phone SET (pg_attver=529251232);
+ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN body SET (pg_attver=529251232);
+ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN status SET (pg_attver=529251232);
+ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN days_overdue SET (pg_attver=529251232);
+ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN sent_by_user_id SET (pg_attver=529251232);
+ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN sent_by_name SET (pg_attver=529251232);
+ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN automatic SET (pg_attver=529251232);
 
 ALTER TABLE ONLY public.ns_invoice_reminders FORCE ROW LEVEL SECURITY;
 

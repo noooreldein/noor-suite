@@ -191,6 +191,19 @@ export const PORTED: Partial<Record<Coll, PortedShape>> = {
       stage: r.status, priority: r.priority, assignee: r.assignee_name ?? undefined,
       due: r.due_date ?? undefined, createdAt: r.created_date }),
   },
+  // a partner is a single row, and every invoice names one: keep the app's id
+  partners: {
+    table: 'ns_business_partners', keepId: true,
+    toRow: (e, uid) => ({
+      id: e.rowId ?? e.id, org_id: activeOrg, user_id: uid,
+      name: e.name ?? '', type: e.type ?? null, phone: e.phone ?? null,
+      email: e.email ?? null, address: e.address ?? null,
+      payment_terms: e.paymentTerms ?? e.terms ?? null, notes: e.notes ?? null,
+    }),
+    fromRow: r => ({ id: r.id, name: r.name ?? '', type: r.type ?? '', phone: r.phone ?? '',
+      email: r.email ?? '', address: r.address ?? '', paymentTerms: r.payment_terms ?? undefined,
+      notes: r.notes ?? '' }),
+  },
   // a POS shift and a stock movement are single-table rows; both keep the
   // app's id, because an invoice records which shift sold it
   shifts: {

@@ -15,8 +15,13 @@ echo "restore: stopping the API"
 docker compose stop web rest auth
 
 echo "restore: loading $file"
+# --no-privileges drops every GRANT the dump carries. The rows come back and the
+# app cannot read a single one: the first request after a restore answers
+# 42501 "permission denied for table ns_files", which reads like a broken door
+# and is really a restore that threw the permissions away. Keep --no-owner (the
+# dump's owner may not exist on the target) and keep the privileges.
 docker compose exec -T db pg_restore -U postgres -d "$POSTGRES_DB" \
-  --clean --if-exists --no-owner --no-privileges < "$file"
+  --clean --if-exists --no-owner < "$file"
 
 # the files: a dump restores the rows, this restores what they point at
 files="${file%.dump}-files.tar"
