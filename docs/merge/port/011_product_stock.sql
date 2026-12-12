@@ -83,6 +83,9 @@ CREATE OR REPLACE FUNCTION public.ns_products_sync_stock() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 DECLARE bs record;
 BEGIN
+  -- a row with no company is a legacy global product: it has no tenant to
+  -- write stock rows for
+  IF NEW.org_id IS NULL THEN RETURN NEW; END IF;
   IF NEW.data ? 'branchStock' THEN
     FOR bs IN SELECT * FROM jsonb_each_text(NEW.data->'branchStock') AS x(k, v) LOOP
       PERFORM public.ns_product_stock_apply(NEW.org_id, COALESCE(NEW.data->>'id', NEW.id), bs.k, COALESCE(NULLIF(bs.v, '')::numeric, 0));

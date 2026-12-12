@@ -46,6 +46,10 @@ export async function loadAll(): Promise<DBData | null> {
   for (const c of COLLS) {
     const ported = PORTED[c];
     const cap = LOAD_LIMITS[c];
+    if (c === 'products') {
+      out[c] = await loadCatalog();
+      continue;
+    }
     if (c === 'invoices') {
       out[c] = await loadInvoicesWindow(cap ?? 400);
       continue;
@@ -303,6 +307,24 @@ export async function loadInvoicesWindow(cap: number, offset = 0): Promise<any[]
  *  keeps a window in memory; the list asks for the next page when it needs it. */
 export async function invoicesPage(offset: number, limit = 100): Promise<any[]> {
   return loadInvoicesWindow(limit, offset);
+}
+
+/** The catalogue as the app knows it: the product row plus its stock, with the
+ *  total derived from the branch rows instead of stored on the product. */
+export async function loadCatalog(): Promise<any[]> {
+  const { data, error } = await sb.rpc('ns_catalog', { p_search: null, p_limit: 1000 });
+  if (error || !data) return [];
+  return (data.rows ?? []).map((r: any) => ({
+    ...r,
+    id: r.id,
+    cost: Number(r.cost ?? 0),
+    price: Number(r.price ?? 0),
+    minStock: Number(r.minStock ?? 0),
+    stock: Number(r.stock ?? 0),
+    branchStock: Object.fromEntries(Object.entries(r.branchStock ?? {}).map(([k, v]) => [k, Number(v)])),
+    rowId: r.id,
+    orgId: activeOrg,
+  }));
 }
 
 /** The journal as the app knows it, rebuilt from its header and its lines. */
