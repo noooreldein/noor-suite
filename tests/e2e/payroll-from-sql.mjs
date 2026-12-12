@@ -70,7 +70,14 @@ const paidCard = await page.evaluate(() => {
 check(paidCard.includes(latest[0]), 'the paid months card lists the newest run month', latest[0]);
 const flat = (t) => String(t).replace(/[,\s]/g, '');
 check(flat(paidCard).includes(flat(latest[1])), 'its total matches the table', num(latest[1]));
-await page.screenshot({ path: 'tests/e2e/shots/95-payroll-from-sql.png' });
+await page.evaluate(() => {
+  const card = [...document.querySelectorAll('.card')].find(c => c.innerText.includes('أشهر اتصرفت'));
+  card?.scrollIntoView({ block: 'center' });
+});
+await new Promise(r => setTimeout(r, 500));
+const paidCardEl = await page.evaluateHandle(() => [...document.querySelectorAll('.card')].find(c => c.innerText.includes('أشهر اتصرفت')));
+await paidCardEl.asElement().screenshot({ path: 'tests/e2e/shots/95-payroll-from-sql.png' });
+await page.screenshot({ path: 'tests/e2e/shots/95b-payroll-page.png' });
 
 // table-only proof
 q(`INSERT INTO ns_hr_payroll_runs (id, org_id, user_id, run_month, run_date, total, status)
@@ -93,7 +100,14 @@ for (let i = 0; i < 12; i++) {
   await new Promise(r => setTimeout(r, 2000));
 }
 check(seen, 'a run that exists only in the ported tables appears on screen', '2099-01 / 12,345.67');
-await p3.screenshot({ path: 'tests/e2e/shots/96-payroll-table-only-run.png' });
+await p3.evaluate(() => {
+  const card = [...document.querySelectorAll('.card')].find(c => c.innerText.includes('أشهر اتصرفت'));
+  card?.scrollIntoView({ block: 'center' });
+});
+await new Promise(r => setTimeout(r, 500));
+const probeCardEl = await p3.evaluateHandle(() => [...document.querySelectorAll('.card')].find(c => c.innerText.includes('أشهر اتصرفت')));
+await probeCardEl.asElement().screenshot({ path: 'tests/e2e/shots/96-payroll-table-only-run.png' });
+await p3.screenshot({ path: 'tests/e2e/shots/96b-payroll-page.png' });
 await b2.close();
 q(`DELETE FROM ns_hr_payroll_runs WHERE id='hr_payroll_probe'`);
 const left = q(`SELECT count(*) FROM ns_hr_payroll_runs WHERE id='hr_payroll_probe'`);
