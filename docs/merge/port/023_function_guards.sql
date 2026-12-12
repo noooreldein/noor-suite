@@ -27,13 +27,15 @@ CREATE OR REPLACE FUNCTION public.ns_invoice_next_no(p_org text, p_kind text, p_
 RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 DECLARE v_no text;
 BEGIN
-  -- A request from a person is checked; a maintenance session with no JWT (a
-  -- psql migration or the demo generator running as the database owner) is not,
-  -- because it has no claims to check and already holds the database password.
   IF p_org IS NULL THEN
     RAISE EXCEPTION 'a company id is required' USING ERRCODE = '22023';
   END IF;
-  IF auth.uid() IS NOT NULL AND p_org NOT IN (SELECT public.ns_my_orgs()) THEN
+  -- "No claims" is not a safe bypass: an anonymous API request has no claims
+  -- either. The distinction is whether this is an API request at all — PostgREST
+  -- always sets request.jwt.claims, anon included, while a psql migration or the
+  -- demo generator connects with no claims set and already holds the password.
+  IF current_setting('request.jwt.claims', true) IS NOT NULL
+     AND p_org NOT IN (SELECT public.ns_my_orgs()) THEN
     RAISE EXCEPTION 'not a member of this company' USING ERRCODE = '42501';
   END IF;
   INSERT INTO public.ns_invoice_series (org_id, kind, year, last)

@@ -603,13 +603,15 @@ CREATE FUNCTION public.ns_invoice_next_no(p_org text, p_kind text, p_year intege
     AS $$
 DECLARE v_no text;
 BEGIN
-  -- A request from a person is checked; a maintenance session with no JWT (a
-  -- psql migration or the demo generator running as the database owner) is not,
-  -- because it has no claims to check and already holds the database password.
   IF p_org IS NULL THEN
     RAISE EXCEPTION 'a company id is required' USING ERRCODE = '22023';
   END IF;
-  IF auth.uid() IS NOT NULL AND p_org NOT IN (SELECT public.ns_my_orgs()) THEN
+  -- "No claims" is not a safe bypass: an anonymous API request has no claims
+  -- either. The distinction is whether this is an API request at all — PostgREST
+  -- always sets request.jwt.claims, anon included, while a psql migration or the
+  -- demo generator connects with no claims set and already holds the password.
+  IF current_setting('request.jwt.claims', true) IS NOT NULL
+     AND p_org NOT IN (SELECT public.ns_my_orgs()) THEN
     RAISE EXCEPTION 'not a member of this company' USING ERRCODE = '42501';
   END IF;
   INSERT INTO public.ns_invoice_series (org_id, kind, year, last)
@@ -6699,7 +6701,7 @@ ALTER TABLE public.ns_hr_advances ENABLE ROW LEVEL SECURITY;
 -- Name: ns_hr_advances ns_hr_advances_read; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY ns_hr_advances_read ON public.ns_hr_advances FOR SELECT USING ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+CREATE POLICY ns_hr_advances_read ON public.ns_hr_advances FOR SELECT USING ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text, 'accountant'::text]) AS ns_orgs_with_roles)));
 
 
 --
@@ -6719,7 +6721,7 @@ ALTER TABLE public.ns_hr_employees ENABLE ROW LEVEL SECURITY;
 -- Name: ns_hr_employees ns_hr_employees_read; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY ns_hr_employees_read ON public.ns_hr_employees FOR SELECT USING ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+CREATE POLICY ns_hr_employees_read ON public.ns_hr_employees FOR SELECT USING ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text, 'accountant'::text]) AS ns_orgs_with_roles)));
 
 
 --
@@ -6739,7 +6741,7 @@ ALTER TABLE public.ns_hr_leaves ENABLE ROW LEVEL SECURITY;
 -- Name: ns_hr_leaves ns_hr_leaves_read; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY ns_hr_leaves_read ON public.ns_hr_leaves FOR SELECT USING ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+CREATE POLICY ns_hr_leaves_read ON public.ns_hr_leaves FOR SELECT USING ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text, 'accountant'::text]) AS ns_orgs_with_roles)));
 
 
 --
@@ -6759,7 +6761,7 @@ ALTER TABLE public.ns_hr_payroll_lines ENABLE ROW LEVEL SECURITY;
 -- Name: ns_hr_payroll_lines ns_hr_payroll_lines_read; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY ns_hr_payroll_lines_read ON public.ns_hr_payroll_lines FOR SELECT USING ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+CREATE POLICY ns_hr_payroll_lines_read ON public.ns_hr_payroll_lines FOR SELECT USING ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text, 'accountant'::text]) AS ns_orgs_with_roles)));
 
 
 --
@@ -6779,7 +6781,7 @@ ALTER TABLE public.ns_hr_payroll_runs ENABLE ROW LEVEL SECURITY;
 -- Name: ns_hr_payroll_runs ns_hr_payroll_runs_read; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY ns_hr_payroll_runs_read ON public.ns_hr_payroll_runs FOR SELECT USING ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+CREATE POLICY ns_hr_payroll_runs_read ON public.ns_hr_payroll_runs FOR SELECT USING ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text, 'accountant'::text]) AS ns_orgs_with_roles)));
 
 
 --
@@ -7007,7 +7009,7 @@ CREATE POLICY ns_invoice_docs_insert ON public.ns_invoice_docs FOR INSERT WITH C
 -- Name: ns_invoice_docs ns_invoice_docs_read; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY ns_invoice_docs_read ON public.ns_invoice_docs FOR SELECT USING ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+CREATE POLICY ns_invoice_docs_read ON public.ns_invoice_docs FOR SELECT USING (((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)) AND (((COALESCE(kind, ''::text) = 'sale'::text) AND (org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text, 'accountant'::text, 'cashier'::text, 'sales'::text]) AS ns_orgs_with_roles))) OR ((COALESCE(kind, ''::text) <> 'sale'::text) AND (org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text, 'accountant'::text, 'warehouse'::text]) AS ns_orgs_with_roles))))));
 
 
 --
@@ -7041,7 +7043,9 @@ CREATE POLICY ns_invoice_lines_insert ON public.ns_invoice_lines FOR INSERT WITH
 -- Name: ns_invoice_lines ns_invoice_lines_read; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY ns_invoice_lines_read ON public.ns_invoice_lines FOR SELECT USING ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+CREATE POLICY ns_invoice_lines_read ON public.ns_invoice_lines FOR SELECT USING (((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)) AND (EXISTS ( SELECT 1
+   FROM public.ns_invoice_docs d
+  WHERE ((d.id = ns_invoice_lines.invoice_id) AND (d.org_id = ns_invoice_lines.org_id))))));
 
 
 --
@@ -7179,7 +7183,7 @@ ALTER TABLE public.ns_led_accounts ENABLE ROW LEVEL SECURITY;
 -- Name: ns_led_accounts ns_led_accounts_read; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY ns_led_accounts_read ON public.ns_led_accounts FOR SELECT USING ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+CREATE POLICY ns_led_accounts_read ON public.ns_led_accounts FOR SELECT USING ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text, 'accountant'::text]) AS ns_orgs_with_roles)));
 
 
 --
@@ -8912,5 +8916,5 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_workflows TO authenticated;
 -- PostgreSQL database dump complete
 --
 
---  qSMP51RHTBZVxMsMFhIIw8dS1zXuoITUTIdHfkLTPj8qoSAaDRCwHQDiqTsqiye
+--  hhat6kFZjaUntsKVygjupDsgvHddOdhMa9DzFOU8vjyYy7GPea5AhQHbeczZJyo
 
