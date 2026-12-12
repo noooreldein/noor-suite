@@ -171,6 +171,46 @@ export const PORTED: Partial<Record<Coll, PortedShape>> = {
       stage: r.status, priority: r.priority, assignee: r.assignee_name ?? undefined,
       due: r.due_date ?? undefined, createdAt: r.created_date }),
   },
+  // leads, work orders and company settings write straight to their columns.
+  // They used to be written into a JSONB blob and copied across by a trigger;
+  // with the read already on the table, a write that went anywhere else was a
+  // second source of truth waiting to disagree.
+  leads: {
+    table: 'ns_crm_leads',
+    toRow: (e, uid) => ({
+      id: e.id, org_id: activeOrg, user_id: uid,
+      name: e.name ?? '', company: e.company ?? null, phone: e.phone ?? null,
+      stage: e.stage ?? 'new', value: e.value ?? 0, notes: e.notes ?? null,
+    }),
+    fromRow: r => ({ id: r.id, name: r.name ?? '', company: r.company ?? '', phone: r.phone ?? '',
+      stage: r.stage ?? 'new', value: Number(r.value ?? 0), notes: r.notes ?? '' }),
+  },
+  workOrders: {
+    table: 'ns_wo_work_orders',
+    toRow: (e, uid) => ({
+      id: e.id, org_id: activeOrg, user_id: uid,
+      number: e.number ?? null, customer_id: e.customerId ?? null,
+      technician: e.technician ?? null, description: e.description ?? null,
+      status: e.status ?? 'new', due_date: e.dueDate || null,
+      delivered_at: e.deliveredAt || null,
+      parts: e.parts ?? [], labor: e.labor ?? [],
+      subtotal: e.subtotal ?? 0, vat: e.vat ?? 0, total: e.total ?? 0,
+      invoice_id: e.invoiceId ?? null,
+    }),
+    fromRow: r => ({ id: r.id, number: r.number ?? '', customerId: r.customer_id ?? undefined,
+      technician: r.technician ?? undefined, description: r.description ?? undefined,
+      status: r.status ?? 'new', dueDate: r.due_date ?? undefined, deliveredAt: r.delivered_at ?? undefined,
+      parts: r.parts ?? [], labor: r.labor ?? [], subtotal: Number(r.subtotal ?? 0),
+      vat: Number(r.vat ?? 0), total: Number(r.total ?? 0), invoiceId: r.invoice_id ?? undefined }),
+  },
+  companySettings: {
+    table: 'ns_co_company_settings',
+    toRow: (e, uid) => ({
+      id: e.id, org_id: activeOrg, user_id: uid,
+      po_approval_limit: e.poApprovalLimit ?? null,
+    }),
+    fromRow: r => ({ id: r.id, poApprovalLimit: r.po_approval_limit == null ? undefined : Number(r.po_approval_limit) }),
+  },
   reminders: {
     table: 'ns_reminders',
     toRow: (e) => ({
@@ -526,7 +566,7 @@ export async function loadLeads(): Promise<any[]> {
 export async function loadCounts(): Promise<Record<string, number>> {
   const tables: Record<string, string> = {
     products: 'ns_products', partners: 'ns_partners', invoices: 'ns_invoices',
-    leads: 'ns_crm_leads', employees: 'ns_hr_employees', tasks: 'ns_tasks',
+    leads: 'ns_crm_leads', employees: 'ns_hr_employees', tasks: 'ns_biz_tasks',
     journals: 'ns_journals', branches: 'ns_branches',
   };
   const out: Record<string, number> = {};
