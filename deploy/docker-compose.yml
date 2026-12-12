@@ -89,9 +89,7 @@ services:
       # the port migrations: without these a fresh deploy has the JSONB tables
       # and none of the ported ones, and every ported loader reads empty
       - ../docs/merge/port:/noor/port:ro
-      # the analysis engine's tables: the port's own directory, so this branch
       # adds a file instead of editing the merge agent's
-      - ../docs/merge/engine:/noor/engine:ro
     entrypoint: ["/bin/sh", "/migrate.sh"]
     restart: "no"
 
