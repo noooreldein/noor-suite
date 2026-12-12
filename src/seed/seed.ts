@@ -80,6 +80,31 @@ export function seed(): db.DBData {
     { id: 'ntf_1', title: 'مخزون منخفض', body: 'ماوس لاسلكي وخرطونة الطابعة تحت حد الطلب', read: false, createdAt: new Date().toISOString() },
   ].map(mk);
 
+  // What a company sells, so the catalogue is not an empty screen in the demo and
+  // a blueprint has something to recommend. Names are ordinary service names, not
+  // claims about anyone's results.
+  d.services = [
+    { key: 'website', name_ar: 'تصميم موقع تعريفي', name_en: 'Brochure website', description_ar: 'موقع من خمس صفحات، متوافق مع الموبايل، ونموذج تواصل', category: 'digital', billing: 'one_time', unit: 'مشروع', price: 18000, active: true, order: 1 },
+    { key: 'online_store', name_ar: 'متجر إلكتروني', name_en: 'Online store', description_ar: 'متجر بالدفع عند الاستلام، إدارة مخزون، وتقارير مبيعات', category: 'digital', billing: 'one_time', unit: 'مشروع', price: 45000, active: true, order: 2 },
+    { key: 'brand_identity', name_ar: 'هوية بصرية', name_en: 'Brand identity', description_ar: 'شعار ودليل استخدام وألوان وخطوط', category: 'branding', billing: 'one_time', unit: 'مشروع', price: 12000, active: true, order: 3 },
+    { key: 'social_retainer', name_ar: 'إدارة صفحات شهرية', name_en: 'Social retainer', description_ar: 'اثنا عشر منشوراً شهرياً وردود على الرسائل', category: 'marketing', billing: 'monthly', unit: 'شهر', price: 6000, active: true, order: 4 },
+    { key: 'erp_setup', name_ar: 'تركيب نظام إدارة', name_en: 'ERP setup', description_ar: 'تركيب النظام وترحيل البيانات وتدريب الفريق', category: 'operations', billing: 'one_time', unit: 'مشروع', price: 30000, active: true, order: 5 },
+  ].map(mk);
+
+  // Three client projects for the analysis screen. They are labelled as demo
+  // projects on purpose: a visitor must not read them as a real client list.
+  d.projects = [
+    { id: 'prj_demo_1', name: 'مشروع تجريبي — متجر إلكتروني', idea: 'متجر لبيع مستلزمات مكتبية في المنصورة مع الدفع عند الاستلام', industry: 'تجارة تجزئة', audience: 'مكاتب صغيرة وطلبة جامعات', market: 'مصر', objectives: 'أول ١٠٠ طلب في ثلاثة أشهر', stage: 'idea', organization_type: 'small_business', budget: 45000, currency: 'ج.م' },
+    { id: 'prj_demo_2', name: 'مشروع تجريبي — عيادة أسنان', idea: 'موقع حجز مواعيد لعيادة أسنان مع تذكير تلقائي للمرضى', industry: 'خدمات طبية', audience: 'سكان الحي', market: 'مصر', objectives: 'تقليل المواعيد الفائتة', stage: 'growth', organization_type: 'clinic', budget: 25000, currency: 'ج.م' },
+    { id: 'prj_demo_3', name: 'مشروع تجريبي — مطعم', idea: 'قائمة إلكترونية وطلب مباشر للمطعم بدون عمولات المنصات', industry: 'مطاعم', audience: 'زوار المطعم', market: 'مصر', objectives: 'طلبات مباشرة بدون وسيط', stage: 'idea', organization_type: 'small_business', budget: 18000, currency: 'ج.م' },
+  ].map(mk);
+
+  // Two reminders against the seeded invoices, so the list has something live.
+  d.reminders = [
+    { id: 'rmd_demo_1', invoice_id: 'inv_3', kind: 'overdue', due_date: addDays(today(), -3), run_for: addDays(today(), -3) },
+    { id: 'rmd_demo_2', invoice_id: 'inv_5', kind: 'due_soon', due_date: addDays(today(), 2), run_for: addDays(today(), -1) },
+  ].map(mk);
+
   d.meta.seededAt = new Date().toISOString();
   return d;
 }
