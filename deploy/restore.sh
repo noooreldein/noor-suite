@@ -33,6 +33,15 @@ else
   echo "restore: no $files — the database is back but the attachments are not" >&2
 fi
 
+# The dump replaced every table, so PostgREST's schema cache is describing
+# tables that were dropped and recreated a second ago. Until it reloads, its
+# answer to any query is PGRST205 "could not find the table in the schema
+# cache" — which the file door reports as a failed lookup and the app shows as
+# a 502 on a file that is sitting right there. migrate.sh does this on a normal
+# start; a restore has to do it itself.
+echo "restore: telling PostgREST the schema changed"
+docker compose exec -T db psql -U postgres -d "$POSTGRES_DB" -q -c "NOTIFY pgrst, 'reload schema'"
+
 echo "restore: starting the API again"
 # files-api belongs here: a restore that leaves the file door down answers 502
 # to every download, and the data looks lost when it is all there. It starts

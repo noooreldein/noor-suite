@@ -44,6 +44,18 @@ CREATE UNIQUE INDEX IF NOT EXISTS ns_services_global_key_uidx
 -- the parent side of the composite key
 CREATE UNIQUE INDEX IF NOT EXISTS ns_projects_id_org_uidx ON ns_projects (id, org_id);
 
+-- an earlier run of this file added the key with ON DELETE SET NULL; replace it
+-- rather than leave a rule that fails with a not-null error on project delete
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'ns_quotations_project_in_org' AND confdeltype <> 'a'
+  ) THEN
+    ALTER TABLE ns_quotations DROP CONSTRAINT ns_quotations_project_in_org;
+  END IF;
+END $$;
+
 DO $$
 BEGIN
   IF NOT EXISTS (
@@ -52,8 +64,33 @@ BEGIN
     ALTER TABLE ns_quotations
       ADD CONSTRAINT ns_quotations_project_in_org
       FOREIGN KEY (project_id, org_id) REFERENCES ns_projects (id, org_id)
-      ON UPDATE CASCADE ON DELETE SET NULL
+      ON UPDATE CASCADE
       NOT VALID;
+  END IF;
+END $$;
+
+-- ON DELETE: no action, not SET NULL. SET NULL would null every column of the
+-- key, org_id included, and org_id is NOT NULL — so deleting a project that has
+-- quotations would fail with a not-null violation on a column nobody touched.
+-- With no action the database refuses the delete and says why, and the app
+-- decides whether to move or remove the quotations first.
+
+-- NOT VALID lets an existing database migrate past a stray row. This one has
+-- none: the check below counts them, and the constraint is validated when the
+-- count is zero, so an old row cannot slip through unexamined for ever.
+DO $$
+DECLARE
+  orphans integer;
+BEGIN
+  SELECT count(*) INTO orphans
+  FROM ns_quotations q
+  LEFT JOIN ns_projects p ON p.id = q.project_id AND p.org_id = q.org_id
+  WHERE q.project_id IS NOT NULL AND p.id IS NULL;
+
+  IF orphans > 0 THEN
+    RAISE NOTICE 'ns_quotations: % row(s) point at a project outside their company; the constraint stays NOT VALID until they are fixed', orphans;
+  ELSE
+    ALTER TABLE ns_quotations VALIDATE CONSTRAINT ns_quotations_project_in_org;
   END IF;
 END $$;
 

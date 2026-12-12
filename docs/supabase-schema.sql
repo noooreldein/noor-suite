@@ -3871,8 +3871,12 @@ CREATE TABLE public.ns_services (
     active boolean DEFAULT true,
     "order" numeric,
     org_id text,
+    unit text,
+    currency text DEFAULT 'ج.م'::text,
+    price numeric,
     CONSTRAINT ns_services_billing_enum CHECK (((billing IS NULL) OR (billing = ANY (ARRAY['one_time'::text, 'monthly'::text])))),
-    CONSTRAINT ns_services_category_enum CHECK (((category IS NULL) OR (category = ANY (ARRAY['branding'::text, 'digital'::text, 'marketing'::text, 'technical'::text, 'support'::text]))))
+    CONSTRAINT ns_services_category_enum CHECK (((category IS NULL) OR (category = ANY (ARRAY['branding'::text, 'digital'::text, 'marketing'::text, 'technical'::text, 'support'::text])))),
+    CONSTRAINT ns_services_price_check CHECK (((price IS NULL) OR (price >= (0)::numeric)))
 );
 ALTER TABLE ONLY public.ns_services ALTER COLUMN id SET (pg_attver=63558016);
 ALTER TABLE ONLY public.ns_services ALTER COLUMN created_date SET (pg_attver=63558016);
@@ -3893,6 +3897,9 @@ ALTER TABLE ONLY public.ns_services ALTER COLUMN installment_amount SET (pg_attv
 ALTER TABLE ONLY public.ns_services ALTER COLUMN active SET (pg_attver=63558016);
 ALTER TABLE ONLY public.ns_services ALTER COLUMN "order" SET (pg_attver=63558016);
 ALTER TABLE ONLY public.ns_services ALTER COLUMN org_id SET (pg_attver=63558016);
+ALTER TABLE ONLY public.ns_services ALTER COLUMN unit SET (pg_attver=447938016);
+ALTER TABLE ONLY public.ns_services ALTER COLUMN currency SET (pg_attver=447961456);
+ALTER TABLE ONLY public.ns_services ALTER COLUMN price SET (pg_attver=447993824);
 
 ALTER TABLE ONLY public.ns_services FORCE ROW LEVEL SECURITY;
 
@@ -5525,6 +5532,13 @@ CREATE INDEX ns_projects_created_by_idx ON public.ns_projects USING btree (creat
 
 
 --
+-- Name: ns_projects_id_org_uidx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ns_projects_id_org_uidx ON public.ns_projects USING btree (id, org_id);
+
+
+--
 -- Name: ns_projects_org_id_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -5644,10 +5658,24 @@ CREATE INDEX ns_services_created_by_idx ON public.ns_services USING btree (creat
 
 
 --
+-- Name: ns_services_global_key_uidx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ns_services_global_key_uidx ON public.ns_services USING btree (key) WHERE (org_id IS NULL);
+
+
+--
 -- Name: ns_services_org_id_idx; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ns_services_org_id_idx ON public.ns_services USING btree (org_id);
+
+
+--
+-- Name: ns_services_org_key_uidx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ns_services_org_key_uidx ON public.ns_services USING btree (org_id, key) WHERE (org_id IS NOT NULL);
 
 
 --
@@ -6297,6 +6325,14 @@ ALTER TABLE ONLY public.ns_members
 
 ALTER TABLE ONLY public.ns_purchase_order_lines
     ADD CONSTRAINT ns_purchase_order_lines_order_id_fkey FOREIGN KEY (order_id) REFERENCES public.ns_purchase_order_docs(id) ON DELETE CASCADE;
+
+
+--
+-- Name: ns_quotations ns_quotations_project_in_org; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_quotations
+    ADD CONSTRAINT ns_quotations_project_in_org FOREIGN KEY (project_id, org_id) REFERENCES public.ns_projects(id, org_id) ON UPDATE CASCADE;
 
 
 --
