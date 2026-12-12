@@ -17,3 +17,4 @@ src-tauri/gen/schemas
 tests/licensed-install/keys/
 
 deploy/seaweed-s3.json
+dist-demo/
