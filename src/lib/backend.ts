@@ -174,6 +174,37 @@ export const PORTED: Partial<Record<Coll, PortedShape>> = {
       stage: r.status, priority: r.priority, assignee: r.assignee_name ?? undefined,
       due: r.due_date ?? undefined, createdAt: r.created_date }),
   },
+  // a POS shift and a stock movement are single-table rows; both keep the
+  // app's id, because an invoice records which shift sold it
+  shifts: {
+    table: 'ns_op_shifts', keepId: true,
+    toRow: (e, uid) => ({
+      id: e.rowId ?? e.id, org_id: activeOrg, user_id: uid,
+      opened_at: e.openedAt || null, closed_at: e.closedAt || null,
+      opening_cash: e.openingCash ?? 0, counted_cash: e.countedCash ?? null,
+      expected_cash: e.expectedCash ?? null, cash_diff: e.diff ?? null,
+      sales_count: e.salesCount ?? null, sales_total: e.salesTotal ?? null,
+    }),
+    fromRow: r => ({ id: r.id, openedAt: r.opened_at ?? undefined, closedAt: r.closed_at ?? undefined,
+      openingCash: Number(r.opening_cash ?? 0),
+      countedCash: r.counted_cash == null ? undefined : Number(r.counted_cash),
+      expectedCash: r.expected_cash == null ? undefined : Number(r.expected_cash),
+      diff: r.cash_diff == null ? undefined : Number(r.cash_diff),
+      salesCount: r.sales_count == null ? undefined : Number(r.sales_count),
+      salesTotal: r.sales_total == null ? undefined : Number(r.sales_total) }),
+  },
+  stockMoves: {
+    table: 'ns_stock_movements', keepId: true,
+    toRow: (e, uid) => ({
+      id: e.rowId ?? e.id, org_id: activeOrg, user_id: uid,
+      product_id: e.productId ?? null, branch_id: e.branchId ?? null,
+      qty: e.qty ?? 0, move_type: e.type ?? null, ref: e.ref ?? null,
+      moved_on: e.date || null, name: e.name ?? null,
+    }),
+    fromRow: r => ({ id: r.id, date: r.moved_on ?? '', productId: r.product_id ?? undefined,
+      branchId: r.branch_id ?? undefined, qty: Number(r.qty ?? 0), type: r.move_type ?? undefined,
+      ref: r.ref ?? undefined, name: r.name ?? undefined }),
+  },
   advances: {
     table: 'ns_hr_advances', keepId: true,
     toRow: (e, uid) => ({
