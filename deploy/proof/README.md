@@ -112,6 +112,25 @@ Kept here so it moves off the list rather than out of memory.
    read the document must not be the thing that fails.
    Not covered: the container's restart behaviour, and an interval long enough to
    show the schedule rather than one tick.
+4b. **The invoice, to paper.** `invoice-proof.mjs` drives the real screens — a
+   product, a customer, an invoice — presses the app's own print button, renders
+   the document Chromium would hand a printer, and reads it back. Seven of nine
+   steps pass: the paper carries the company, the invoice number the database
+   allocated, the customer, the line, the quantity, the unit price, the subtotal,
+   the tax at 14% and the total, and the page looks like a document a customer
+   would accept (`/downloads/invoice/invoice.pdf`).
+   The two failing steps are one defect: the row behind the paper holds subtotal
+   0, vat 0 and total 1,000, while the paper prints 1,000 + 140 = 1,140. The
+   print computes the tax itself; the write sends only `total`, which is the line
+   sum without tax. Every report, aging row, reminder and tax export reads the
+   row, so the books see 1,000 and the customer's paper says 1,140. The app's own
+   quotation function already uses the other convention (16,500 + 14% = 18,810),
+   which is the argument for making the invoice match it — but the change moves
+   totals into journals, stock and reminders, so it is not being made blind.
+   Also seen, not fixed: a new invoice defaults to "مدفوعة", so a credit sale is
+   recorded as paid unless the user changes it, and the printed tax label reads
+   "ضريبة (%14)" rather than "ضريبة (14%)".
+
 5. **A real model behind ai-api.** The provider here is a stand-in answering fixed
    JSON, so the runner's checks and the contract are proven and the writing is not.
 6. **Two-device sync.** Partly proven by `two-device-proof.mjs`: two browser
