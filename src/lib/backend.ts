@@ -769,7 +769,7 @@ export async function loadCounts(): Promise<Record<string, number>> {
   const tables: Record<string, string> = {
     products: 'ns_products', partners: 'ns_partners', invoices: 'ns_invoices',
     leads: 'ns_crm_leads', employees: 'ns_hr_employees', tasks: 'ns_biz_tasks',
-    journals: 'ns_journals', branches: 'ns_branches',
+    journals: 'ns_journals', branches: 'ns_op_branches',
   };
   const out: Record<string, number> = {};
   const entries = Object.entries(tables);

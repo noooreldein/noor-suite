@@ -86,3 +86,8 @@ PGDATABASE="$DUMP_B" sh tests/sql/dead-table-refs.sh
 # movement and never goes below zero. The restaurant fork called it with a
 # movement and wiped a shelf; this keeps the next caller from doing the same.
 PGDATABASE="$DUMP_B" sh tests/sql/stock-apply-contract.sh
+
+# And the branch guards must name the table the app writes. 042 pointed them at
+# ns_branches, which refuses every sale with a branch; this keeps them at
+# ns_op_branches and proves a missing branch is still refused.
+PGDATABASE="$DUMP_B" sh tests/sql/branch-reference-guards.sh

@@ -17,6 +17,7 @@ on:
       - 'tests/sql/parent-references.sh'
       - 'tests/sql/dead-table-refs.sh'
       - 'tests/sql/stock-apply-contract.sh'
+      - 'tests/sql/branch-reference-guards.sh'
       - '.github/workflows/schema-drift.yml'
   workflow_dispatch:
 

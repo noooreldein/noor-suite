@@ -20,7 +20,7 @@ SET statement_timeout = 0;
 -- PostgreSQL database dump
 --
 
-\restrict HHwdZwWLJWD8wCllMkdWtimu76WbhR2JPoQzu4U94Nl9fjmfajMzeJoWCR2lEUi
+\restrict D9BbfyVNXoBvdkgjLMiaUz2wA5H3yiQUx2wGOByMxtsSWq6sTgJ4GTIUAWxmTDg
 
 -- Dumped from database version 14.25 (Ubuntu 14.25-0ubuntu0.22.04.2)
 -- Dumped by pg_dump version 14.24 (Ubuntu 14.24-0ubuntu0.22.04.1)
@@ -6634,7 +6634,7 @@ CREATE TRIGGER ns_invoice_reminders_invoice_guard BEFORE INSERT OR UPDATE OF inv
 -- Name: ns_invoices ns_invoices_ref_guard; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE CONSTRAINT TRIGGER ns_invoices_ref_guard AFTER INSERT OR UPDATE ON public.ns_invoices DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ns_jsonb_ref_guard('partnerId:ns_business_partners,branchId:ns_branches,shiftId:ns_shifts');
+CREATE CONSTRAINT TRIGGER ns_invoices_ref_guard AFTER INSERT OR UPDATE ON public.ns_invoices DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ns_jsonb_ref_guard('partnerId:ns_business_partners,branchId:ns_op_branches,shiftId:ns_shifts');
 
 
 --
@@ -6739,7 +6739,7 @@ CREATE TRIGGER ns_purchase_orders_delete_trg AFTER DELETE ON public.ns_purchase_
 -- Name: ns_purchase_orders ns_purchase_orders_ref_guard; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE CONSTRAINT TRIGGER ns_purchase_orders_ref_guard AFTER INSERT OR UPDATE ON public.ns_purchase_orders DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ns_jsonb_ref_guard('partnerId:ns_business_partners,branchId:ns_branches');
+CREATE CONSTRAINT TRIGGER ns_purchase_orders_ref_guard AFTER INSERT OR UPDATE ON public.ns_purchase_orders DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ns_jsonb_ref_guard('partnerId:ns_business_partners,branchId:ns_op_branches');
 
 
 --
@@ -6774,7 +6774,7 @@ CREATE TRIGGER ns_shifts_op_unsync_trg AFTER DELETE ON public.ns_shifts FOR EACH
 -- Name: ns_shifts ns_shifts_ref_guard; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE CONSTRAINT TRIGGER ns_shifts_ref_guard AFTER INSERT OR UPDATE ON public.ns_shifts DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ns_jsonb_ref_guard('branchId:ns_branches');
+CREATE CONSTRAINT TRIGGER ns_shifts_ref_guard AFTER INSERT OR UPDATE ON public.ns_shifts DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ns_jsonb_ref_guard('branchId:ns_op_branches');
 
 
 --
@@ -6788,7 +6788,7 @@ CREATE TRIGGER ns_stock_movements_typed_ref_guard BEFORE INSERT OR UPDATE ON pub
 -- Name: ns_stock_moves ns_stock_moves_ref_guard; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE CONSTRAINT TRIGGER ns_stock_moves_ref_guard AFTER INSERT OR UPDATE ON public.ns_stock_moves DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ns_jsonb_ref_guard('productId:ns_catalog_products,branchId:ns_branches');
+CREATE CONSTRAINT TRIGGER ns_stock_moves_ref_guard AFTER INSERT OR UPDATE ON public.ns_stock_moves DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ns_jsonb_ref_guard('productId:ns_catalog_products,branchId:ns_op_branches');
 
 
 --
@@ -9907,5 +9907,5 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_workflows TO authenticated;
 -- PostgreSQL database dump complete
 --
 
-\unrestrict HHwdZwWLJWD8wCllMkdWtimu76WbhR2JPoQzu4U94Nl9fjmfajMzeJoWCR2lEUi
+\unrestrict D9BbfyVNXoBvdkgjLMiaUz2wA5H3yiQUx2wGOByMxtsSWq6sTgJ4GTIUAWxmTDg
 
