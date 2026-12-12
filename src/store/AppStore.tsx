@@ -24,6 +24,10 @@ interface StoreCtx {
   remove: (col: Collection, id: string) => void;
   toasts: Toast[];
   toast: (msg: string, kind?: 'ok' | 'err') => void;
+  /** Collections the last cloud read could not load. Shown as a line in the
+   *  shell, because a read that fails must not look like an empty company. */
+  loadFailures: string[];
+  setLoadFailures: (names: string[]) => void;
   reseed: () => void;
   ingest: (remote: db.DBData) => void;
   /** add a row that the server already wrote (through a function) */
@@ -50,6 +54,7 @@ export function AppStoreProvider({ children, seedFn }: { children: React.ReactNo
   const [branch, setBranchState] = useState<string>(() => localStorage.getItem('ns_branch') || 'main');
   const setBranch = useCallback((id: string) => { setBranchState(id); localStorage.setItem('ns_branch', id); }, []);
   const [toasts, setToasts] = useState<Toast[]>([]);
+  const [loadFailures, setLoadFailures] = useState<string[]>([]);
 
   useEffect(() => { if (!cloud) db.save(data); }, [data, cloud]);
 
@@ -206,8 +211,8 @@ export function AppStoreProvider({ children, seedFn }: { children: React.ReactNo
 
   const value = useMemo(() => ({
     data, settings: data.settings, setSettings, add, update, remove, cashBlocked,
-    toasts, toast, reseed, exportAll, importAll, ingest, append, appendMany, enterCloud, enterLocal, branch, setBranch, runOperation,
-  }), [data, setSettings, add, update, remove, cashBlocked, toasts, toast, reseed, exportAll, importAll, ingest, append, appendMany, enterCloud, enterLocal, branch, setBranch, runOperation]);
+    toasts, toast, loadFailures, setLoadFailures, reseed, exportAll, importAll, ingest, append, appendMany, enterCloud, enterLocal, branch, setBranch, runOperation,
+  }), [data, setSettings, add, update, remove, cashBlocked, toasts, toast, loadFailures, reseed, exportAll, importAll, ingest, append, appendMany, enterCloud, enterLocal, branch, setBranch, runOperation]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

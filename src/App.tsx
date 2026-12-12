@@ -71,7 +71,7 @@ const pages: Record<string, () => JSX.Element> = {
 };
 
 function Gate() {
-  const { data, ingest, enterCloud, enterLocal, toast } = useStore();
+  const { data, ingest, enterCloud, enterLocal, toast, loadFailures, setLoadFailures } = useStore();
   const { refresh: refreshOrg } = useOrg();
   const [unlocked, setUnlocked] = useState(() => !data.settings?.passwordHash);
   const [auth, setAuth] = useState<'checking' | 'out' | 'in'>('checking');
@@ -126,7 +126,13 @@ function Gate() {
               ingest(backend.mergeLocal(data, fresh ?? remote));
               if (rep.failed > 0) toast(`ترحيل البيانات: نجح ${rep.ok} — فشل ${rep.failed} (سيُعاد تلقائيًا)`, 'err');
               else toast(`تم ترحيل ${rep.ok} سجل إلى حسابك السحابي ✓`);
-            } else ingest(remote);
+            } else {
+              ingest(remote);
+              // say which collections could not be read; the screen keeps the
+              // rows it already had for them
+              const failed = backend.getLoadFailures();
+              setLoadFailures(failed.map(c => backend.FAILURE_LABELS[c] ?? c));
+            }
           }
         } catch { toast('تعذر تحميل البيانات السحابية — حاول التحديث', 'err'); }
         setAuth('in');
@@ -143,12 +149,18 @@ function Gate() {
 }
 
 function Shell() {
+  const { loadFailures } = useStore();
   const [route, navigate] = useRoute();
   const title = useMemo(() => routeTitle(route), [route]);
   const Page = pages[route] ?? DashboardPage;
   return (
     <div className="shell">
       <Sidebar route={route} onNavigate={navigate} />
+      {loadFailures.length > 0 && (
+        <div className="load-failures" role="status">
+          تعذر تحميل: {loadFailures.join('، ')} — ما تراه من هذه الأقسام هو آخر ما وصل، وليس فارغًا في الحقيقة.
+        </div>
+      )}
       <main className="main-area">
         <Topbar title={title} />
         <div style={{ position: 'fixed', top: 14, insetInlineEnd: 256, zIndex: 60 }}><NotificationCenter /></div>

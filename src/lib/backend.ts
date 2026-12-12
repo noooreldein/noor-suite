@@ -39,45 +39,59 @@ export async function signUp(email: string, pw: string) { return sb.auth.signUp(
 export async function signIn(email: string, pw: string) { return sb.auth.signInWithPassword({ email, password: pw }); }
 export async function signOut() { return sb.auth.signOut(); }
 
+/** Collections whose last read failed, and the last rows that were read
+ *  successfully, so a failed read keeps what the screen already had. */
+let lastLoadFailures: Coll[] = [];
+let lastGood: Partial<Record<Coll, any[]>> = {};
+export const getLoadFailures = (): Coll[] => lastLoadFailures;
+/** What to show a person: the collection's name in the app's language. */
+export const FAILURE_LABELS: Partial<Record<Coll, string>> = {
+  products: 'المنتجات', partners: 'الجهات', invoices: 'الفواتير', leads: 'العملاء المحتملون',
+  employees: 'الموظفون', advances: 'السلف', leaves: 'الإجازات', payrollRuns: 'المرتبات',
+  attendance: 'الحضور', tasks: 'المهام', ledger: 'دفتر الحسابات', purchaseOrders: 'أوامر الشراء',
+  notifications: 'التنبيهات', stockMoves: 'حركات المخزون', shifts: 'الورديات', accounts: 'الحسابات',
+  journals: 'القيود', branches: 'الفروع', companySettings: 'إعدادات الشركة', activity: 'سجل النشاط',
+  workOrders: 'أوامر التشغيل', quotations: 'عروض الأسعار', projects: 'المشاريع', files: 'الملفات',
+  reminders: 'التذكيرات',
+};
+
 export async function loadAll(): Promise<DBData | null> {
   const user = await getUser();
   if (!user) return null;
   const out: any = { products: [], partners: [], invoices: [], leads: [], employees: [], attendance: [], tasks: [], ledger: [], purchaseOrders: [], notifications: [], stockMoves: [], shifts: [], accounts: [], journals: [], settings: null, meta: { version: 2 } };
-  for (const c of COLLS) {
+  // A collection that cannot be read is reported, not swallowed: the shell shows
+  // which one failed and the screen keeps the rows it already had, so a customer
+  // sees "could not load the branches" rather than a company with no branches.
+  lastLoadFailures = [];
+  const readCollection = async (c: Coll): Promise<any[]> => {
     const ported = PORTED[c];
     const cap = LOAD_LIMITS[c];
     if (c === 'purchaseOrders') {
-      out[c] = await loadPurchaseOrders();
-      continue;
+      return loadPurchaseOrders();
     }
     if (c === 'stockMoves') {
-      out[c] = await loadStockMoves(cap ?? 300);
-      continue;
+      return loadStockMoves(cap ?? 300);
     }
     if (c === 'partners') {
-      out[c] = await loadPartners();
-      continue;
+      return loadPartners();
     }
     if (c === 'products') {
-      out[c] = await loadCatalog();
-      continue;
+      return loadCatalog();
     }
     if (c === 'invoices') {
-      out[c] = await loadInvoicesWindow(cap ?? 400);
-      continue;
+      return loadInvoicesWindow(cap ?? 400);
     }
     if (c === 'journals') {
-      out[c] = await loadJournalsWindow(cap ?? 400);
-      continue;
+      return loadJournalsWindow(cap ?? 400);
     }
-    if (c === 'employees') { out[c] = await loadEmployees(); continue; }
-    if (c === 'advances') { out[c] = await loadAdvances(); continue; }
-    if (c === 'leaves') { out[c] = await loadLeaves(); continue; }
-    if (c === 'payrollRuns') { out[c] = await loadPayrollRuns(); continue; }
-    if (c === 'branches') { out[c] = await loadBranches(); continue; }
-    if (c === 'accounts') { out[c] = await loadAccounts(); continue; }
-    if (c === 'leads') { out[c] = await loadLeads(); continue; }
-    if (c === 'shifts') { out[c] = await loadShifts(cap ?? 300); continue; }
+    if (c === 'employees') return loadEmployees();
+    if (c === 'advances') return loadAdvances();
+    if (c === 'leaves') return loadLeaves();
+    if (c === 'payrollRuns') return loadPayrollRuns();
+    if (c === 'branches') return loadBranches();
+    if (c === 'accounts') return loadAccounts();
+    if (c === 'leads') return loadLeads();
+    if (c === 'shifts') return loadShifts(cap ?? 300);
     if (ported) {
       // a ported collection can be capped too: notifications are a feed, and a
       // feed of every alert the company ever raised is not what a bell needs.
@@ -87,9 +101,8 @@ export async function loadAll(): Promise<DBData | null> {
       if (cap) pq = pq.order(ported.orderCol ?? 'created_at', { ascending: false }).limit(cap);
       const { data, error } = await pq;
       if (error) throw new Error(error.message);
-      out[c] = (data ?? []).map((r: any) => ported.fromRow(r));
       lastMeta[c] = Object.fromEntries((data ?? []).map((r: any) => [r.id, r.updated_date]));
-      continue;
+      return (data ?? []).map((r: any) => ported.fromRow(r));
     }
     // the heavy collections come back newest-first and bounded: the reports ask
     // the database for their numbers instead of adding up everything here
@@ -99,8 +112,17 @@ export async function loadAll(): Promise<DBData | null> {
     if (error) throw new Error(error.message);
     // the row id is unique per company (ns_branches has a global primary key),
     // while the app's logical id stays stable in data.id — keep both
-    out[c] = (data ?? []).map((r: any) => ({ ...r.data, id: r.data?.id ?? r.id, rowId: r.id, orgId: r.org_id ?? null }));
-      lastMeta[c] = Object.fromEntries((data ?? []).map((r: any) => [r.id, r.updated_at]));
+    lastMeta[c] = Object.fromEntries((data ?? []).map((r: any) => [r.id, r.updated_at]));
+    return (data ?? []).map((r: any) => ({ ...r.data, id: r.data?.id ?? r.id, rowId: r.id, orgId: r.org_id ?? null }));
+  };
+  for (const c of COLLS) {
+    try {
+      out[c] = await readCollection(c);
+      lastGood[c] = out[c];
+    } catch (e) {
+      lastLoadFailures.push(c);
+      out[c] = lastGood[c] ?? [];
+    }
   }
   // select('data') returns the row, so the settings live one level down at
   // row.data — reading the row itself left settings empty and dropped a
@@ -376,7 +398,10 @@ export async function loadStockMoves(cap: number): Promise<any[]> {
     .order('moved_on', { ascending: false })
     .order('created_at', { ascending: false })
     .limit(cap);
-  if (error || !data) return [];
+  // A failed read must not look like an empty company: throw, and let loadAll
+  // report which collection could not be read.
+  if (error) throw new Error(`${'${'}error.message${'}'}`);
+  if (!data) return [];
   return data.map((m: any) => ({
     id: m.id,
     date: m.moved_on ?? '',
@@ -399,7 +424,10 @@ const hrScope = (q: any) => (activeOrg ? q.eq('org_id', activeOrg) : q);
 
 export async function loadEmployees(): Promise<any[]> {
   const { data, error } = await hrScope(sb.from('ns_hr_employees').select('*'));
-  if (error || !data) return [];
+  // A failed read must not look like an empty company: throw, and let loadAll
+  // report which collection could not be read.
+  if (error) throw new Error(`${'${'}error.message${'}'}`);
+  if (!data) return [];
   return data.map((r: any) => ({
     id: r.id, name: r.name ?? '', role: r.role ?? '', department: r.department ?? '',
     phone: r.phone ?? '', salary: Number(r.salary ?? 0), allowances: Number(r.allowances ?? 0),
@@ -412,7 +440,10 @@ export async function loadEmployees(): Promise<any[]> {
 
 export async function loadAdvances(): Promise<any[]> {
   const { data, error } = await hrScope(sb.from('ns_hr_advances').select('*'));
-  if (error || !data) return [];
+  // A failed read must not look like an empty company: throw, and let loadAll
+  // report which collection could not be read.
+  if (error) throw new Error(`${'${'}error.message${'}'}`);
+  if (!data) return [];
   return data.map((r: any) => ({
     id: r.id, employeeId: r.employee_id ?? undefined, amount: Number(r.amount ?? 0),
     remaining: Number(r.remaining ?? 0), date: r.issued_on ?? '', createdAt: r.created_at,
@@ -422,7 +453,10 @@ export async function loadAdvances(): Promise<any[]> {
 
 export async function loadLeaves(): Promise<any[]> {
   const { data, error } = await hrScope(sb.from('ns_hr_leaves').select('*'));
-  if (error || !data) return [];
+  // A failed read must not look like an empty company: throw, and let loadAll
+  // report which collection could not be read.
+  if (error) throw new Error(`${'${'}error.message${'}'}`);
+  if (!data) return [];
   return data.map((r: any) => ({
     id: r.id, employeeId: r.employee_id ?? undefined, type: r.leave_type ?? '',
     from: r.from_date ?? '', to: r.to_date ?? '', days: Number(r.days ?? 0),
@@ -436,7 +470,10 @@ export async function loadLeaves(): Promise<any[]> {
  *  the run and its lines. */
 export async function loadPayrollRuns(): Promise<any[]> {
   const { data, error } = await hrScope(sb.from('ns_hr_payroll_runs').select('*').order('run_date', { ascending: false }));
-  if (error || !data) return [];
+  // A failed read must not look like an empty company: throw, and let loadAll
+  // report which collection could not be read.
+  if (error) throw new Error(`${'${'}error.message${'}'}`);
+  if (!data) return [];
   const ids = data.map((r: any) => r.id);
   let lines: any[] = [];
   if (ids.length) {
@@ -468,7 +505,10 @@ export async function loadPayrollRuns(): Promise<any[]> {
 /** Leads as the app knows them, from ns_crm_leads. */
 export async function loadLeads(): Promise<any[]> {
   const { data, error } = await hrScope(sb.from('ns_crm_leads').select('*').order('created_at', { ascending: false }));
-  if (error || !data) return [];
+  // A failed read must not look like an empty company: throw, and let loadAll
+  // report which collection could not be read.
+  if (error) throw new Error(`${'${'}error.message${'}'}`);
+  if (!data) return [];
   return data.map((r: any) => ({
     id: r.id, name: r.name ?? '', company: r.company ?? '', phone: r.phone ?? '',
     stage: r.stage ?? 'new', value: Number(r.value ?? 0), notes: r.notes ?? '',
@@ -482,7 +522,10 @@ export async function loadLeads(): Promise<any[]> {
  *  companies, so rows are keyed by company and id in the table. */
 export async function loadAccounts(): Promise<any[]> {
   const { data, error } = await hrScope(sb.from('ns_led_accounts').select('*').order('code'));
-  if (error || !data) return [];
+  // A failed read must not look like an empty company: throw, and let loadAll
+  // report which collection could not be read.
+  if (error) throw new Error(`${'${'}error.message${'}'}`);
+  if (!data) return [];
   return data.map((r: any) => ({
     id: r.id, code: r.code ?? '', name: r.name ?? '', type: r.acct_type ?? 'asset',
     parent: r.parent ?? undefined, isGroup: !!r.is_group, opening: Number(r.opening ?? 0),
@@ -495,7 +538,10 @@ export async function loadAccounts(): Promise<any[]> {
  *  company and the id. Writes still go through the JSONB path. */
 export async function loadBranches(): Promise<any[]> {
   const { data, error } = await hrScope(sb.from('ns_op_branches').select('*').order('name'));
-  if (error || !data) return [];
+  // A failed read must not look like an empty company: throw, and let loadAll
+  // report which collection could not be read.
+  if (error) throw new Error(`${'${'}error.message${'}'}`);
+  if (!data) return [];
   return data.map((r: any) => ({
     id: r.id, name: r.name ?? '', address: r.address ?? undefined,
     createdAt: r.created_at, rowId: r.id, orgId: r.org_id ?? null,
@@ -504,7 +550,10 @@ export async function loadBranches(): Promise<any[]> {
 
 export async function loadShifts(cap: number): Promise<any[]> {
   const { data, error } = await hrScope(sb.from('ns_op_shifts').select('*').order('opened_at', { ascending: false }).limit(cap));
-  if (error || !data) return [];
+  // A failed read must not look like an empty company: throw, and let loadAll
+  // report which collection could not be read.
+  if (error) throw new Error(`${'${'}error.message${'}'}`);
+  if (!data) return [];
   return data.map((r: any) => ({
     id: r.id, openedAt: r.opened_at ?? undefined, closedAt: r.closed_at ?? undefined,
     openingCash: Number(r.opening_cash ?? 0),
@@ -521,7 +570,8 @@ export async function loadShifts(cap: number): Promise<any[]> {
  *  the documents rather than added up in the browser. */
 export async function loadPartners(): Promise<any[]> {
   const { data, error } = await sb.rpc('ns_partner_list', { p_search: null });
-  if (error || !Array.isArray(data)) return [];
+  if (error) throw new Error(error.message);
+  if (!Array.isArray(data)) return [];
   return data.map((p: any) => ({
     ...p,
     id: p.id,
@@ -538,7 +588,10 @@ export async function loadPartners(): Promise<any[]> {
  *  total derived from the branch rows instead of stored on the product. */
 export async function loadCatalog(): Promise<any[]> {
   const { data, error } = await sb.rpc('ns_catalog', { p_search: null, p_limit: 1000 });
-  if (error || !data) return [];
+  // A failed read must not look like an empty company: throw, and let loadAll
+  // report which collection could not be read.
+  if (error) throw new Error(`${'${'}error.message${'}'}`);
+  if (!data) return [];
   return (data.rows ?? []).map((r: any) => ({
     ...r,
     id: r.id,
