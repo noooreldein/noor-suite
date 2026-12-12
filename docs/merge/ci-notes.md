@@ -209,3 +209,20 @@ the licence's plan.features through MODULE_FEATURE, so it is either a plan gate
 that fails to say so, or a fault in the page. Not diagnosed yet: it is on the
 list to settle after the port, and the answer decides whether it is a licensing
 message that needs writing or a cashier screen that is broken.
+
+### The trial balance clips its own numbers
+Evidence: tests/e2e/shots/100-accounts-from-sql.png (2026-12-12). In the ميزان
+المراجعة table every figure in مدين, دائن and الرصيد is cut off with an ellipsis:
+1101 reads "...188,263.35", 1103 reads "...92,477.38-", 1104 reads
+"...683,256.45". The balance sign is pushed to the right end of a clipped cell.
+A trial balance where the number cannot be read is not a trial balance.
+Fix: the numeric columns need a width that fits the largest figure with two
+decimals, or the money format drops thousands separators at narrow widths, or the
+row scrolls instead of clipping. Fix together with the money format below, since
+both are the same table.
+
+### Two money formats on one screen
+Same screenshot: the المصروفات card prints 38,875,299.9 with one decimal while
+الإيرادات, صافي الربح and إجمالي الأصول beside it print two. One money format for
+the whole app, including the cards, and it should come from one formatter rather
+than each screen calling toLocaleString with its own options.
