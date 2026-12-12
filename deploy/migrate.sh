@@ -37,8 +37,13 @@ psql -q -c "NOTIFY pgrst, 'reload schema'"
 # function with PGRST202 and the app looks broken with no error in any log — so
 # wait for the marker function to appear in the schema cache before saying done.
 echo "migrate: waiting for PostgREST to see the new schema…"
+# Ask PostgREST for the function itself rather than looking for its name in the
+# root listing: the listing is filtered by the anonymous role, so a function
+# granted only to authenticated users is missing from it even when the cache is
+# warm. Either answer proves the cache knows the schema.
 i=0
-until curl -fsS "${PGRST_URL:-http://rest:3000}/" 2>/dev/null | grep -q ns_schema_version; do
+until curl -fsS "${PGRST_URL:-http://rest:3000}/rpc/ns_schema_version" 2>/dev/null | grep -q . \
+   || curl -fsS "${PGRST_URL:-http://rest:3000}/" 2>/dev/null | grep -q ns_schema_version; do
   i=$((i + 1))
   if [ "$i" -gt 30 ]; then
     echo "migrate: PostgREST never picked up the new schema (30s). The database is migrated; restart PostgREST." >&2
