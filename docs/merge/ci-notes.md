@@ -176,3 +176,13 @@ a customer, and every user who works with two screens will hit it.
 Where to fix: src/store/AppStore.tsx (ingest and commit) and the load in src/App.tsx.
 The fix is a storage event listener that re-reads on a write from another tab, plus a
 last-write timestamp per collection so an older snapshot can never win.
+
+### A new ported table is invisible until PostgREST reloads its cache
+Seen on 2026-12-12 with ns_op_branches. The table was created and backfilled
+(3 rows for the company), the app's loader queried it, PostgREST answered 400
+because the table was not in its schema cache, the loader returned an empty list,
+and the app quietly fell back to its single default branch. Nothing on screen
+said anything was wrong: the branches panel simply showed one branch.
+So: after every migration that creates a table or changes a function signature,
+run `NOTIFY pgrst, 'reload schema'` and wait a few seconds before testing, and
+treat an empty ported collection as "check the cache" before "check the code".

@@ -74,6 +74,8 @@ export async function loadAll(): Promise<DBData | null> {
     if (c === 'advances') { out[c] = await loadAdvances(); continue; }
     if (c === 'leaves') { out[c] = await loadLeaves(); continue; }
     if (c === 'payrollRuns') { out[c] = await loadPayrollRuns(); continue; }
+    if (c === 'branches') { out[c] = await loadBranches(); continue; }
+    if (c === 'shifts') { out[c] = await loadShifts(cap ?? 300); continue; }
     if (ported) {
       // a ported collection can be capped too: notifications are a feed, and a
       // feed of every alert the company ever raised is not what a bell needs.
@@ -458,6 +460,33 @@ export async function loadPayrollRuns(): Promise<any[]> {
     cancelledAt: r.cancelled_at ?? undefined, cancelledBy: r.cancelled_by ?? undefined,
     reversalRef: r.reversal_ref ?? undefined, createdAt: r.created_at,
     lines: byRun.get(r.id) ?? [], rowId: r.id, orgId: r.org_id ?? null,
+  }));
+}
+
+/** Branches and shifts as the app knows them, from the ported tables. A branch
+ *  id is only unique inside a company, so the ported branch row is keyed by the
+ *  company and the id. Writes still go through the JSONB path. */
+export async function loadBranches(): Promise<any[]> {
+  const { data, error } = await hrScope(sb.from('ns_op_branches').select('*').order('name'));
+  if (error || !data) return [];
+  return data.map((r: any) => ({
+    id: r.id, name: r.name ?? '', address: r.address ?? undefined,
+    createdAt: r.created_at, rowId: r.id, orgId: r.org_id ?? null,
+  }));
+}
+
+export async function loadShifts(cap: number): Promise<any[]> {
+  const { data, error } = await hrScope(sb.from('ns_op_shifts').select('*').order('opened_at', { ascending: false }).limit(cap));
+  if (error || !data) return [];
+  return data.map((r: any) => ({
+    id: r.id, openedAt: r.opened_at ?? undefined, closedAt: r.closed_at ?? undefined,
+    openingCash: Number(r.opening_cash ?? 0),
+    countedCash: r.counted_cash == null ? undefined : Number(r.counted_cash),
+    expectedCash: r.expected_cash == null ? undefined : Number(r.expected_cash),
+    diff: r.cash_diff == null ? undefined : Number(r.cash_diff),
+    salesCount: r.sales_count == null ? undefined : Number(r.sales_count),
+    salesTotal: r.sales_total == null ? undefined : Number(r.sales_total),
+    createdAt: r.created_at, rowId: r.id, orgId: r.org_id ?? null,
   }));
 }
 
