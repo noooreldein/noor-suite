@@ -83,8 +83,21 @@ Kept here so it moves off the list rather than out of memory.
    Note for the scheduler: ns_invoice_reminders' write policy is closed to app
    users (`WITH CHECK false`), so reminders are written by the scheduler's own
    role, not by a signed-in user.
-3. **The licence gate and the module lock.** `deploy/gate` and the licence service
-   were not run; in visitor mode there is no gate at all.
+3. ~~The licence gate and the module lock.~~ Proven by `gate-proof.mjs`, 8 of 8,
+   against the real `deploy/gate/server.mjs` serving the real build. An
+   unlicensed copy answers a page request with the activation screen and its own
+   JS with 402 `license_required`; a code typed into that form activates the
+   install; the app then opens with the signed package injected; a module outside
+   the package shows the lock and names the package, an included one opens; and
+   revoking the subscription at the licence service locks the copy again on the
+   next page request, with nobody touching the server. Standing in for the real
+   thing: a local licence service that signs with a test key, whose public half
+   the gate is given. The signature path is the real one, the key is not.
+   Run it with the gate on :8095, `DIST_DIR` built with
+   `VITE_SUPABASE_URL=http://127.0.0.1:8095` so the app, `/auth/v1` and
+   `/rest/v1` share one origin the way `docker-compose.gate.yml` arranges.
+   Not covered: the Cloudflare licence service itself, `provision.sh` on a real
+   host, and the TLS path through Caddy.
 4. **The reminders scheduler.** `deploy/reminders.sh` calling `ns_run_reminders`
    was not run.
 5. **A real model behind ai-api.** The provider here is a stand-in answering fixed
