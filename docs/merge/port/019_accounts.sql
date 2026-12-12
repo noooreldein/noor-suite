@@ -2,7 +2,9 @@
 -- (51 ids are used by more than one company here, 'acc_1' is the first asset in
 -- every one), so the key is (org_id, id), not id.
 
-DROP TABLE IF EXISTS public.ns_led_accounts;
+-- no DROP: this file runs on every deploy, and dropping the table would
+-- throw away rows that are not in the JSONB. If a key change is ever needed,
+-- write it as an ALTER in its own migration.
 CREATE TABLE public.ns_led_accounts (
   id         text NOT NULL,
   org_id     text NOT NULL,

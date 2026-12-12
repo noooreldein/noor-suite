@@ -2,7 +2,9 @@
 -- on (org_id, id) like every ported table since branches and accounts showed that
 -- a global id is not unique in this app.
 
-DROP TABLE IF EXISTS public.ns_co_company_settings;
+-- no DROP: this file runs on every deploy, and dropping the table would
+-- throw away rows that are not in the JSONB. If a key change is ever needed,
+-- write it as an ALTER in its own migration.
 CREATE TABLE public.ns_co_company_settings (
   id                text NOT NULL,
   org_id            text NOT NULL,
@@ -13,7 +15,9 @@ CREATE TABLE public.ns_co_company_settings (
   PRIMARY KEY (org_id, id)
 );
 
-DROP TABLE IF EXISTS public.ns_aud_activity;
+-- no DROP: this file runs on every deploy, and dropping the table would
+-- throw away rows that are not in the JSONB. If a key change is ever needed,
+-- write it as an ALTER in its own migration.
 CREATE TABLE public.ns_aud_activity (
   id          text NOT NULL,
   org_id      text NOT NULL,
@@ -35,7 +39,9 @@ CREATE TABLE public.ns_aud_activity (
 );
 CREATE INDEX IF NOT EXISTS ns_aud_activity_at_idx ON public.ns_aud_activity (org_id, at DESC);
 
-DROP TABLE IF EXISTS public.ns_wo_work_orders;
+-- no DROP: this file runs on every deploy, and dropping the table would
+-- throw away rows that are not in the JSONB. If a key change is ever needed,
+-- write it as an ALTER in its own migration.
 CREATE TABLE public.ns_wo_work_orders (
   id           text NOT NULL,
   org_id       text NOT NULL,

@@ -4,7 +4,9 @@
 -- A branch id is only unique inside a company: every seeded company has a
 -- branch called 'main'. Keying the ported table by id alone kept 5 of 82 rows,
 -- so the key is the company plus the id.
-DROP TABLE IF EXISTS public.ns_op_branches;
+-- no DROP: this file runs on every deploy, and dropping the table would
+-- throw away rows that are not in the JSONB. If a key change is ever needed,
+-- write it as an ALTER in its own migration.
 CREATE TABLE IF NOT EXISTS public.ns_op_branches (
   id         text NOT NULL,
   org_id     text NOT NULL,

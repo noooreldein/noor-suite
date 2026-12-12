@@ -1,7 +1,9 @@
 -- Leads move to columns. Ids are unique across companies here (26 rows, 26 ids),
 -- but the table is still keyed on (org_id, id): the key costs nothing and the
 -- branch and account ports both lost rows to a global id.
-DROP TABLE IF EXISTS public.ns_crm_leads;
+-- no DROP: this file runs on every deploy, and dropping the table would
+-- throw away rows that are not in the JSONB. If a key change is ever needed,
+-- write it as an ALTER in its own migration.
 CREATE TABLE public.ns_crm_leads (
   id         text NOT NULL,
   org_id     text NOT NULL,
