@@ -119,6 +119,22 @@ export function branchLimit(): number | null {
   return l ? l.plan.limits.branches ?? null : null;
 }
 
+/**
+ * The renewal message, with the licence code already in it. The customer is
+ * being asked to pay to keep working, so the message has to carry everything
+ * the owner needs to find their row: the code, the plan, and the date it ends.
+ */
+export function renewLink(): string {
+  const l = currentLicense();
+  const parts = ['مرحباً مدار، عايز أجدّد اشتراك النسخة'];
+  if (l) {
+    parts.push(`— الكود ${l.code}`);
+    parts.push(`— الباقة ${l.plan.name_ar} (${PRODUCT_LABEL[l.product] ?? l.product})`);
+    parts.push(`— ينتهي في ${l.expires_on}`);
+  }
+  return `https://wa.me/${SUPPORT_WHATSAPP}?text=${encodeURIComponent(parts.join(' '))}`;
+}
+
 export function upgradeLink(reason: string): string {
   const l = currentLicense();
   const parts = ['مرحباً مدار، محتاج أرقّي باقة ' + (l ? PRODUCT_LABEL[l.product] ?? l.product : '')];
