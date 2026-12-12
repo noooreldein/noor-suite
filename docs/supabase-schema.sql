@@ -5861,6 +5861,13 @@ CREATE UNIQUE INDEX ns_invoice_docs_no_uq ON public.ns_invoice_docs USING btree 
 
 
 --
+-- Name: ns_invoice_docs_one_invoice_per_work_order; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ns_invoice_docs_one_invoice_per_work_order ON public.ns_invoice_docs USING btree (org_id, note) WHERE ((kind = 'sale'::text) AND (status <> 'cancelled'::text) AND (note ~~ 'أمر تشغيل #%'::text));
+
+
+--
 -- Name: ns_invoice_docs_one_receive_per_order; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -6739,7 +6746,7 @@ CREATE TRIGGER ns_purchase_orders_sync_trg AFTER INSERT OR UPDATE OF data ON pub
 -- Name: ns_reminders ns_reminders_ref_guard; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE CONSTRAINT TRIGGER ns_reminders_ref_guard AFTER INSERT OR UPDATE ON public.ns_reminders DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ns_jsonb_ref_guard('invoiceId:ns_invoices');
+CREATE CONSTRAINT TRIGGER ns_reminders_ref_guard AFTER INSERT OR UPDATE ON public.ns_reminders DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ns_jsonb_ref_guard('invoiceId:ns_invoice_docs');
 
 
 --
@@ -6991,7 +6998,7 @@ CREATE TRIGGER ns_work_orders_misc_unsync_trg AFTER DELETE ON public.ns_work_ord
 -- Name: ns_work_orders ns_work_orders_ref_guard; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE CONSTRAINT TRIGGER ns_work_orders_ref_guard AFTER INSERT OR UPDATE ON public.ns_work_orders DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ns_jsonb_ref_guard('partnerId:ns_business_partners,invoiceId:ns_invoices');
+CREATE CONSTRAINT TRIGGER ns_work_orders_ref_guard AFTER INSERT OR UPDATE ON public.ns_work_orders DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ns_jsonb_ref_guard('partnerId:ns_business_partners,invoiceId:ns_invoice_docs');
 
 
 --
