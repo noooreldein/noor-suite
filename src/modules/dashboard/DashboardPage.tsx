@@ -7,7 +7,7 @@ import { StatCard } from '../../components/ui/StatCard';
 import { BarChart } from '../../components/charts/BarChart';
 import { DonutChart } from '../../components/charts/DonutChart';
 import { Badge } from '../../components/ui/Badge';
-import { num } from '../../lib/format';
+import { money, num } from '../../lib/format';
 import { shortId } from '../../lib/id';
 import { partnerName } from '../sales/SalesPage';
 import { lastMonths, monthKey, monthName, fmtDate } from '../../lib/dates';
@@ -81,9 +81,9 @@ export function DashboardPage() {
   return (
     <>
       <div className="kpis">
-        <StatCard label="إيرادات المبيعات" value={num(revenue)} sub="جنيه" tone="green" />
-        <StatCard label="المشتريات" value={num(spend)} sub="جنيه" tone="amber" />
-        <StatCard label="صافي الربح" value={num(profit)} sub="جنيه" tone={profit >= 0 ? 'primary' : 'red'} />
+        <StatCard label="إيرادات المبيعات" value={money(revenue)} sub="جنيه" tone="green" />
+        <StatCard label="المشتريات" value={money(spend)} sub="جنيه" tone="amber" />
+        <StatCard label="صافي الربح" value={money(profit)} sub="جنيه" tone={profit >= 0 ? 'primary' : 'red'} />
         <StatCard label="فواتير غير مدفوعة" value={unpaidCount} tone="blue" />
       </div>
 
@@ -110,7 +110,7 @@ export function DashboardPage() {
               <div key={i.id} className="row" style={{ justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid #fecaca' }}>
                 <span>{i.no ? i.no : '#' + shortId(i.id)} — {i.partner ?? partnerName(data, i.partnerId)}</span>
                 <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                  <b>{num(i.total)}</b>
+                  <b>{money(i.total)}</b>
                   <Badge tone="red">{i.days ?? Math.floor((Date.now() - new Date(i.date).getTime()) / 864e5)} يوم</Badge>
                 </span>
               </div>

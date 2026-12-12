@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { useStore } from '../../store/AppStore';
 import { Modal } from '../../components/ui/Modal';
 import { Button } from '../../components/ui/Button';
-import { num } from '../../lib/format';
+import { money, num } from '../../lib/format';
 import { today } from '../../lib/dates';
 import { returnLines } from '../../lib/accounting';
 import { stockAfter, MAIN_BRANCH } from '../../lib/branches';
@@ -49,7 +49,7 @@ export function ReturnModal({ invoiceId, onClose }: { invoiceId: string; onClose
     });
     add('journals', { date: today(), note: 'مرتجع مبيعات', ref: retId, source: 'return', lines: jl });
     });
-    toast(`تم تسجيل المرتجع (${num(total)} ج.م) والكميات رجعت للمخزون ✓`);
+    toast(`تم تسجيل المرتجع (${money(total)} ج.م) والكميات رجعت للمخزون ✓`);
     onClose();
   };
 
@@ -61,7 +61,7 @@ export function ReturnModal({ invoiceId, onClose }: { invoiceId: string; onClose
           {lines.map((l: any) => (
             <tr key={l.productId}>
               <td>{l.name}</td>
-              <td className="mono">{num(l.price)}</td>
+              <td className="mono">{money(l.price)}</td>
               <td style={{ textAlign: 'center' }}>{l.max}</td>
               <td style={{ textAlign: 'center' }}>
                 <input type="number" style={{ width: 70 }} min={0} max={l.max} value={l.q}
@@ -75,7 +75,7 @@ export function ReturnModal({ invoiceId, onClose }: { invoiceId: string; onClose
       <label className="field">السبب (اختياري)</label>
       <input value={reason} placeholder="مثال: صنف تالف / العميل غيّر رأيه" onChange={e => setReason(e.target.value)} />
       <div className="row" style={{ justifyContent: 'space-between', marginTop: 14, fontWeight: 700 }}>
-        <span>قيمة المرتجع</span><span className="mono">{num(total)} ج.م</span>
+        <span>قيمة المرتجع</span><span className="mono">{money(total)} ج.م</span>
       </div>
       <div className="modal-actions">
         <Button variant="outline" onClick={onClose}>إلغاء</Button>

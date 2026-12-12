@@ -1,4 +1,5 @@
 /** Dependency-free bar chart — SVG bars + crisp HTML labels/values (no distorted canvas text). */
+import { money } from '../../lib/format';
 interface Datum { label: string; value: number }
 
 export function BarChart({ data, height = 200, color = 'var(--primary)' }: { data: Datum[]; height?: number; color?: string }) {
@@ -22,7 +23,7 @@ export function BarChart({ data, height = 200, color = 'var(--primary)' }: { dat
             position: 'absolute', bottom: barH(d.value) + 3,
             left: `${(i + 0.5) * W}%`, transform: 'translateX(-50%)',
             fontSize: 10, fontWeight: 700, color: 'var(--ink)',
-          }}>{d.value.toLocaleString('en-US')}</span>
+          }}>{money(d.value)}</span>
         ))}
       </div>
       {/* labels: one column per bar, ellipsis-truncated, full name on hover */}

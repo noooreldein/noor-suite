@@ -10,7 +10,7 @@ import { LineChart } from '../../components/charts/LineChart';
 import { DonutChart } from '../../components/charts/DonutChart';
 import { StatCard } from '../../components/ui/StatCard';
 import { Badge } from '../../components/ui/Badge';
-import { num } from '../../lib/format';
+import { money, num } from '../../lib/format';
 import { lastMonths, monthKey, monthName, fmtDate } from '../../lib/dates';
 import { printHTML } from '../../lib/print';
 import { Button } from '../../components/ui/Button';
@@ -76,7 +76,7 @@ export function ReportsPage() {
   const printSales = () => printHTML('تقرير المبيعات', `
     <h1>تقرير المبيعات — ${data.settings.companyName}</h1>
     <table><thead><tr><th>الشهر</th><th>المبيعات</th><th>المشتريات</th><th>الصافي</th></tr></thead><tbody>
-    ${monthlySales.map((s, i) => `<tr><td>${s.label}</td><td>${num(s.value)}</td><td>${num(monthlyPurchases[i].value)}</td><td>${num(s.value - monthlyPurchases[i].value)}</td></tr>`).join('')}
+    ${monthlySales.map((s, i) => `<tr><td>${s.label}</td><td>${money(s.value)}</td><td>${money(monthlyPurchases[i].value)}</td><td>${money(s.value - monthlyPurchases[i].value)}</td></tr>`).join('')}
     </tbody></table>`);
 
   return (
@@ -106,29 +106,29 @@ export function ReportsPage() {
               <h1>أعمار الديون — ${data.settings.companyName}</h1>
               <div class="muted">بتاريخ ${asOf}</div>
               <table><thead><tr><th>العميل</th><th>الإجمالي</th><th>متأخر</th><th>0-30</th><th>31-60</th><th>61-90</th><th>90+</th></tr></thead><tbody>
-              ${aging.clients.map((c: any) => `<tr><td>${c.partnerName}</td><td>${num(c.total)}</td><td>${num(c.late)}</td><td>${num(c.buckets.d0)}</td><td>${num(c.buckets.d31)}</td><td>${num(c.buckets.d61)}</td><td>${num(c.buckets.d90)}</td></tr>`).join('')}
-              </tbody><tfoot><tr><th>الإجمالي</th><th>${num(aging.total)}</th><th></th><th>${num(aging.buckets.d0)}</th><th>${num(aging.buckets.d31)}</th><th>${num(aging.buckets.d61)}</th><th>${num(aging.buckets.d90)}</th></tr></tfoot></table>`)}>🖨 طباعة</Button>
+              ${aging.clients.map((c: any) => `<tr><td>${c.partnerName}</td><td>${money(c.total)}</td><td>${money(c.late)}</td><td>${money(c.buckets.d0)}</td><td>${money(c.buckets.d31)}</td><td>${money(c.buckets.d61)}</td><td>${money(c.buckets.d90)}</td></tr>`).join('')}
+              </tbody><tfoot><tr><th>الإجمالي</th><th>${money(aging.total)}</th><th></th><th>${money(aging.buckets.d0)}</th><th>${money(aging.buckets.d31)}</th><th>${money(aging.buckets.d61)}</th><th>${money(aging.buckets.d90)}</th></tr></tfoot></table>`)}>🖨 طباعة</Button>
           </div>
 
           <div className="kpis">
-            <StatCard label="0-30 يوم" value={num(aging.buckets.d0)} sub={cur} tone="green" />
-            <StatCard label="31-60 يوم" value={num(aging.buckets.d31)} sub={cur} tone="amber" />
-            <StatCard label="61-90 يوم" value={num(aging.buckets.d61)} sub={cur} tone="red" />
-            <StatCard label="أكتر من 90" value={num(aging.buckets.d90)} sub={cur} tone="red" />
+            <StatCard label="0-30 يوم" value={money(aging.buckets.d0)} sub={cur} tone="green" />
+            <StatCard label="31-60 يوم" value={money(aging.buckets.d31)} sub={cur} tone="amber" />
+            <StatCard label="61-90 يوم" value={money(aging.buckets.d61)} sub={cur} tone="red" />
+            <StatCard label="أكتر من 90" value={money(aging.buckets.d90)} sub={cur} tone="red" />
           </div>
 
           <div className="card">
-            <div className="card-head"><h3>الديون حسب العميل — {num(aging.total)} {cur}</h3></div>
+            <div className="card-head"><h3>الديون حسب العميل — {money(aging.total)} {cur}</h3></div>
             <Table cols={['العميل', 'الإجمالي', 'متأخر', '0-30', '31-60', '61-90', '90+', '']}
               rows={aging.clients} empty="مفيش ديون مفتوحة — كل الفواتير مدفوعة"
               render={(c: any) => [
                 <b key="n">{c.partnerName}</b>,
-                <span key="t" className="mono">{num(c.total)}</span>,
-                <span key="l" className="mono" style={{ color: c.late > 0 ? 'var(--red)' : undefined }}>{num(c.late)}</span>,
-                <span key="a" className="mono">{num(c.buckets.d0)}</span>,
-                <span key="b" className="mono">{num(c.buckets.d31)}</span>,
-                <span key="c" className="mono">{num(c.buckets.d61)}</span>,
-                <span key="d" className="mono">{num(c.buckets.d90)}</span>,
+                <span key="t" className="mono">{money(c.total)}</span>,
+                <span key="l" className="mono" style={{ color: c.late > 0 ? 'var(--red)' : undefined }}>{money(c.late)}</span>,
+                <span key="a" className="mono">{money(c.buckets.d0)}</span>,
+                <span key="b" className="mono">{money(c.buckets.d31)}</span>,
+                <span key="c" className="mono">{money(c.buckets.d61)}</span>,
+                <span key="d" className="mono">{money(c.buckets.d90)}</span>,
                 <div key="x" className="row">
                   <Button size="sm" variant="outline" onClick={() => setOpenClient(openClient === c.partnerId ? null : c.partnerId)}>
                     {openClient === c.partnerId ? 'إغلاق' : 'الفواتير'}
@@ -139,9 +139,9 @@ export function ReportsPage() {
                       <h1>كشف حساب — ${c.partnerName}</h1>
                       <div class="muted">${data.settings.companyName} · بتاريخ ${asOf}</div>
                       <table><thead><tr><th>التاريخ</th><th>الاستحقاق</th><th>القيمة</th><th>المتبقي</th></tr></thead><tbody>
-                      ${st.rows.map(r => `<tr><td>${r.date}</td><td>${r.dueDate}</td><td>${num(r.total)}</td><td>${num(r.outstanding)}</td></tr>`).join('')}
+                      ${st.rows.map(r => `<tr><td>${r.date}</td><td>${r.dueDate}</td><td>${money(r.total)}</td><td>${money(r.outstanding)}</td></tr>`).join('')}
                       </tbody></table>
-                      <div class="tot"><span>الرصيد المستحق</span><span>${num(st.balance)} ${cur}</span></div>`);
+                      <div class="tot"><span>الرصيد المستحق</span><span>${money(st.balance)} ${cur}</span></div>`);
                   }}>كشف حساب</Button>
                 </div>,
               ]} />
@@ -154,7 +154,7 @@ export function ReportsPage() {
                     <span key="d" className="mono">{r.date}</span>,
                     <span key="u" className="mono">{r.dueDate}</span>,
                     <span key="l" className="mono" style={{ color: r.daysLate > 0 ? 'var(--red)' : 'var(--soft)' }}>{r.daysLate}</span>,
-                    <b key="o" className="mono">{num(r.outstanding)}</b>,
+                    <b key="o" className="mono">{money(r.outstanding)}</b>,
                   ]} />
               </div>
             )}
@@ -165,8 +165,8 @@ export function ReportsPage() {
       {tab === 'sales' && (
         <>
           <div className="kpis">
-            <StatCard label="إجمالي المبيعات" value={num(sales.reduce((s, i) => s + i.total, 0))} tone="green" />
-            <StatCard label="إجمالي المشتريات" value={num(purchases.reduce((s, i) => s + i.total, 0))} tone="amber" />
+            <StatCard label="إجمالي المبيعات" value={money(sales.reduce((s, i) => s + i.total, 0))} tone="green" />
+            <StatCard label="إجمالي المشتريات" value={money(purchases.reduce((s, i) => s + i.total, 0))} tone="amber" />
             <StatCard label="متوسط الفاتورة" value={num(sales.length ? sales.reduce((s, i) => s + i.total, 0) / sales.length : 0)} tone="primary" />
           </div>
           <div className="grid-2">
@@ -203,7 +203,7 @@ export function ReportsPage() {
             {data.employees.map(e => (
               <div key={e.id} className="row" style={{ justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--line)', fontSize: 13 }}>
                 <span>{e.name} — {e.role}</span>
-                <span className="mono">{num(e.salary)} ج.م — تعيين {fmtDate(e.hiredAt)}</span>
+                <span className="mono">{money(e.salary)} ج.م — تعيين {fmtDate(e.hiredAt)}</span>
               </div>
             ))}
           </div>

@@ -9,7 +9,7 @@ import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Modal } from '../../components/ui/Modal';
 import { CartPanel } from './CartPanel';
-import { num, initials } from '../../lib/format';
+import { initials, money, num } from '../../lib/format';
 import { printHTML } from '../../lib/print';
 
 export function PosPage() {
@@ -73,9 +73,9 @@ export function PosPage() {
       <h2 style="margin:0">${settings.companyName}</h2>
       <div style="color:#555">تقرير إغلاق اليوم — ${new Date().toLocaleDateString('ar-EG')}</div>
       <table><tr><td>عدد الفواتير</td><td><b>${todaySales.length}</b></td></tr>
-        <tr><td>إجمالي المبيعات</td><td><b>${num(todayTotal)} ج.م</b></td></tr>
-        <tr><td>محصّلة (مدفوعة)</td><td><b>${num(todayPaid)} ج.م</b></td></tr>
-        <tr><td>آجلة (غير مدفوعة)</td><td><b>${num(todayTotal - todayPaid)} ج.م</b></td></tr></table>
+        <tr><td>إجمالي المبيعات</td><td><b>${money(todayTotal)} ج.م</b></td></tr>
+        <tr><td>محصّلة (مدفوعة)</td><td><b>${money(todayPaid)} ج.م</b></td></tr>
+        <tr><td>آجلة (غير مدفوعة)</td><td><b>${money(todayTotal - todayPaid)} ج.م</b></td></tr></table>
       <h3>الأصناف الأكثر بيعاً</h3>
       <table><tr><th>الصنف</th><th>الكمية</th></tr>
         ${top.map(([n, qy]) => `<tr><td>${n}</td><td>${qy}</td></tr>`).join('') || '<tr><td colspan="2">لا مبيعات اليوم</td></tr>'}</table>
@@ -125,17 +125,17 @@ export function PosPage() {
     }
     setShiftModal(null);
     setCountedCash(0);
-    toast(diff === 0 ? 'تم إغلاق الوردية — العدّ مطابق ✓' : `تم إغلاق الوردية — فرق ${num(diff)} ج.م`);
+    toast(diff === 0 ? 'تم إغلاق الوردية — العدّ مطابق ✓' : `تم إغلاق الوردية — فرق ${money(diff)} ج.م`);
     printHTML('تقرير إغلاق الوردية', `
       <h2 style="margin:0">${settings.companyName}</h2>
       <div style="color:#555">إغلاق وردية — ${new Date().toLocaleString('ar-EG')}</div>
       <table>
-        <tr><td>نقدية بداية الوردية</td><td><b>${num(activeShift?.openingCash ?? 0)} ج.م</b></td></tr>
+        <tr><td>نقدية بداية الوردية</td><td><b>${money(activeShift?.openingCash ?? 0)} ج.م</b></td></tr>
         <tr><td>عدد فواتير الوردية</td><td><b>${finalCount}</b></td></tr>
-        <tr><td>إجمالي مبيعات الوردية</td><td><b>${num(finalTotal)} ج.م</b></td></tr>
-        <tr><td>نقدية متوقعة بالدرج</td><td><b>${num(expected)} ج.م</b></td></tr>
+        <tr><td>إجمالي مبيعات الوردية</td><td><b>${money(finalTotal)} ج.م</b></td></tr>
+        <tr><td>نقدية متوقعة بالدرج</td><td><b>${money(expected)} ج.م</b></td></tr>
         <tr><td>النقدية المعدودة فعلياً</td><td><b>${num(countedCash)} ج.م</b></td></tr>
-        <tr><td><b>الفرق</b></td><td><b>${num(diff)} ج.م</b></td></tr>
+        <tr><td><b>الفرق</b></td><td><b>${money(diff)} ج.م</b></td></tr>
       </table>
       <p style="margin-top:36px;color:#777">توقيع الكاشير: ................ &nbsp;&nbsp; توقيع المسؤول: ................</p>`);
   };
@@ -147,8 +147,8 @@ export function PosPage() {
         <div className="row" style={{ gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
           {activeShift
             ? <>
-                <Badge tone="green">وردية مفتوحة — نقدية البداية {num(activeShift.openingCash)} ج.م</Badge>
-                <Badge tone="primary">فواتير الوردية: {shiftSales.length} ({num(shiftTotal)} ج.م)</Badge>
+                <Badge tone="green">وردية مفتوحة — نقدية البداية {money(activeShift.openingCash)} ج.م</Badge>
+                <Badge tone="primary">فواتير الوردية: {shiftSales.length} ({money(shiftTotal)} ج.م)</Badge>
                 <Button size="sm" variant="outline" onClick={() => setShiftModal('close')}>إغلاق الوردية</Button>
               </>
             : <>
@@ -164,7 +164,7 @@ export function PosPage() {
           <button className="btn" onClick={zReport} title="تقرير إغلاق اليوم">🧾 إغلاق اليوم</button>
         </div>
         <div style={{ margin: '10px 0', fontSize: 13, color: 'var(--soft)' }}>
-          مبيعات اليوم: <b style={{ color: 'var(--primary)' }}>{num(todayTotal)} ج.م</b> ({todaySales.length} فاتورة)
+          مبيعات اليوم: <b style={{ color: 'var(--primary)' }}>{money(todayTotal)} ج.م</b> ({todaySales.length} فاتورة)
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 12, marginTop: 6 }}>
           {products.map(p => (
@@ -175,7 +175,7 @@ export function PosPage() {
                 {(() => { const bs = bstock(p, branch); return bs === 0 ? <Badge tone="red">نفد في الفرع</Badge> : bs <= p.minStock ? <Badge tone="amber">{bs}</Badge> : <Badge tone="green">{bs}</Badge>; })()}
               </div>
               <div style={{ fontWeight: 600, fontSize: 13, marginTop: 8 }}>{p.name}</div>
-              <div className="mono" style={{ fontSize: 12, color: 'var(--primary)' }}>{num(p.price)} ج.م</div>
+              <div className="mono" style={{ fontSize: 12, color: 'var(--primary)' }}>{money(p.price)} ج.م</div>
             </button>
           ))}
           {!products.length && <div className="empty" style={{ gridColumn: '1/-1' }}>لا توجد نتائج</div>}
@@ -198,10 +198,10 @@ export function PosPage() {
       {shiftModal === 'close' && activeShift && (
         <Modal title="إغلاق الوردية" onClose={() => setShiftModal(null)} width={440}>
           <table style={{ width: '100%', fontSize: 13.5 }}>
-            <tr><td>نقدية بداية الوردية</td><td><b>{num(activeShift.openingCash)} ج.م</b></td></tr>
+            <tr><td>نقدية بداية الوردية</td><td><b>{money(activeShift.openingCash)} ج.م</b></td></tr>
             <tr><td>عدد الفواتير</td><td><b>{shiftSales.length}</b></td></tr>
-            <tr><td>إجمالي المبيعات</td><td><b>{num(shiftTotal)} ج.م</b></td></tr>
-            <tr><td><b>النقدية المتوقعة بالدرج</b></td><td><b style={{ color: 'var(--primary)' }}>{num((activeShift.openingCash ?? 0) + shiftCash)} ج.م</b></td></tr>
+            <tr><td>إجمالي المبيعات</td><td><b>{money(shiftTotal)} ج.م</b></td></tr>
+            <tr><td><b>النقدية المتوقعة بالدرج</b></td><td><b style={{ color: 'var(--primary)' }}>{money((activeShift.openingCash ?? 0) + shiftCash)} ج.م</b></td></tr>
           </table>
           <label className="field">النقدية المعدودة فعلياً</label>
           <input type="number" min={0} value={countedCash} onChange={e => setCountedCash(Number(e.target.value) || 0)} />

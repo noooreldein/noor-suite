@@ -204,7 +204,7 @@ export function AccountingPage() {
     if (!lines.length) return toast('لا توجد أرصدة إيرادات/مصروفات لإغلاقها في الفترة', 'err');
     if (!isBalanced(lines)) return toast('تعذر موازنة قيد الإغلاق', 'err');
     add('journals', { date: to || today(), note: `قيد إغلاق الفترة ${from || 'البداية'} ← ${to || today()}`, source: 'closing', lines });
-    toast(`تم إغلاق الفترة — صافي الربح ${num(pl.net)} ${cur} رُحّل لأرباح مرحلة ✓`);
+    toast(`تم إغلاق الفترة — صافي الربح ${money(pl.net)} ${cur} رُحّل لأرباح مرحلة ✓`);
     setCloseForm(false);
   };
 
@@ -236,16 +236,16 @@ export function AccountingPage() {
             <Button variant="outline" size="sm" onClick={() => setCloseForm(true)}>قيد إغلاق الفترة</Button>
             <Button variant="outline" size="sm" onClick={() => {
               if (tab === 'trial') printStatement(`ميزان المراجعة (${from || 'البداية'} — ${to || 'الآن'})`,
-                `<table><tbody>${tb.rows.map(r => `<tr><td>${r.code}</td><td>${r.name}</td><td>${num(r.debit)}</td><td>${num(r.credit)}</td><td>${num(r.closing)}</td></tr>`).join('')}
-                <tr class="tot"><td colspan="2">الإجمالي</td><td>${num(tb.totals.debit)}</td><td>${num(tb.totals.credit)}</td><td></td></tr></tbody></table>`);
+                `<table><tbody>${tb.rows.map(r => `<tr><td>${r.code}</td><td>${r.name}</td><td>${money(r.debit)}</td><td>${money(r.credit)}</td><td>${money(r.closing)}</td></tr>`).join('')}
+                <tr class="tot"><td colspan="2">الإجمالي</td><td>${money(tb.totals.debit)}</td><td>${money(tb.totals.credit)}</td><td></td></tr></tbody></table>`);
               if (tab === 'income') printStatement(`قائمة الدخل (${from || 'البداية'} — ${to || 'الآن'})`,
-                `<h3>الإيرادات</h3><table><tbody>${pl.revenues.map(r => `<tr><td>${r.name}</td><td>${num(r.amount)}</td></tr>`).join('')}</tbody></table>
-                 <h3>المصروفات</h3><table><tbody>${pl.expenses.map(r => `<tr><td>${r.name}</td><td>${num(r.amount)}</td></tr>`).join('')}</tbody></table>
-                 <div class="tot"><span>صافي الربح</span><span>${num(pl.net)} ${cur}</span></div>`);
+                `<h3>الإيرادات</h3><table><tbody>${pl.revenues.map(r => `<tr><td>${r.name}</td><td>${money(r.amount)}</td></tr>`).join('')}</tbody></table>
+                 <h3>المصروفات</h3><table><tbody>${pl.expenses.map(r => `<tr><td>${r.name}</td><td>${money(r.amount)}</td></tr>`).join('')}</tbody></table>
+                 <div class="tot"><span>صافي الربح</span><span>${money(pl.net)} ${cur}</span></div>`);
               if (tab === 'balance') printStatement(`الميزانية العمومية (${to || 'الآن'})`,
-                `<h3>الأصول</h3><table><tbody>${bs.assets.map(r => `<tr><td>${r.name}</td><td>${num(r.amount)}</td></tr>`).join('')}<tr class="tot"><td>إجمالي الأصول</td><td>${num(bs.totalAssets)}</td></tr></tbody></table>
-                 <h3>الخصوم</h3><table><tbody>${bs.liabilities.map(r => `<tr><td>${r.name}</td><td>${num(r.amount)}</td></tr>`).join('')}</tbody></table>
-                 <h3>حقوق الملكية</h3><table><tbody>${bs.equity.map(r => `<tr><td>${r.name}</td><td>${num(r.amount)}</td></tr>`).join('')}<tr class="tot"><td>إجمالي الخصوم وحقوق الملكية</td><td>${num(bs.totalL + bs.totalE)}</td></tr></tbody></table>`);
+                `<h3>الأصول</h3><table><tbody>${bs.assets.map(r => `<tr><td>${r.name}</td><td>${money(r.amount)}</td></tr>`).join('')}<tr class="tot"><td>إجمالي الأصول</td><td>${money(bs.totalAssets)}</td></tr></tbody></table>
+                 <h3>الخصوم</h3><table><tbody>${bs.liabilities.map(r => `<tr><td>${r.name}</td><td>${money(r.amount)}</td></tr>`).join('')}</tbody></table>
+                 <h3>حقوق الملكية</h3><table><tbody>${bs.equity.map(r => `<tr><td>${r.name}</td><td>${money(r.amount)}</td></tr>`).join('')}<tr class="tot"><td>إجمالي الخصوم وحقوق الملكية</td><td>${money(bs.totalL + bs.totalE)}</td></tr></tbody></table>`);
             }}>طباعة / PDF</Button>
           </>}
         </div>
@@ -253,7 +253,7 @@ export function AccountingPage() {
 
       {tab === 'journal' && (
         <div className="card">
-          <div className="card-head"><h3>اليومية العامة <span className="muted">{journalTotal > journals.length ? `(آخر ${num(journals.length)} من ${num(journalTotal)} قيد)` : `(${num(journalTotal)} قيد)`}</span></h3>
+          <div className="card-head"><h3>اليومية العامة <span className="muted">{journalTotal > journals.length ? `(آخر ${num(journals.length)} من ${money(journalTotal)} قيد)` : `(${money(journalTotal)} قيد)`}</span></h3>
             {jpage && jpage.total > journals.length && (
               <Button variant="outline" size="sm" disabled={jloading} onClick={loadOlderJournals}>قيود أقدم</Button>
             )}
@@ -270,9 +270,9 @@ export function AccountingPage() {
                   <span key="d" className="mono">{fmtDate(j.date)}</span>,
                   <Badge key="s" tone={j.source === 'manual' ? 'primary' : j.source === 'closing' ? 'amber' : 'gray'}>{SOURCE_LABEL[j.source] ?? j.source}</Badge>,
                   <span key="n">{j.note}{j.ref ? <span className="muted" style={{ fontSize: 11 }}> #{String(j.ref).slice(-6)}</span> : null}</span>,
-                  <b key="t" className="mono">{num(total)}</b>,
+                  <b key="t" className="mono">{money(total)}</b>,
                   <span key="l" style={{ fontSize: 11.5, color: 'var(--soft)' }}>
-                    {j.lines.map((l, i) => `${l.debit ? '' : '← '}${acctName(l.code)}${l.debit ? ` (${num(l.debit)})` : ` (${num(l.credit)})`}`).join(' · ')}
+                    {j.lines.map((l, i) => `${l.debit ? '' : '← '}${acctName(l.code)}${l.debit ? ` (${money(l.debit)})` : ` (${money(l.credit)})`}`).join(' · ')}
                   </span>,
                 ];
               }}
@@ -292,8 +292,8 @@ export function AccountingPage() {
                   <span key="c" className="mono"><b>{a.code}</b></span>,
                   a.isGroup ? <b key="n" style={{ color: 'var(--primary)' }}>{a.name}</b> : <span key="n">{a.name}</span>,
                   <Badge key="t" tone="primary">{TYPE_LABEL[a.type as AccountType] ?? a.type}</Badge>,
-                  <span key="o" className="mono">{a.opening ? num(a.opening) : '—'}</span>,
-                  <b key="b" className="mono">{a.isGroup ? '—' : num(row?.closing ?? 0)}</b>,
+                  <span key="o" className="mono">{a.opening ? money(a.opening) : '—'}</span>,
+                  <b key="b" className="mono">{a.isGroup ? '—' : money(row?.closing ?? 0)}</b>,
                   a.isGroup ? <span key="x" /> : <span key="x" className="row" style={{ gap: 6 }}>
                     <Button size="sm" variant="outline" onClick={() => setAcctForm(a)}>تعديل</Button>
                     {canDelete && <Button size="sm" variant="danger" onClick={() => { remove('accounts', a.id); toast('تم حذف الحساب'); }}>حذف</Button>}
@@ -337,7 +337,7 @@ export function AccountingPage() {
             <div className="card-head"><h3>الإيرادات</h3></div>
             <div className="card-body" style={{ padding: 0 }}>
               <Table widths={['', '120px']} cols={['الحساب', 'المبلغ']} rows={pl.revenues}
-                render={r => [<span key="n">{r.name}</span>, <b key="a" className="mono" style={{ color: 'var(--green)' }}>{num(r.amount)}</b>]}
+                render={r => [<span key="n">{r.name}</span>, <b key="a" className="mono" style={{ color: 'var(--green)' }}>{money(r.amount)}</b>]}
                 empty="لا إيرادات في الفترة" />
             </div>
           </div>
@@ -345,14 +345,14 @@ export function AccountingPage() {
             <div className="card-head"><h3>المصروفات</h3></div>
             <div className="card-body" style={{ padding: 0 }}>
               <Table widths={['', '120px']} cols={['الحساب', 'المبلغ']} rows={pl.expenses}
-                render={r => [<span key="n">{r.name}</span>, <b key="a" className="mono" style={{ color: 'var(--red)' }}>{num(r.amount)}</b>]}
+                render={r => [<span key="n">{r.name}</span>, <b key="a" className="mono" style={{ color: 'var(--red)' }}>{money(r.amount)}</b>]}
                 empty="لا مصروفات في الفترة" />
             </div>
           </div>
           <div className="card" style={{ gridColumn: '1 / -1' }}>
             <div className="row" style={{ justifyContent: 'space-between', padding: '16px 20px', fontSize: 16, fontWeight: 800 }}>
               <span>صافي الربح للفترة {from || to ? `(${from || '…'} — ${to || '…'})` : ''}</span>
-              <span className="mono" style={{ color: pl.net >= 0 ? 'var(--green)' : 'var(--red)' }}>{num(pl.net)} {cur}</span>
+              <span className="mono" style={{ color: pl.net >= 0 ? 'var(--green)' : 'var(--red)' }}>{money(pl.net)} {cur}</span>
             </div>
           </div>
         </div>
@@ -364,10 +364,10 @@ export function AccountingPage() {
             <div className="card-head"><h3>الأصول</h3></div>
             <div className="card-body" style={{ padding: 0 }}>
               <Table widths={['', '120px']} cols={['الحساب', 'الرصيد']} rows={bs.assets}
-                render={r => [<span key="n">{r.name}</span>, <b key="a" className="mono">{num(r.amount)}</b>]} empty="لا أصول مسجلة" />
+                render={r => [<span key="n">{r.name}</span>, <b key="a" className="mono">{money(r.amount)}</b>]} empty="لا أصول مسجلة" />
             </div>
             <div className="row" style={{ justifyContent: 'space-between', padding: 14, fontWeight: 700, borderTop: '1px solid var(--line)' }}>
-              <span>إجمالي الأصول</span><span className="mono">{num(bs.totalAssets)}</span>
+              <span>إجمالي الأصول</span><span className="mono">{money(bs.totalAssets)}</span>
             </div>
           </div>
           <div className="card">
@@ -375,17 +375,17 @@ export function AccountingPage() {
             <div className="card-body" style={{ padding: 0 }}>
               {bs.liabilities.length > 0 && <>
                 <div style={{ padding: '10px 14px 0', fontWeight: 700, color: 'var(--soft)', fontSize: 12 }}>الخصوم</div>
-                <Table widths={['', '120px']} cols={['الحساب', 'الرصيد']} rows={bs.liabilities} render={r => [<span key="n">{r.name}</span>, <b key="a" className="mono">{num(r.amount)}</b>]} />
+                <Table widths={['', '120px']} cols={['الحساب', 'الرصيد']} rows={bs.liabilities} render={r => [<span key="n">{r.name}</span>, <b key="a" className="mono">{money(r.amount)}</b>]} />
               </>}
               <div style={{ padding: '10px 14px 0', fontWeight: 700, color: 'var(--soft)', fontSize: 12 }}>حقوق الملكية</div>
-              <Table widths={['', '120px']} cols={['الحساب', 'الرصيد']} rows={bs.equity} render={r => [<span key="n">{r.name}</span>, <b key="a" className="mono">{num(r.amount)}</b>]} empty="—" />
+              <Table widths={['', '120px']} cols={['الحساب', 'الرصيد']} rows={bs.equity} render={r => [<span key="n">{r.name}</span>, <b key="a" className="mono">{money(r.amount)}</b>]} empty="—" />
             </div>
             <div className="row" style={{ justifyContent: 'space-between', padding: 14, fontWeight: 700, borderTop: '1px solid var(--line)' }}>
-              <span>إجمالي الخصوم وحقوق الملكية</span><span className="mono">{num(bs.totalL + bs.totalE)}</span>
+              <span>إجمالي الخصوم وحقوق الملكية</span><span className="mono">{money(bs.totalL + bs.totalE)}</span>
             </div>
             {Math.abs(bs.diff) > 0.01 && (
               <div style={{ padding: '0 14px 12px', fontSize: 12, color: 'var(--amber, #e67e22)' }}>
-                فرق غير مطبوع بمقدار {num(bs.diff)} — راجع القيود غير المتوازنة أو الأرصدة الافتتاحية
+                فرق غير مطبوع بمقدار {money(bs.diff)} — راجع القيود غير المتوازنة أو الأرصدة الافتتاحية
               </div>
             )}
           </div>
@@ -428,7 +428,7 @@ export function AccountingPage() {
           <div className="row" style={{ justifyContent: 'space-between', marginTop: 10 }}>
             <Button size="sm" variant="outline" onClick={() => setForm({ ...form, lines: [...form.lines, { code: '1101', debit: 0, credit: 0 }] })}>+ سطر</Button>
             <div className="mono" style={{ fontWeight: 700 }}>
-              مدين {num(form.lines.reduce((s, l) => s + l.debit, 0))} / دائن {num(form.lines.reduce((s, l) => s + l.credit, 0))}
+              مدين {money(form.lines.reduce((s, l) => s + l.debit, 0))} / دائن {money(form.lines.reduce((s, l) => s + l.credit, 0))}
               {isBalanced(form.lines.filter(l => l.debit > 0 || l.credit > 0)) && <span style={{ color: 'var(--green)' }}> ✓ متوازن</span>}
             </div>
           </div>
@@ -503,7 +503,7 @@ export function AccountingPage() {
           </p>
           <div className="row" style={{ justifyContent: 'space-between' }}>
             <span>صافي الربح المرحّل</span>
-            <b className="mono" style={{ color: pl.net >= 0 ? 'var(--green)' : 'var(--red)' }}>{num(pl.net)} {cur}</b>
+            <b className="mono" style={{ color: pl.net >= 0 ? 'var(--green)' : 'var(--red)' }}>{money(pl.net)} {cur}</b>
           </div>
           <div className="row" style={{ justifyContent: 'flex-end', marginTop: 14 }}>
             <Button variant="outline" onClick={() => setCloseForm(false)}>إلغاء</Button>

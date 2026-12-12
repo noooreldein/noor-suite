@@ -6,7 +6,7 @@ import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { Modal } from '../../components/ui/Modal';
 import { Table } from '../../components/ui/Table';
-import { num } from '../../lib/format';
+import { money, num } from '../../lib/format';
 import { today } from '../../lib/dates';
 import { printHTML } from '../../lib/print';
 import { useOrg } from '../../org/Org';
@@ -44,11 +44,11 @@ export function PayrollPanel() {
       <div class="muted">قسيمة راتب — شهر ${monthLabel}</div>
       <table><tbody>
         <tr><td>الاسم</td><td>${line.name}</td></tr>
-        <tr><td>الراتب الأساسي</td><td>${num(line.salary)} ${cur}</td></tr>
-        <tr><td>البدلات</td><td>${num(line.allowances)} ${cur}</td></tr>
-        <tr><td>خصم ثابت</td><td>${num(line.deductions)} ${cur}</td></tr>
-        <tr><td>سداد سلفة</td><td>${num(line.advance)} ${cur}</td></tr>
-        <tr><td><b>الصافي</b></td><td><b>${num(line.net)} ${cur}</b></td></tr>
+        <tr><td>الراتب الأساسي</td><td>${money(line.salary)} ${cur}</td></tr>
+        <tr><td>البدلات</td><td>${money(line.allowances)} ${cur}</td></tr>
+        <tr><td>خصم ثابت</td><td>${money(line.deductions)} ${cur}</td></tr>
+        <tr><td>سداد سلفة</td><td>${money(line.advance)} ${cur}</td></tr>
+        <tr><td><b>الصافي</b></td><td><b>${money(line.net)} ${cur}</b></td></tr>
       </tbody></table>`);
   };
 
@@ -67,7 +67,7 @@ export function PayrollPanel() {
     run.lines.filter(l => l.advance > 0).forEach(l => {
       advanceSettlement(openAdvances, l.employeeId, l.advance).forEach(s => update('advances', s.id, { remaining: s.remaining }));
     });
-    toast(`تم تشغيل مرتب ${month} — الصافي ${num(run.total)} ${cur} ✓`);
+    toast(`تم تشغيل مرتب ${month} — الصافي ${money(run.total)} ${cur} ✓`);
   };
 
   /** Undo a posted month: a mirror-image entry puts the money back, the run is
@@ -83,7 +83,7 @@ export function PayrollPanel() {
     add('activity', {
       kind: 'payroll.cancel', ref: r.id, month: r.month, total: r.total,
       by: org?.role ?? 'owner', at: new Date().toISOString(),
-      text: `إلغاء مرتبات شهر ${r.month} بمبلغ ${num(r.total)} ${cur}`,
+      text: `إلغاء مرتبات شهر ${r.month} بمبلغ ${money(r.total)} ${cur}`,
     });
     // give back whatever the run had recovered from advances
     (r.lines ?? []).filter((l: any) => Number(l.advance) > 0).forEach((l: any) => {
@@ -119,18 +119,18 @@ export function PayrollPanel() {
             </div>
             <Button onClick={doRun} disabled={!!existing}>{existing ? 'تم تشغيل الشهر ✓' : 'تشغيل المرتب'}</Button>
             <div className="muted" style={{ fontSize: 12 }}>
-              الصافي {num(run.total)} {cur} — منها سلف {num(run.advances)} {cur}
+              الصافي {money(run.total)} {cur} — منها سلف {money(run.advances)} {cur}
             </div>
           </div>
           <Table cols={['الموظف', 'الأساسي', 'بدلات', 'خصم', 'سلفة', 'بدون راتب', 'الصافي', '']} rows={run.lines} empty="لا موظفين"
             render={(l: any) => [
               <b key="n">{l.name}</b>,
-              <span key="s" className="mono">{num(l.salary)}</span>,
-              <span key="a" className="mono">{num(l.allowances)}</span>,
-              <span key="d" className="mono">{num(l.deductions)}</span>,
-              <span key="v" className="mono">{num(l.advance)}</span>,
-              <span key="u" className="mono">{num(l.unpaid ?? 0)}</span>,
-              <b key="t" className="mono">{num(l.net)}</b>,
+              <span key="s" className="mono">{money(l.salary)}</span>,
+              <span key="a" className="mono">{money(l.allowances)}</span>,
+              <span key="d" className="mono">{money(l.deductions)}</span>,
+              <span key="v" className="mono">{money(l.advance)}</span>,
+              <span key="u" className="mono">{money(l.unpaid ?? 0)}</span>,
+              <b key="t" className="mono">{money(l.net)}</b>,
               <Button key="p" size="sm" variant="outline" onClick={() => payslip(l, month)}>قسيمة</Button>,
             ]} />
         </div>
@@ -142,7 +142,7 @@ export function PayrollPanel() {
           <Table cols={['الشهر', 'الصافي', 'الحالة', '']} rows={[...data.payrollRuns].sort((a: any, b: any) => (a.month < b.month ? 1 : -1))} empty="لا مرتبات اتصرفت بعد"
             render={(r: any) => [
               <b key="m" className="mono">{r.month}</b>,
-              <span key="t" className="mono">{num(r.total)}</span>,
+              <span key="t" className="mono">{money(r.total)}</span>,
               r.cancelledAt ? <Badge key="s" tone="red">ملغي</Badge> : <Badge key="s" tone="green">مصروف ✓</Badge>,
               r.cancelledAt
                 ? <span key="x" className="muted" style={{ fontSize: 12 }}>اتلغى — الشهر متاح للتشغيل تاني</span>
@@ -158,9 +158,9 @@ export function PayrollPanel() {
             render={(a: any) => [
               data.employees.find((e: any) => e.id === a.employeeId)?.name ?? '—',
               <span key="d" className="mono">{a.date}</span>,
-              <span key="m" className="mono">{num(a.amount)}</span>,
+              <span key="m" className="mono">{money(a.amount)}</span>,
               Number(a.remaining) > 0
-                ? <Badge key="r" tone="amber">متبقي {num(a.remaining)}</Badge>
+                ? <Badge key="r" tone="amber">متبقي {money(a.remaining)}</Badge>
                 : <Badge key="r" tone="green">مسددة ✓</Badge>,
               <span key="x" />,
             ]} />
@@ -198,7 +198,7 @@ export function PayrollPanel() {
         const r = data.payrollRuns.find((x: any) => x.id === cancelId);
         return (
           <Modal title={`إلغاء مرتب ${r?.month ?? ''}`} onClose={() => setCancelId(null)} width={460}>
-            <p>هيتسجل قيد عكسي بمبلغ {num(r?.total ?? 0)} {cur}، والشهر يرجع قابل للتشغيل تاني. الأمر ده بيتسجل في سجل النشاط.</p>
+            <p>هيتسجل قيد عكسي بمبلغ {money(r?.total ?? 0)} {cur}، والشهر يرجع قابل للتشغيل تاني. الأمر ده بيتسجل في سجل النشاط.</p>
             <div className="modal-actions">
               <Button variant="outline" onClick={() => setCancelId(null)}>رجوع</Button>
               <Button variant="danger" onClick={() => r && cancelRun(r)}>تأكيد الإلغاء</Button>

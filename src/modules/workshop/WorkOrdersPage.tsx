@@ -6,7 +6,7 @@ import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { Modal } from '../../components/ui/Modal';
 import { Table } from '../../components/ui/Table';
-import { num } from '../../lib/format';
+import { money, num } from '../../lib/format';
 import { today } from '../../lib/dates';
 import { bstock, stockAfter } from '../../lib/branches';
 import { saleLines } from '../../lib/accounting';
@@ -61,7 +61,7 @@ export function WorkOrdersPage() {
       add('journals', { date: today(), note: `أمر تشغيل #${wo.number}`, ref: invId, source: 'sale', lines: jl });
       update('workOrders', wo.id, { status: 'delivered', invoiceId: invId, deliveredAt: new Date().toISOString(), total: t.total, vat: t.vat, subtotal: t.subtotal });
     });
-    toast(`تم التسليم وإصدار الفاتورة #${wo.number} بمبلغ ${num(t.total)} ${cur} ✓`);
+    toast(`تم التسليم وإصدار الفاتورة #${wo.number} بمبلغ ${money(t.total)} ${cur} ✓`);
   };
 
   return (
@@ -83,7 +83,7 @@ export function WorkOrdersPage() {
               <span key="d" style={{ fontSize: 12.5 }}>{wo.description}</span>,
               wo.technician || '—',
               <span key="e" className="mono">{wo.dueDate}</span>,
-              <b key="t" className="mono">{num(total)}</b>,
+              <b key="t" className="mono">{money(total)}</b>,
               <Badge key="s" tone={WO_STATUS_TONE[(wo.status as WoStatus)] ?? 'gray'}>{WO_STATUS_LABEL[(wo.status as WoStatus)] ?? wo.status}</Badge>,
               <div key="x" className="row">
                 {!isClosed(wo) && <Button size="sm" onClick={() => advance(wo)}>
@@ -175,8 +175,8 @@ function WoForm({ id, onClose }: { id: string | null; onClose: () => void }) {
       <Button size="sm" variant="outline" className="mt" onClick={() => setLabor(ls => [...ls, { desc: '', amount: 0 }])}>+ أجرة</Button>
 
       <div className="row" style={{ justifyContent: 'space-between', marginTop: 14, fontWeight: 700 }}>
-        <span>قطع {num(t.partsTotal)} + أجور {num(t.laborTotal)}</span>
-        <span className="mono">ضريبة {num(t.vat)} — الإجمالي {num(t.total)}</span>
+        <span>قطع {money(t.partsTotal)} + أجور {money(t.laborTotal)}</span>
+        <span className="mono">ضريبة {money(t.vat)} — الإجمالي {money(t.total)}</span>
       </div>
 
       <div className="modal-actions">

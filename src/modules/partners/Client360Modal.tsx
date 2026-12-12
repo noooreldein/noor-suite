@@ -4,7 +4,7 @@ import { useStore } from '../../store/AppStore';
 import * as backend from '../../lib/backend';
 import { Badge } from '../../components/ui/Badge';
 import { Modal } from '../../components/ui/Modal';
-import { num } from '../../lib/format';
+import { money, num } from '../../lib/format';
 import { Partner } from '../../types/entities';
 import { today } from '../../lib/dates';
 
@@ -44,8 +44,8 @@ export function Client360Modal({ id, onClose }: { id: string; onClose: () => voi
   return (
     <Modal title={`ملف ${p.type === 'customer' ? 'العميل' : 'المورد'}: ${p.name}`} onClose={onClose} width={720}>
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
-        <Badge tone="blue">إجمالي المبيعات: {num(totalSales)}</Badge>
-        <Badge tone={outstanding > 0 ? 'red' : 'green'}>مستحق: {num(outstanding)}</Badge>
+        <Badge tone="blue">إجمالي المبيعات: {money(totalSales)}</Badge>
+        <Badge tone={outstanding > 0 ? 'red' : 'green'}>مستحق: {money(outstanding)}</Badge>
         <Badge>{num(salesCount)} فاتورة</Badge>
         {purchasesCount > 0 && <Badge tone="amber">{num(purchasesCount)} فاتورة شراء</Badge>}
         {lastPurchase && <Badge>آخر شراء: {lastPurchase}</Badge>}
@@ -64,7 +64,7 @@ export function Client360Modal({ id, onClose }: { id: string; onClose: () => voi
         </a>
         {outstanding > 0 && (
           <a className="btn btn-sm btn-outline" target="_blank" rel="noreferrer"
-            href={wa(`مرحباً ${p.name}، نود تذكيركم بوجود فاتورة مستحقة بقيمة ${num(outstanding)} ${data.settings?.currency ?? ''} بتاريخ ${lastUnpaidDate}. شكراً لتعاونكم.`)}>
+            href={wa(`مرحباً ${p.name}، نود تذكيركم بوجود فاتورة مستحقة بقيمة ${money(outstanding)} ${data.settings?.currency ?? ''} بتاريخ ${lastUnpaidDate}. شكراً لتعاونكم.`)}>
             تذكير بمستحقات
           </a>
         )}
@@ -81,7 +81,7 @@ export function Client360Modal({ id, onClose }: { id: string; onClose: () => voi
               <tr key={i.id}>
                 <td className="mono">{i.date}</td>
                 <td>{i.kind === 'sale' ? 'بيع' : 'شراء'}</td>
-                <td><b>{num(i.total)}</b></td>
+                <td><b>{money(i.total)}</b></td>
                 <td><Badge tone={i.status === 'paid' ? 'green' : i.status === 'unpaid' ? 'red' : 'gray'}>
                   {i.status === 'paid' ? 'مدفوعة' : i.status === 'unpaid' ? 'غير مدفوعة' : 'جزئي'}</Badge></td>
               </tr>

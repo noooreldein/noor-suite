@@ -154,13 +154,14 @@ function Shell() {
   const title = useMemo(() => routeTitle(route), [route]);
   const Page = pages[route] ?? DashboardPage;
   return (
-    <div className="shell">
-      <Sidebar route={route} onNavigate={navigate} />
+    <>
       {loadFailures.length > 0 && (
         <div className="load-failures" role="status">
           تعذر تحميل: {loadFailures.join('، ')} — ما تراه من هذه الأقسام هو آخر ما وصل، وليس فارغًا في الحقيقة.
         </div>
       )}
+    <div className="shell">
+      <Sidebar route={route} onNavigate={navigate} />
       <main className="main-area">
         <Topbar title={title} />
         <div style={{ position: 'fixed', top: 14, insetInlineEnd: 256, zIndex: 60 }}><NotificationCenter /></div>
@@ -168,6 +169,7 @@ function Shell() {
         <Toasts />
       </main>
     </div>
+    </>
   );
 }
 

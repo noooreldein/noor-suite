@@ -8,7 +8,7 @@ import { SearchBox } from '../../components/ui/SearchBox';
 import { Table } from '../../components/ui/Table';
 import { Tabs } from '../../components/ui/Tabs';
 import { StatCard } from '../../components/ui/StatCard';
-import { num } from '../../lib/format';
+import { money, num } from '../../lib/format';
 import { shortId } from '../../lib/id';
 import { download, toCSV } from '../../lib/csv';
 import { printHTML } from '../../lib/print';
@@ -56,9 +56,9 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
       '',
       ...inv.items.map((it: any) => `- ${it.name} × ${it.qty} = ${num(it.qty * it.price)}`),
       '',
-      `الإجمالي قبل الضريبة: ${num(sub)}`,
-      `الضريبة (${st?.vatRate ?? 0}%): ${num(vat)}`,
-      `*الإجمالي: ${num(sub + vat)} ${st?.currency ?? ''}*`,
+      `الإجمالي قبل الضريبة: ${money(sub)}`,
+      `الضريبة (${st?.vatRate ?? 0}%): ${money(vat)}`,
+      `*الإجمالي: ${money(sub + vat)} ${st?.currency ?? ''}*`,
       inv.status === 'unpaid' ? '\nالحالة: غير مدفوعة — برجاء السداد' : '\nالحالة: مدفوعة ✓',
     ].join('\n');
     const url = p?.phone
@@ -89,12 +89,12 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
         <td style="border:none;padding:4px 0;text-align:left"><b>الحالة:</b> <span style="color:${inv.status === 'paid' ? '#059669' : '#dc2626'};font-weight:700">${inv.status === 'paid' ? 'مدفوعة ✓' : 'غير مدفوعة'}</span></td>
       </tr></table>
       <table><thead><tr><th>م</th><th>الصنف</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th></tr></thead>
-      <tbody>${inv.items.map((it: any, i: number) => `<tr><td>${i + 1}</td><td>${it.name}</td><td>${it.qty}</td><td>${num(it.price)}</td><td>${num(it.qty * it.price)}</td></tr>`).join('')}</tbody></table>
+      <tbody>${inv.items.map((it: any, i: number) => `<tr><td>${i + 1}</td><td>${it.name}</td><td>${it.qty}</td><td>${money(it.price)}</td><td>${num(it.qty * it.price)}</td></tr>`).join('')}</tbody></table>
       <div style="display:flex;justify-content:flex-end;margin-top:16px">
         <table style="width:280px;border:none">
-          <tr><td style="border:none;padding:4px 0">الإجمالي قبل الضريبة</td><td style="border:none;padding:4px 0;text-align:left" class="mono">${num(sub)}</td></tr>
-          <tr><td style="border:none;padding:4px 0">ضريبة (${st?.vatRate ?? 0}%)</td><td style="border:none;padding:4px 0;text-align:left" class="mono">${num(vat)}</td></tr>
-          <tr style="font-weight:800;font-size:15px"><td style="border:none;border-top:2px solid #4f46e5;padding:8px 0;color:#4f46e5">الإجمالي المستحق</td><td style="border:none;border-top:2px solid #4f46e5;padding:8px 0;text-align:left" class="mono">${num(sub + vat)} ${st?.currency ?? ''}</td></tr>
+          <tr><td style="border:none;padding:4px 0">الإجمالي قبل الضريبة</td><td style="border:none;padding:4px 0;text-align:left" class="mono">${money(sub)}</td></tr>
+          <tr><td style="border:none;padding:4px 0">ضريبة (${st?.vatRate ?? 0}%)</td><td style="border:none;padding:4px 0;text-align:left" class="mono">${money(vat)}</td></tr>
+          <tr style="font-weight:800;font-size:15px"><td style="border:none;border-top:2px solid #4f46e5;padding:8px 0;color:#4f46e5">الإجمالي المستحق</td><td style="border:none;border-top:2px solid #4f46e5;padding:8px 0;text-align:left" class="mono">${money(sub + vat)} ${st?.currency ?? ''}</td></tr>
         </table>
       </div>
       <div style="display:flex;justify-content:space-between;margin-top:48px">
@@ -107,7 +107,7 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
   return (
     <>
       <div className="kpis">
-        <StatCard label={kind === 'sale' ? 'إجمالي المبيعات' : 'إجمالي المشتريات'} value={num(sum)} sub="جنيه" tone="primary" />
+        <StatCard label={kind === 'sale' ? 'إجمالي المبيعات' : 'إجمالي المشتريات'} value={money(sum)} sub="جنيه" tone="primary" />
         <StatCard label="عدد الفواتير" value={all.length} />
         <StatCard label="غير مدفوعة" value={unpaid.length} tone={unpaid.length ? 'red' : 'green'} />
       </div>
@@ -131,7 +131,7 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
             <b key="p">{partnerName(data, i.partnerId)}</b>,
             <span key="d" className="mono">{fmtDate(i.date)}</span>,
             <span key="c">{i.items.length}</span>,
-            <b key="t" className="mono">{num(i.total)}</b>,
+            <b key="t" className="mono">{money(i.total)}</b>,
             <Badge key="s" tone={i.kind === 'return' ? 'amber' : i.status === 'paid' ? 'green' : i.status === 'partial' ? 'amber' : 'red'}>{i.kind === 'return' ? 'مرتجع' : i.status === 'paid' ? 'مدفوعة' : i.status === 'partial' ? 'جزئي' : 'غير مدفوعة'}</Badge>,
             <div key="a" className="row">
               {i.status === 'unpaid' && <Button size="sm" onClick={() => { update('invoices', i.id, { status: 'paid' }); toast('تم تحصيل الفاتورة'); }}>تحصيل</Button>}

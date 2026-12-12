@@ -7,7 +7,7 @@ import { Tabs } from '../../components/ui/Tabs';
 import { SearchBox } from '../../components/ui/SearchBox';
 import { Table } from '../../components/ui/Table';
 import { StatCard } from '../../components/ui/StatCard';
-import { num } from '../../lib/format';
+import { money, num } from '../../lib/format';
 import { today } from '../../lib/dates';
 import { EmployeeFormModal } from './EmployeeFormModal';
 import { AttendancePanel } from './AttendancePanel';
@@ -35,7 +35,7 @@ export function HrPage() {
     <>
       <div className="kpis">
         <StatCard label="الموظفين" value={data.employees.length} />
-        <StatCard label="إجمالي الرواتب" value={num(payroll)} sub="شهرياً" tone="primary" />
+        <StatCard label="إجمالي الرواتب" value={money(payroll)} sub="شهرياً" tone="primary" />
         <StatCard label="حضور اليوم" value={attToday.filter(a => a.status === 'present').length} tone="green" />
       </div>
 
@@ -59,7 +59,7 @@ export function HrPage() {
                 <span key="r">{e.role}</span>,
                 <Badge key="d" tone="primary">{e.department}</Badge>,
                 <span key="p" className="mono">{e.phone}</span>,
-                <span key="s" className="mono">{num(e.salary)}</span>,
+                <span key="s" className="mono">{money(e.salary)}</span>,
                 <span key="h" className="mono" style={{ color: 'var(--soft)' }}>{e.hiredAt}</span>,
                 <div key="a" className="row">
                   <Button size="sm" variant="outline" onClick={() => setEditing(e.id)}>تعديل</Button>
