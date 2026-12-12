@@ -174,6 +174,29 @@ export const PORTED: Partial<Record<Coll, PortedShape>> = {
       stage: r.status, priority: r.priority, assignee: r.assignee_name ?? undefined,
       due: r.due_date ?? undefined, createdAt: r.created_date }),
   },
+  advances: {
+    table: 'ns_hr_advances', keepId: true,
+    toRow: (e, uid) => ({
+      id: e.rowId ?? e.id, org_id: activeOrg, user_id: uid,
+      employee_id: e.employeeId ?? null, amount: e.amount ?? 0,
+      remaining: e.remaining ?? e.amount ?? 0, issued_on: e.date || null,
+    }),
+    fromRow: r => ({ id: r.id, employeeId: r.employee_id ?? undefined, amount: Number(r.amount ?? 0),
+      remaining: Number(r.remaining ?? 0), date: r.issued_on ?? '' }),
+  },
+  leaves: {
+    table: 'ns_hr_leaves', keepId: true,
+    toRow: (e, uid) => ({
+      id: e.rowId ?? e.id, org_id: activeOrg, user_id: uid,
+      employee_id: e.employeeId ?? null, leave_type: e.type ?? null,
+      from_date: e.from || null, to_date: e.to || null, days: e.days ?? 0,
+      status: e.status ?? 'pending', requested_at: e.requestedAt || null,
+      approved_at: e.approvedAt || null,
+    }),
+    fromRow: r => ({ id: r.id, employeeId: r.employee_id ?? undefined, type: r.leave_type ?? '',
+      from: r.from_date ?? '', to: r.to_date ?? '', days: Number(r.days ?? 0), status: r.status ?? '',
+      requestedAt: r.requested_at ?? undefined, approvedAt: r.approved_at ?? undefined }),
+  },
   // staff, branches and the chart of accounts write to their own tables too.
   // Their ids are text and load-bearing: an account id is what a journal line
   // points at, so keepId keeps the app's id as the row id.
