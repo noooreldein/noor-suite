@@ -812,6 +812,29 @@ BEGIN
   IF EXISTS (SELECT 1 FROM public.ns_journal_entries WHERE id = p_e->>'id' AND org_id <> p_org) THEN
     RAISE EXCEPTION 'journal entry % belongs to another company', p_e->>'id' USING ERRCODE = 'insufficient_privilege';
   END IF;
+  -- a journal that does not balance is not a journal, it is a wrong number in
+  -- the books: refuse it here, in the same transaction, rather than let the trial
+  -- balance carry the difference until someone notices a quarter later
+  DECLARE
+    v_debit numeric := 0;
+    v_credit numeric := 0;
+    v_lines integer := 0;
+  BEGIN
+    SELECT COALESCE(sum(COALESCE((l.line->>'debit')::numeric, (l.line->>'d')::numeric, 0)), 0),
+           COALESCE(sum(COALESCE((l.line->>'credit')::numeric, (l.line->>'c')::numeric, 0)), 0),
+           count(*)
+      INTO v_debit, v_credit, v_lines
+      FROM jsonb_array_elements(COALESCE(p_e->'lines', '[]'::jsonb)) AS l(line);
+
+    IF v_lines < 2 THEN
+      RAISE EXCEPTION 'journal % needs at least two lines', p_e->>'id' USING ERRCODE = 'check_violation';
+    END IF;
+    IF abs(v_debit - v_credit) > 0.005 THEN
+      RAISE EXCEPTION 'journal % does not balance: debit % credit %', p_e->>'id', v_debit, v_credit
+        USING ERRCODE = 'check_violation';
+    END IF;
+  END;
+
   INSERT INTO public.ns_journal_entries (id, org_id, user_id, entry_date, note, source, ref, created_at, updated_at)
   VALUES (p_e->>'id', p_org, p_user, NULLIF(p_e->>'date', '')::date, p_e->>'note', p_e->>'source',
           NULLIF(p_e->>'ref', ''), COALESCE(NULLIF(p_e->>'createdAt', '')::timestamptz, now()), now())

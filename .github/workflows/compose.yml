@@ -186,6 +186,11 @@ jobs:
             echo "== what the bucket holds"
             docker compose run --rm --no-deps -T --entrypoint aws files-init \
               --endpoint-url http://files:8333 s3 ls "s3://noor-files/$FILE_ID/" || true
+            echo "== the row, straight from REST (the door's own lookup)"
+            curl -s -o /tmp/row.json -w 'status %{http_code}\n' \
+              "http://localhost:8080/rest/v1/ns_files?id=eq.$FILE_ID&select=id,org_id,key" \
+              -H "Authorization: Bearer $FILE_TOKEN" || true
+            head -c 400 /tmp/row.json; echo
             echo "== the door's log"; docker compose logs --no-color --tail=40 files-api || true
             echo "== the gateway's log"; docker compose logs --no-color --tail=20 files || true
             echo "the restored file could not be downloaded" >&2
