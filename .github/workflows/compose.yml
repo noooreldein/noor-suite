@@ -121,7 +121,17 @@ jobs:
           ./restore.sh "$dump"
 
           echo "== the file and the transaction are back"
-          curl -sS -o /tmp/back.bin "http://localhost:8080/files/$FILE_ID" -H "Authorization: Bearer $FILE_TOKEN"
+          # restore.sh brings the API back up and returns before it is listening, so
+          # wait for the door to answer instead of racing it
+          code=000
+          for i in $(seq 1 60); do
+            code=$(curl -s -o /tmp/back.bin -w '%{http_code}' "http://localhost:8080/files/$FILE_ID" \
+              -H "Authorization: Bearer $FILE_TOKEN" || true)
+            [ "$code" = "200" ] && break
+            sleep 2
+          done
+          echo "download answered $code"
+          [ "$code" = "200" ] || { echo "the restored file could not be downloaded" >&2; exit 1; }
           after=$(sha256sum /tmp/back.bin | cut -d' ' -f1)
           echo "after:  $after"
           [ "$before" = "$after" ] || { echo "the restored file differs from the uploaded one" >&2; exit 1; }
