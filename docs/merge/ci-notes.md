@@ -226,3 +226,22 @@ Same screenshot: the المصروفات card prints 38,875,299.9 with one decima
 الإيرادات, صافي الربح and إجمالي الأصول beside it print two. One money format for
 the whole app, including the cards, and it should come from one formatter rather
 than each screen calling toLocaleString with its own options.
+
+### A fresh install could not be built (fixed 2026-12-12)
+Found by applying the deploy files, in deploy order, to an empty database:
+1. docs/supabase-schema.sql failed at its first function that reads a ported table
+   (`relation "public.ns_invoice_docs" does not exist`). The hand-kept schema had
+   drifted: functions added for the port were pasted into the base file while the
+   tables they read live in docs/merge/port/.
+2. docs/merge/port/001_tables.sql had a syntax error at the notifications table
+   (missing comma after `"read" boolean DEFAULT false`), so every table after it in
+   that file was silently never created.
+3. 004 then failed on `column "org_id" of relation "ns_biz_notifications" does not
+   exist`, which was 2 showing up one file later.
+The fix: docs/supabase-schema.sql is now a schema-only pg_dump of a database with
+every migration applied (regenerate command is in its header), the comma is fixed,
+and migrate.sh applies the port migrations after it. The whole chain now applies to
+an empty database with ON_ERROR_STOP=1 and leaves 75 ns_ tables.
+Why it went unnoticed: every proof for a day ran against a database built by hand,
+one migration at a time. The compose workflow (.github/workflows/compose.yml) is
+the check that would have caught it, and it runs on every change to the schema.

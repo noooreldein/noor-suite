@@ -439,8 +439,8 @@ CREATE TABLE IF NOT EXISTS ns_biz_notifications (
   "message" text,
   "type" text,
   "link" text,
-  "read" boolean DEFAULT false
-  "org_id" text NOT NULL,
+  "read" boolean DEFAULT false,
+  "org_id" text NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ns_notifications_created_by_idx ON ns_biz_notifications ("created_by_user_id");
 CREATE INDEX IF NOT EXISTS ns_notifications_owner_user_id_idx ON ns_biz_notifications ("owner_user_id");

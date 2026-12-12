@@ -1,392 +1,132 @@
--- =============================================================================
--- Noor Suite — complete Supabase schema (v3.2.0)
--- =============================================================================
--- This script is IDEMPOTENT: every statement is CREATE IF NOT EXISTS /
--- CREATE OR REPLACE / DROP-IF-EXISTS-then-CREATE, so it can run safely on a
--- brand-new empty project as well as on an existing installation.
+-- Noor Suite — the database schema.
 --
--- Install (fresh project):
---   1. Create a Supabase project (dashboard or CLI).
---   2. Dashboard -> SQL Editor -> paste this whole file -> Run.
---   3. Authentication -> Providers -> Email: enable signup.
---      (Optional) Auth -> Emails -> disable "Confirm email" for instant signup,
---      or keep confirmations if you prefer approving users manually.
---   4. Build the frontend with the project URL + anon key:
---        VITE_SUPABASE_URL=https://<ref>.supabase.co \
---        VITE_SUPABASE_ANON_KEY=<anon-key> npm run build
---      Without env vars the app falls back to the built-in hosted deployment.
+-- GENERATED. This file is a schema-only dump of a database that has every
+-- migration applied, not a hand-written file. That is deliberate: the previous
+-- hand-kept version had drifted from the database it was supposed to create
+-- (functions that read tables only a later migration created, a missing comma
+-- that silently skipped a dozen tables), so a fresh install produced a database
+-- the app could not use. A dump cannot drift that way.
 --
--- Security model:
---   * The frontend only ever holds the PUBLIC anon key — safe because every
---     table is protected by Row Level Security.
---   * Data rows are org-scoped: members of an organization see its rows; the
---     write/delete rights depend on the member's role matrix below.
---   * Legacy rows created before the multi-tenant layer (org_id IS NULL)
---     stay visible only to their original owner.
---   * The service_role key must NEVER appear in the frontend.
--- =============================================================================
+-- Regenerate after adding a migration:
+--   pg_dump -h 127.0.0.1 -U postgres -d postgres --schema-only --no-owner \
+--           --no-comments --schema=public > docs/supabase-schema.sql
+-- then re-apply the header above.
+--
+-- deploy/migrate.sh applies this file, then docs/merge/port/*.sql in order (those
+-- stay as the record of how the columns were introduced and are idempotent).
 
--- =============================================================================
--- 1) Data tables — one generic row shape, org-scoped
--- =============================================================================
-DO $$
-DECLARE t text;
-BEGIN
-  FOREACH t IN ARRAY ARRAY[
-    'ns_products','ns_partners','ns_invoices','ns_leads','ns_employees',
-    'ns_attendance','ns_tasks','ns_ledger','ns_purchase_orders',
-    'ns_notifications','ns_stock_moves','ns_shifts','ns_accounts','ns_journals',
-    'ns_branches','ns_backups'
-  ]
-  LOOP
-    EXECUTE format('CREATE TABLE IF NOT EXISTS public.%I (
-      id text PRIMARY KEY,
-      user_id uuid NOT NULL DEFAULT auth.uid(),
-      org_id text,
-      data jsonb NOT NULL,
-      created_at timestamptz DEFAULT now(),
-      updated_at timestamptz DEFAULT now())', t);
-    EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t);
-  END LOOP;
+SET statement_timeout = 0;
+SET lock_timeout = 0;
+SET idle_in_transaction_session_timeout = 0;
+SET client_encoding = 'UTF8';
+SET standard_conforming_strings = on;
+SELECT pg_catalog.set_config('search_path', '', false);
+SET check_function_bodies = false;
+SET xmloption = content;
+SET client_min_messages = warning;
+SET row_security = off;
 
-  -- cloud snapshots: the app stores the payload size for its backup list
-  -- (src/lib/backend.ts createBackup/listBackups select `size`); without this
-  -- column every backup insert fails with 400 and the feature is silently dead.
-  EXECUTE 'ALTER TABLE public.ns_backups ADD COLUMN IF NOT EXISTS size bigint';
+--
+-- Name: public; Type: SCHEMA; Schema: -; Owner: -
+--
 
-  -- settings are strictly per-user (never org-scoped)
-  EXECUTE 'CREATE TABLE IF NOT EXISTS public.ns_settings (
-    id text PRIMARY KEY,
-    user_id uuid NOT NULL DEFAULT auth.uid(),
-    data jsonb NOT NULL,
-    created_at timestamptz DEFAULT now(),
-    updated_at timestamptz DEFAULT now())';
-  EXECUTE 'ALTER TABLE public.ns_settings ENABLE ROW LEVEL SECURITY';
-
-  -- idempotency log for composite operations (written only via ns_apply_op)
-  EXECUTE 'CREATE TABLE IF NOT EXISTS public.ns_ops (
-    id text PRIMARY KEY,
-    org_id text,
-    user_id uuid,
-    created_at timestamptz DEFAULT now())';
-  EXECUTE 'ALTER TABLE public.ns_ops ENABLE ROW LEVEL SECURITY';
-END $$;
--- 2) Multi-tenant layer — organizations, members, invites
--- =============================================================================
-DO $$
-BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_tables WHERE schemaname = current_schema() AND tablename = 'ns_orgs') THEN
-    CREATE TABLE public.ns_orgs (
-      id text PRIMARY KEY,
-      name text NOT NULL,
-      owner_id uuid NOT NULL,
-      created_at timestamptz DEFAULT now(),
-      updated_at timestamptz DEFAULT now());
-  END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_tables WHERE schemaname = current_schema() AND tablename = 'ns_members') THEN
-    CREATE TABLE public.ns_members (
-      id text PRIMARY KEY,
-      org_id text NOT NULL REFERENCES public.ns_orgs(id) ON DELETE CASCADE,
-      user_id uuid NOT NULL,
-      role text NOT NULL,
-      created_at timestamptz DEFAULT now(),
-      updated_at timestamptz DEFAULT now(),
-      UNIQUE (org_id, user_id));
-  END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_tables WHERE schemaname = current_schema() AND tablename = 'ns_invites') THEN
-    CREATE TABLE public.ns_invites (
-      id text PRIMARY KEY,
-      org_id text NOT NULL,
-      code text NOT NULL UNIQUE,
-      role text NOT NULL,
-      used boolean NOT NULL DEFAULT false,
-      expires_at timestamptz,
-      created_at timestamptz DEFAULT now());
-  END IF;
-END $$;
--- ===== migrations for existing databases (all no-op on a fresh install) =====
--- org-layer tables predate updated_at; the ns_touch trigger below needs it
-ALTER TABLE public.ns_orgs ADD COLUMN IF NOT EXISTS updated_at timestamptz DEFAULT now();
-ALTER TABLE public.ns_members ADD COLUMN IF NOT EXISTS updated_at timestamptz DEFAULT now();
-ALTER TABLE public.ns_invites ADD COLUMN IF NOT EXISTS updated_at timestamptz DEFAULT now();
--- pre-2.8 data tables lack org_id (upgrade from a single-user install)
-DO $$
-DECLARE t text;
-BEGIN
-  FOREACH t IN ARRAY ARRAY['ns_products','ns_partners','ns_invoices','ns_leads','ns_employees','ns_attendance','ns_tasks','ns_ledger','ns_purchase_orders','ns_notifications','ns_stock_moves','ns_shifts','ns_accounts','ns_journals','ns_branches','ns_backups']
-  LOOP
-    EXECUTE format('ALTER TABLE public.%I ADD COLUMN IF NOT EXISTS org_id text', t);
-  END LOOP;
-END $$;
+-- public schema already exists
 
 
--- keep updated_at fresh on every write (PostgREST upserts don't set it)
-CREATE OR REPLACE FUNCTION public.ns_touch() RETURNS trigger
-LANGUAGE plpgsql AS $$ BEGIN NEW.updated_at := now(); RETURN NEW; END $$;
+--
+-- Name: ns_accounts_led_sync(); Type: FUNCTION; Schema: public; Owner: -
+--
 
-DO $$
-DECLARE t text;
-BEGIN
-  FOREACH t IN ARRAY ARRAY[
-    'ns_products','ns_partners','ns_invoices','ns_leads','ns_employees',
-    'ns_attendance','ns_tasks','ns_ledger','ns_purchase_orders',
-    'ns_notifications','ns_stock_moves','ns_shifts','ns_accounts','ns_journals',
-    'ns_branches','ns_backups','ns_settings','ns_orgs','ns_members','ns_invites'
-  ]
-  LOOP
-    EXECUTE format('DROP TRIGGER IF EXISTS ns_touch ON public.%I', t);
-    EXECUTE format('CREATE TRIGGER ns_touch BEFORE UPDATE ON public.%I
-      FOR EACH ROW EXECUTE FUNCTION public.ns_touch()', t);
-  END LOOP;
-END $$;
+CREATE FUNCTION public.ns_accounts_led_sync() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+BEGIN PERFORM public.ns_led_sync(NEW.org_id, NEW.user_id, NEW.data, NEW.created_at); RETURN NEW; END; $$;
 
 
--- =============================================================================
-ALTER TABLE public.ns_orgs ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.ns_members ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.ns_invites ENABLE ROW LEVEL SECURITY;
+--
+-- Name: ns_accounts_led_unsync(); Type: FUNCTION; Schema: public; Owner: -
+--
 
--- RLS helpers (SECURITY DEFINER breaks the policy-recursion cycle: a policy
--- on ns_members must never query ns_members directly)
--- A marker the deploy can wait for. PostgREST reloads its schema cache when it
--- gets the NOTIFY, but asynchronously: a request that arrives before the reload
--- finishes sees the old cache and fails with PGRST202, which looks like a broken
--- app and logs nothing. The migrate step polls this function until it answers
--- with the version the schema file carries.
-CREATE OR REPLACE FUNCTION public.ns_schema_version() RETURNS text
-LANGUAGE sql IMMUTABLE AS $$ SELECT '2026-12-12.1'::text $$;
-REVOKE ALL ON FUNCTION public.ns_schema_version() FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.ns_schema_version() TO anon, authenticated;
+CREATE FUNCTION public.ns_accounts_led_unsync() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+BEGIN DELETE FROM public.ns_led_accounts WHERE org_id = OLD.org_id AND id = COALESCE(OLD.data->>'id', OLD.id); RETURN OLD; END; $$;
 
-CREATE OR REPLACE FUNCTION public.ns_my_orgs() RETURNS SETOF text
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
-  SELECT org_id FROM public.ns_members WHERE user_id = auth.uid()
+
+--
+-- Name: ns_advances_sync(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_advances_sync() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+BEGIN PERFORM public.ns_hr_sync('advances', NEW.org_id, NEW.user_id, NEW.data, NEW.created_at, NEW.updated_at); RETURN NEW; END; $$;
+
+
+--
+-- Name: ns_aging_report(date); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_aging_report(p_as_of date DEFAULT CURRENT_DATE) RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  WITH open_inv AS (
+    SELECT i.partner_id,
+           i.total - i.collected AS left_amount,
+           COALESCE(i.due_date, i.doc_date + 14) AS due
+    FROM public.ns_invoice_docs i
+    WHERE i.org_id IN (SELECT public.ns_my_orgs())
+      AND i.kind = 'sale'
+      AND COALESCE(i.status, '') NOT IN ('paid', 'returned', 'cancelled')
+      AND i.total - i.collected > 0
+  ), bucketed AS (
+    SELECT partner_id, left_amount,
+           CASE WHEN p_as_of - due <= 0 THEN 'd0'
+                WHEN p_as_of - due <= 30 THEN 'd31'
+                WHEN p_as_of - due <= 60 THEN 'd61'
+                ELSE 'd90' END AS bucket,
+           GREATEST(p_as_of - due, 0) AS late_days
+    FROM open_inv
+  ), per_client AS (
+    SELECT partner_id,
+           SUM(left_amount) AS total,
+           SUM(left_amount) FILTER (WHERE late_days > 0) AS late,
+           SUM(left_amount) FILTER (WHERE bucket = 'd0')  AS d0,
+           SUM(left_amount) FILTER (WHERE bucket = 'd31') AS d31,
+           SUM(left_amount) FILTER (WHERE bucket = 'd61') AS d61,
+           SUM(left_amount) FILTER (WHERE bucket = 'd90') AS d90
+    FROM bucketed GROUP BY partner_id
+  )
+  SELECT jsonb_build_object(
+    'as_of', p_as_of,
+    'outstanding', COALESCE(SUM(total),0),
+    'buckets', jsonb_build_object(
+      'd0', COALESCE(SUM(d0),0), 'd31', COALESCE(SUM(d31),0),
+      'd61', COALESCE(SUM(d61),0), 'd90', COALESCE(SUM(d90),0)),
+    'clients', COALESCE(jsonb_agg(jsonb_build_object(
+      'partnerId', partner_id,
+      'name', COALESCE((SELECT p.data->>'name' FROM public.ns_partners p
+                        WHERE p.org_id IN (SELECT public.ns_my_orgs()) AND p.data->>'id' = partner_id LIMIT 1), partner_id),
+      'total', total, 'late', COALESCE(late,0),
+      'buckets', jsonb_build_object('d0', COALESCE(d0,0), 'd31', COALESCE(d31,0),
+                                    'd61', COALESCE(d61,0), 'd90', COALESCE(d90,0))
+    )), '[]'::jsonb)
+  ) FROM per_client;
 $$;
-REVOKE ALL ON FUNCTION public.ns_my_orgs() FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.ns_my_orgs() TO authenticated;
 
-CREATE OR REPLACE FUNCTION public.ns_orgs_with_roles(p_roles text[]) RETURNS SETOF text
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
-  SELECT org_id FROM public.ns_members WHERE user_id = auth.uid() AND role = ANY(p_roles)
-$$;
-REVOKE ALL ON FUNCTION public.ns_orgs_with_roles(text[]) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.ns_orgs_with_roles(text[]) TO authenticated;
 
--- organization + membership policies
-DROP POLICY IF EXISTS org_select ON public.ns_orgs;
-CREATE POLICY org_select ON public.ns_orgs FOR SELECT
-  USING (owner_id = auth.uid() OR id IN (SELECT public.ns_my_orgs()));
-DROP POLICY IF EXISTS org_insert ON public.ns_orgs;
-CREATE POLICY org_insert ON public.ns_orgs FOR INSERT WITH CHECK (owner_id = auth.uid());
-DROP POLICY IF EXISTS org_update ON public.ns_orgs;
-CREATE POLICY org_update ON public.ns_orgs FOR UPDATE USING (owner_id = auth.uid());
+--
+-- Name: ns_apply_op(jsonb); Type: FUNCTION; Schema: public; Owner: -
+--
 
-DROP POLICY IF EXISTS mem_select ON public.ns_members;
-CREATE POLICY mem_select ON public.ns_members FOR SELECT
-  USING (user_id = auth.uid() OR org_id IN (SELECT public.ns_my_orgs()));
-DROP POLICY IF EXISTS mem_insert_owner ON public.ns_members;
--- bootstrap only: a user may create their OWN owner membership of an org they own;
--- every other membership is granted exclusively through ns_join_org(code)
-CREATE POLICY mem_insert_owner ON public.ns_members FOR INSERT
-  WITH CHECK (role = 'owner' AND org_id IN (SELECT id FROM public.ns_orgs WHERE owner_id = auth.uid()));
-DROP POLICY IF EXISTS mem_update ON public.ns_members;
-CREATE POLICY mem_update ON public.ns_members FOR UPDATE
-  USING (org_id IN (SELECT id FROM public.ns_orgs WHERE owner_id = auth.uid()));
-DROP POLICY IF EXISTS mem_delete ON public.ns_members;
-CREATE POLICY mem_delete ON public.ns_members FOR DELETE
-  USING (org_id IN (SELECT id FROM public.ns_orgs WHERE owner_id = auth.uid()));
-
-DROP POLICY IF EXISTS inv_select ON public.ns_invites;
-CREATE POLICY inv_select ON public.ns_invites FOR SELECT
-  USING (org_id IN (SELECT public.ns_orgs_with_roles(ARRAY['owner','manager'])));
-DROP POLICY IF EXISTS inv_insert ON public.ns_invites;
-CREATE POLICY inv_insert ON public.ns_invites FOR INSERT
-  WITH CHECK (org_id IN (SELECT public.ns_orgs_with_roles(ARRAY['owner','manager'])));
-DROP POLICY IF EXISTS inv_update ON public.ns_invites;
-CREATE POLICY inv_update ON public.ns_invites FOR UPDATE
-  USING (org_id IN (SELECT public.ns_orgs_with_roles(ARRAY['owner','manager'])));
-DROP POLICY IF EXISTS inv_delete ON public.ns_invites;
-CREATE POLICY inv_delete ON public.ns_invites FOR DELETE
-  USING (org_id IN (SELECT public.ns_orgs_with_roles(ARRAY['owner'])));
-
--- invite redemption — server-validated join (only path to a non-owner membership)
-CREATE OR REPLACE FUNCTION public.ns_join_org(p_code text) RETURNS text
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
-DECLARE
-  v_org text; v_role text; v_user uuid := auth.uid();
-BEGIN
-  IF v_user IS NULL THEN RAISE EXCEPTION 'unauthenticated'; END IF;
-  SELECT i.org_id, i.role INTO v_org, v_role
-    FROM public.ns_invites i
-    WHERE i.code = p_code AND i.used = false
-      AND (i.expires_at IS NULL OR i.expires_at > now())
-    LIMIT 1;
-  IF v_org IS NULL THEN RAISE EXCEPTION 'كود الدعوة غير صالح أو منتهي'; END IF;
-  IF EXISTS (SELECT 1 FROM public.ns_members WHERE org_id = v_org AND user_id = v_user) THEN
-    UPDATE public.ns_invites SET used = true WHERE code = p_code;
-    RETURN v_org;
-  END IF;
-  INSERT INTO public.ns_members (id, org_id, user_id, role)
-    VALUES ('mem_' || substr(md5(random()::text), 1, 10), v_org, v_user, v_role);
-  UPDATE public.ns_invites SET used = true WHERE code = p_code;
-  RETURN v_org;
-END $$;
-REVOKE ALL ON FUNCTION public.ns_join_org(text) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.ns_join_org(text) TO authenticated;
-
--- =============================================================================
--- 3) Data-table policies — role matrix
--- =============================================================================
--- SELECT: member of the org (legacy: original owner of an org_id-less row)
--- INSERT/UPDATE: role-dependent write matrix
--- DELETE: senior roles only; posted accounting entries (accounts/journals/
---          ledger) are deletable by the owner alone.
-DO $$
-DECLARE
-  t text; writers text; deleters text;
-  tables text[] := ARRAY[
-    'ns_products','ns_partners','ns_invoices','ns_leads','ns_employees',
-    'ns_attendance','ns_tasks','ns_ledger','ns_purchase_orders',
-    'ns_notifications','ns_stock_moves','ns_shifts','ns_accounts','ns_journals',
-    'ns_branches'
-  ];
-BEGIN
-  FOREACH t IN ARRAY tables LOOP
-    EXECUTE format('DROP POLICY IF EXISTS ns_select ON public.%I', t);
-    EXECUTE format('CREATE POLICY ns_select ON public.%I FOR SELECT USING (
-      (org_id IS NULL AND user_id = auth.uid())
-      OR org_id IN (SELECT public.ns_my_orgs()))', t);
-  END LOOP;
-
-  FOREACH t IN ARRAY ARRAY['ns_backups'] LOOP
-    EXECUTE format('DROP POLICY IF EXISTS ns_select ON public.%I', t);
-    EXECUTE format('CREATE POLICY ns_select ON public.%I FOR SELECT USING (
-      (org_id IS NULL AND user_id = auth.uid())
-      OR org_id IN (SELECT public.ns_my_orgs()))', t);
-  END LOOP;
-
-  writers := '{owner,manager,warehouse}'; deleters := '{owner,manager,warehouse}';
-  FOREACH t IN ARRAY ARRAY['ns_products'] LOOP
-    EXECUTE format('DROP POLICY IF EXISTS ns_insert ON public.%I; CREATE POLICY ns_insert ON public.%I FOR INSERT WITH CHECK (
-      org_id IN (SELECT public.ns_orgs_with_roles(%L)) OR (org_id IS NULL AND user_id = auth.uid()))', t, t, writers);
-    EXECUTE format('DROP POLICY IF EXISTS ns_update ON public.%I; CREATE POLICY ns_update ON public.%I FOR UPDATE USING (
-      org_id IN (SELECT public.ns_orgs_with_roles(%L)) OR (org_id IS NULL AND user_id = auth.uid()))', t, t, writers);
-    EXECUTE format('DROP POLICY IF EXISTS ns_delete ON public.%I; CREATE POLICY ns_delete ON public.%I FOR DELETE USING (
-      org_id IN (SELECT public.ns_orgs_with_roles(%L)) OR (org_id IS NULL AND user_id = auth.uid()))', t, t, deleters);
-  END LOOP;
-
-  FOREACH t IN ARRAY ARRAY['ns_partners','ns_invoices'] LOOP
-    writers := '{owner,manager,accountant,cashier,sales}'; deleters := '{owner,manager}';
-    EXECUTE format('DROP POLICY IF EXISTS ns_insert ON public.%I; CREATE POLICY ns_insert ON public.%I FOR INSERT WITH CHECK (
-      org_id IN (SELECT public.ns_orgs_with_roles(%L)) OR (org_id IS NULL AND user_id = auth.uid()))', t, t, writers);
-    EXECUTE format('DROP POLICY IF EXISTS ns_update ON public.%I; CREATE POLICY ns_update ON public.%I FOR UPDATE USING (
-      org_id IN (SELECT public.ns_orgs_with_roles(%L)) OR (org_id IS NULL AND user_id = auth.uid()))', t, t, writers);
-    EXECUTE format('DROP POLICY IF EXISTS ns_delete ON public.%I; CREATE POLICY ns_delete ON public.%I FOR DELETE USING (
-      org_id IN (SELECT public.ns_orgs_with_roles(%L)) OR (org_id IS NULL AND user_id = auth.uid()))', t, t, deleters);
-  END LOOP;
-
-  writers := '{owner,manager,sales}'; deleters := '{owner,manager}';
-  FOREACH t IN ARRAY ARRAY['ns_leads'] LOOP
-    EXECUTE format('DROP POLICY IF EXISTS ns_insert ON public.%I; CREATE POLICY ns_insert ON public.%I FOR INSERT WITH CHECK (
-      org_id IN (SELECT public.ns_orgs_with_roles(%L)) OR (org_id IS NULL AND user_id = auth.uid()))', t, t, writers);
-    EXECUTE format('DROP POLICY IF EXISTS ns_update ON public.%I; CREATE POLICY ns_update ON public.%I FOR UPDATE USING (
-      org_id IN (SELECT public.ns_orgs_with_roles(%L)) OR (org_id IS NULL AND user_id = auth.uid()))', t, t, writers);
-    EXECUTE format('DROP POLICY IF EXISTS ns_delete ON public.%I; CREATE POLICY ns_delete ON public.%I FOR DELETE USING (
-      org_id IN (SELECT public.ns_orgs_with_roles(%L)) OR (org_id IS NULL AND user_id = auth.uid()))', t, t, deleters);
-  END LOOP;
-
-  writers := '{owner,manager}'; deleters := '{owner,manager}';
-  FOREACH t IN ARRAY ARRAY['ns_employees','ns_attendance','ns_tasks'] LOOP
-    EXECUTE format('DROP POLICY IF EXISTS ns_insert ON public.%I; CREATE POLICY ns_insert ON public.%I FOR INSERT WITH CHECK (
-      org_id IN (SELECT public.ns_orgs_with_roles(%L)) OR (org_id IS NULL AND user_id = auth.uid()))', t, t, writers);
-    EXECUTE format('DROP POLICY IF EXISTS ns_update ON public.%I; CREATE POLICY ns_update ON public.%I FOR UPDATE USING (
-      org_id IN (SELECT public.ns_orgs_with_roles(%L)) OR (org_id IS NULL AND user_id = auth.uid()))', t, t, writers);
-    EXECUTE format('DROP POLICY IF EXISTS ns_delete ON public.%I; CREATE POLICY ns_delete ON public.%I FOR DELETE USING (
-      org_id IN (SELECT public.ns_orgs_with_roles(%L)) OR (org_id IS NULL AND user_id = auth.uid()))', t, t, deleters);
-  END LOOP;
-
-  writers := '{owner,manager,accountant}'; deleters := '{owner}';
-  FOREACH t IN ARRAY ARRAY['ns_ledger','ns_accounts','ns_journals'] LOOP
-    EXECUTE format('DROP POLICY IF EXISTS ns_insert ON public.%I; CREATE POLICY ns_insert ON public.%I FOR INSERT WITH CHECK (
-      org_id IN (SELECT public.ns_orgs_with_roles(%L)) OR (org_id IS NULL AND user_id = auth.uid()))', t, t, writers);
-    EXECUTE format('DROP POLICY IF EXISTS ns_update ON public.%I; CREATE POLICY ns_update ON public.%I FOR UPDATE USING (
-      org_id IN (SELECT public.ns_orgs_with_roles(%L)) OR (org_id IS NULL AND user_id = auth.uid()))', t, t, writers);
-    EXECUTE format('DROP POLICY IF EXISTS ns_delete ON public.%I; CREATE POLICY ns_delete ON public.%I FOR DELETE USING (
-      org_id IN (SELECT public.ns_orgs_with_roles(%L)) OR (org_id IS NULL AND user_id = auth.uid()))', t, t, deleters);
-  END LOOP;
-
-  writers := '{owner,manager,warehouse,accountant}'; deleters := '{owner,manager}';
-  FOREACH t IN ARRAY ARRAY['ns_purchase_orders'] LOOP
-    EXECUTE format('DROP POLICY IF EXISTS ns_insert ON public.%I; CREATE POLICY ns_insert ON public.%I FOR INSERT WITH CHECK (
-      org_id IN (SELECT public.ns_orgs_with_roles(%L)) OR (org_id IS NULL AND user_id = auth.uid()))', t, t, writers);
-    EXECUTE format('DROP POLICY IF EXISTS ns_update ON public.%I; CREATE POLICY ns_update ON public.%I FOR UPDATE USING (
-      org_id IN (SELECT public.ns_orgs_with_roles(%L)) OR (org_id IS NULL AND user_id = auth.uid()))', t, t, writers);
-    EXECUTE format('DROP POLICY IF EXISTS ns_delete ON public.%I; CREATE POLICY ns_delete ON public.%I FOR DELETE USING (
-      org_id IN (SELECT public.ns_orgs_with_roles(%L)) OR (org_id IS NULL AND user_id = auth.uid()))', t, t, deleters);
-  END LOOP;
-
-  writers := '{owner,manager,cashier,warehouse,sales}'; deleters := '{owner,manager}';
-  FOREACH t IN ARRAY ARRAY['ns_notifications','ns_stock_moves'] LOOP
-    EXECUTE format('DROP POLICY IF EXISTS ns_insert ON public.%I; CREATE POLICY ns_insert ON public.%I FOR INSERT WITH CHECK (
-      org_id IN (SELECT public.ns_orgs_with_roles(%L)) OR (org_id IS NULL AND user_id = auth.uid()))', t, t, writers);
-    EXECUTE format('DROP POLICY IF EXISTS ns_update ON public.%I; CREATE POLICY ns_update ON public.%I FOR UPDATE USING (
-      org_id IN (SELECT public.ns_orgs_with_roles(%L)) OR (org_id IS NULL AND user_id = auth.uid()))', t, t, writers);
-    EXECUTE format('DROP POLICY IF EXISTS ns_delete ON public.%I; CREATE POLICY ns_delete ON public.%I FOR DELETE USING (
-      org_id IN (SELECT public.ns_orgs_with_roles(%L)) OR (org_id IS NULL AND user_id = auth.uid()))', t, t, deleters);
-  END LOOP;
-
-  writers := '{owner,manager,cashier}'; deleters := '{owner,manager}';
-  FOREACH t IN ARRAY ARRAY['ns_shifts'] LOOP
-    EXECUTE format('DROP POLICY IF EXISTS ns_insert ON public.%I; CREATE POLICY ns_insert ON public.%I FOR INSERT WITH CHECK (
-      org_id IN (SELECT public.ns_orgs_with_roles(%L)) OR (org_id IS NULL AND user_id = auth.uid()))', t, t, writers);
-    EXECUTE format('DROP POLICY IF EXISTS ns_update ON public.%I; CREATE POLICY ns_update ON public.%I FOR UPDATE USING (
-      org_id IN (SELECT public.ns_orgs_with_roles(%L)) OR (org_id IS NULL AND user_id = auth.uid()))', t, t, writers);
-    EXECUTE format('DROP POLICY IF EXISTS ns_delete ON public.%I; CREATE POLICY ns_delete ON public.%I FOR DELETE USING (
-      org_id IN (SELECT public.ns_orgs_with_roles(%L)) OR (org_id IS NULL AND user_id = auth.uid()))', t, t, deleters);
-  END LOOP;
-
-  writers := '{owner,manager,warehouse}'; deleters := '{owner,manager}';
-  FOREACH t IN ARRAY ARRAY['ns_branches'] LOOP
-    EXECUTE format('DROP POLICY IF EXISTS ns_insert ON public.%I; CREATE POLICY ns_insert ON public.%I FOR INSERT WITH CHECK (
-      org_id IN (SELECT public.ns_orgs_with_roles(%L)) OR (org_id IS NULL AND user_id = auth.uid()))', t, t, writers);
-    EXECUTE format('DROP POLICY IF EXISTS ns_update ON public.%I; CREATE POLICY ns_update ON public.%I FOR UPDATE USING (
-      org_id IN (SELECT public.ns_orgs_with_roles(%L)) OR (org_id IS NULL AND user_id = auth.uid()))', t, t, writers);
-    EXECUTE format('DROP POLICY IF EXISTS ns_delete ON public.%I; CREATE POLICY ns_delete ON public.%I FOR DELETE USING (
-      org_id IN (SELECT public.ns_orgs_with_roles(%L)) OR (org_id IS NULL AND user_id = auth.uid()))', t, t, deleters);
-  END LOOP;
-
-  -- snapshots: any member may read; owner/manager may write/delete
-  FOREACH t IN ARRAY ARRAY['ns_backups'] LOOP
-    EXECUTE format('DROP POLICY IF EXISTS ns_insert ON public.%I; CREATE POLICY ns_insert ON public.%I FOR INSERT WITH CHECK (
-      org_id IN (SELECT public.ns_orgs_with_roles(ARRAY[''owner'',''manager''])) OR (org_id IS NULL AND user_id = auth.uid()))', t, t);
-    EXECUTE format('DROP POLICY IF EXISTS ns_delete ON public.%I; CREATE POLICY ns_delete ON public.%I FOR DELETE USING (
-      org_id IN (SELECT public.ns_orgs_with_roles(ARRAY[''owner'',''manager''])) OR (org_id IS NULL AND user_id = auth.uid()))', t, t);
-  END LOOP;
-
-  -- settings: strictly the owner's own row
-  EXECUTE 'DROP POLICY IF EXISTS ns_own ON public.ns_settings';
-  EXECUTE 'CREATE POLICY ns_own ON public.ns_settings FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id)';
-END $$;
-
--- =============================================================================
--- 4) ns_apply_op — atomic composite operations with idempotency + hardened permissions
--- =============================================================================
--- Applies an operation = { opId, orgId, upserts[], deltas[], deletes[] } in a
--- single transaction:
---   * opId  : idempotency key — a repeated request (e.g. after a lost HTTP
---             response) returns ok without re-applying anything.
---   * deltas: per-branch stock changes, applied against the locked product row
---             (server-side source of truth, no lost updates), rejected when
---             stock is insufficient — the whole operation rolls back cleanly.
---   * upserts/deletes: fixed table allowlist + a per-table role matrix enforced
---             INSIDE this function (it runs as SECURITY DEFINER and bypasses
---             RLS), plus row-ownership checks — an existing id belonging to
---             another org/user can never be overwritten.
--- Business rejections return {ok:false, code, msg}; transport failures raise
--- nothing and are retried safely by the client (idempotency key).
-
-CREATE OR REPLACE FUNCTION public.ns_apply_op(p_op jsonb) RETURNS jsonb
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $fn$
+CREATE FUNCTION public.ns_apply_op(p_op jsonb) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $_$
 DECLARE
   v_user uuid := auth.uid();
   v_org text := p_op->>'orgId';
@@ -568,243 +308,1125 @@ BEGIN
      AND d.id IN (SELECT u2->'e'->>'id' FROM jsonb_array_elements(COALESCE(p_op->'upserts','[]'::jsonb)) u2
                    WHERE u2->>'t' = 'ns_invoices');
   RETURN jsonb_build_object('ok', true, 'invoices', COALESCE(v_inv, '[]'::jsonb));
-END $fn$;
+END $_$;
 
-REVOKE ALL ON FUNCTION public.ns_apply_op(jsonb) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.ns_apply_op(jsonb) TO authenticated;
 
--- =============================================================================
--- 5) table grants for the API roles
--- =============================================================================
--- schema-level USAGE: a Supabase project grants this from its platform image,
--- a plain PostgreSQL server does not, and without it every request fails with
--- "permission denied for schema public" before RLS is even consulted.
-GRANT USAGE ON SCHEMA public TO anon, authenticated;
-GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO authenticated;
-GRANT SELECT ON ALL TABLES IN SCHEMA public TO anon;
+--
+-- Name: ns_catalog(text, integer); Type: FUNCTION; Schema: public; Owner: -
+--
 
--- =============================================================================
--- 6) company settings — one row per company (approval limits, and later
---    anything else that belongs to the company rather than to a user)
--- =============================================================================
-CREATE TABLE IF NOT EXISTS public.ns_company_settings (
-  id text PRIMARY KEY,
-  user_id uuid NOT NULL DEFAULT auth.uid(),
-  org_id text,
-  data jsonb NOT NULL,
-  created_at timestamptz DEFAULT now(),
-  updated_at timestamptz DEFAULT now()
-);
-ALTER TABLE public.ns_company_settings ENABLE ROW LEVEL SECURITY;
-
-DROP TRIGGER IF EXISTS ns_touch ON public.ns_company_settings;
-CREATE TRIGGER ns_touch BEFORE UPDATE ON public.ns_company_settings
-  FOR EACH ROW EXECUTE FUNCTION public.ns_touch();
-
--- every member reads the company's settings; only the owner and managers change them
-DROP POLICY IF EXISTS ns_select ON public.ns_company_settings;
-CREATE POLICY ns_select ON public.ns_company_settings FOR SELECT USING (
-  (org_id IS NULL AND user_id = auth.uid())
-  OR org_id IN (SELECT public.ns_my_orgs()));
-DROP POLICY IF EXISTS ns_insert ON public.ns_company_settings;
-CREATE POLICY ns_insert ON public.ns_company_settings FOR INSERT WITH CHECK (
-  org_id IN (SELECT public.ns_orgs_with_roles('{owner,manager}'))
-  OR (org_id IS NULL AND user_id = auth.uid()));
-DROP POLICY IF EXISTS ns_update ON public.ns_company_settings;
-CREATE POLICY ns_update ON public.ns_company_settings FOR UPDATE USING (
-  org_id IN (SELECT public.ns_orgs_with_roles('{owner,manager}'))
-  OR (org_id IS NULL AND user_id = auth.uid()));
-DROP POLICY IF EXISTS ns_delete ON public.ns_company_settings;
-CREATE POLICY ns_delete ON public.ns_company_settings FOR DELETE USING (
-  org_id IN (SELECT public.ns_orgs_with_roles('{owner,manager}'))
-  OR (org_id IS NULL AND user_id = auth.uid()));
-
-GRANT SELECT, INSERT, UPDATE, DELETE ON public.ns_company_settings TO authenticated;
-GRANT SELECT ON public.ns_company_settings TO anon;
-
--- =============================================================================
--- 7) payroll, advances and leave — one row shape like every other collection
--- =============================================================================
-DO $$
-DECLARE t text;
-BEGIN
-  FOREACH t IN ARRAY ARRAY['ns_payroll_runs','ns_advances','ns_leaves'] LOOP
-    EXECUTE format('CREATE TABLE IF NOT EXISTS public.%I (
-      id text PRIMARY KEY,
-      user_id uuid NOT NULL DEFAULT auth.uid(),
-      org_id text,
-      data jsonb NOT NULL,
-      created_at timestamptz DEFAULT now(),
-      updated_at timestamptz DEFAULT now())', t);
-    EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t);
-    EXECUTE format('DROP TRIGGER IF EXISTS ns_touch ON public.%I', t);
-    EXECUTE format('CREATE TRIGGER ns_touch BEFORE UPDATE ON public.%I
-      FOR EACH ROW EXECUTE FUNCTION public.ns_touch()', t);
-    -- salaries are not for every role: only the owner and managers read or write them
-    EXECUTE format('DROP POLICY IF EXISTS ns_select ON public.%I', t);
-    EXECUTE format('CREATE POLICY ns_select ON public.%I FOR SELECT USING (
-      org_id IN (SELECT public.ns_orgs_with_roles(''{owner,manager}'')) OR (org_id IS NULL AND user_id = auth.uid()))', t);
-    EXECUTE format('DROP POLICY IF EXISTS ns_insert ON public.%I', t);
-    EXECUTE format('CREATE POLICY ns_insert ON public.%I FOR INSERT WITH CHECK (
-      org_id IN (SELECT public.ns_orgs_with_roles(''{owner,manager}'')) OR (org_id IS NULL AND user_id = auth.uid()))', t);
-    EXECUTE format('DROP POLICY IF EXISTS ns_update ON public.%I', t);
-    EXECUTE format('CREATE POLICY ns_update ON public.%I FOR UPDATE USING (
-      org_id IN (SELECT public.ns_orgs_with_roles(''{owner,manager}'')) OR (org_id IS NULL AND user_id = auth.uid()))', t);
-    EXECUTE format('DROP POLICY IF EXISTS ns_delete ON public.%I', t);
-    EXECUTE format('CREATE POLICY ns_delete ON public.%I FOR DELETE USING (
-      org_id IN (SELECT public.ns_orgs_with_roles(''{owner,manager}'')) OR (org_id IS NULL AND user_id = auth.uid()))', t);
-    EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON public.%I TO authenticated', t);
-  END LOOP;
-END $$;
-
--- activity log: who changed what, when (payroll cancellation, share access, and
--- later more). user_id is nullable on purpose: an anonymous share view has no
--- user, and inventing one would make the log lie.
-ALTER TABLE IF EXISTS public.ns_activity ALTER COLUMN user_id DROP NOT NULL;
-
--- activity log: who changed what, when (payroll cancellation, and later more)
-CREATE TABLE IF NOT EXISTS public.ns_activity (
-  id text PRIMARY KEY,
-  user_id uuid NOT NULL DEFAULT auth.uid(),
-  org_id text,
-  data jsonb NOT NULL,
-  created_at timestamptz DEFAULT now(),
-  updated_at timestamptz DEFAULT now()
-);
-ALTER TABLE public.ns_activity ENABLE ROW LEVEL SECURITY;
-DROP TRIGGER IF EXISTS ns_touch ON public.ns_activity;
-CREATE TRIGGER ns_touch BEFORE UPDATE ON public.ns_activity
-  FOR EACH ROW EXECUTE FUNCTION public.ns_touch();
-DROP POLICY IF EXISTS ns_select ON public.ns_activity;
-CREATE POLICY ns_select ON public.ns_activity FOR SELECT USING (
-  (org_id IS NULL AND user_id = auth.uid()) OR org_id IN (SELECT public.ns_my_orgs()));
-DROP POLICY IF EXISTS ns_insert ON public.ns_activity;
-CREATE POLICY ns_insert ON public.ns_activity FOR INSERT WITH CHECK (
-  org_id IN (SELECT public.ns_orgs_with_roles('{owner,manager}')) OR (org_id IS NULL AND user_id = auth.uid()));
-GRANT SELECT, INSERT, UPDATE, DELETE ON public.ns_activity TO authenticated;
-
--- work orders: parts + labour for one customer, delivered into an invoice
-CREATE TABLE IF NOT EXISTS public.ns_work_orders (
-  id text PRIMARY KEY,
-  user_id uuid NOT NULL DEFAULT auth.uid(),
-  org_id text,
-  data jsonb NOT NULL,
-  created_at timestamptz DEFAULT now(),
-  updated_at timestamptz DEFAULT now()
-);
-ALTER TABLE public.ns_work_orders ENABLE ROW LEVEL SECURITY;
-DROP TRIGGER IF EXISTS ns_touch ON public.ns_work_orders;
-CREATE TRIGGER ns_touch BEFORE UPDATE ON public.ns_work_orders
-  FOR EACH ROW EXECUTE FUNCTION public.ns_touch();
-DROP POLICY IF EXISTS ns_select ON public.ns_work_orders;
-CREATE POLICY ns_select ON public.ns_work_orders FOR SELECT USING (
-  (org_id IS NULL AND user_id = auth.uid()) OR org_id IN (SELECT public.ns_my_orgs()));
-DROP POLICY IF EXISTS ns_insert ON public.ns_work_orders;
-CREATE POLICY ns_insert ON public.ns_work_orders FOR INSERT WITH CHECK (
-  org_id IN (SELECT public.ns_orgs_with_roles('{owner,manager,sales,warehouse}')) OR (org_id IS NULL AND user_id = auth.uid()));
-DROP POLICY IF EXISTS ns_update ON public.ns_work_orders;
-CREATE POLICY ns_update ON public.ns_work_orders FOR UPDATE USING (
-  org_id IN (SELECT public.ns_orgs_with_roles('{owner,manager,sales,warehouse}')) OR (org_id IS NULL AND user_id = auth.uid()));
-DROP POLICY IF EXISTS ns_delete ON public.ns_work_orders;
-CREATE POLICY ns_delete ON public.ns_work_orders FOR DELETE USING (
-  org_id IN (SELECT public.ns_orgs_with_roles('{owner,manager}')) OR (org_id IS NULL AND user_id = auth.uid()));
-GRANT SELECT, INSERT, UPDATE, DELETE ON public.ns_work_orders TO authenticated;
-
--- =============================================================================
--- 8) share links — one frozen document behind one unguessable token
--- =============================================================================
--- Nothing here is readable by anon: the ONLY public door is ns_share_get(),
--- a SECURITY DEFINER function that takes a token and returns exactly one
--- frozen snapshot. No table is granted to anon, so a leaked link cannot list,
--- search or write anything.
-CREATE TABLE IF NOT EXISTS public.ns_share_links (
-  id text PRIMARY KEY,
-  org_id text NOT NULL,
-  doc_type text NOT NULL CHECK (doc_type IN ('invoice','quotation','project')),
-  doc_id text NOT NULL,
-  token_hash text NOT NULL UNIQUE,
-  snapshot jsonb NOT NULL,
-  revision int NOT NULL DEFAULT 1,
-  created_by uuid,
-  created_at timestamptz DEFAULT now(),
-  expires_at timestamptz NOT NULL,
-  revoked_at timestamptz
-);
-ALTER TABLE public.ns_share_links ENABLE ROW LEVEL SECURITY;
-
-CREATE TABLE IF NOT EXISTS public.ns_share_approvals (
-  id text PRIMARY KEY,
-  link_id text NOT NULL REFERENCES public.ns_share_links(id) ON DELETE CASCADE,
-  org_id text NOT NULL,
-  viewer_name text NOT NULL,
-  revision int NOT NULL,
-  approved_at timestamptz DEFAULT now()
-);
-ALTER TABLE public.ns_share_approvals ENABLE ROW LEVEL SECURITY;
-
-DROP POLICY IF EXISTS ns_select ON public.ns_share_links;
-CREATE POLICY ns_select ON public.ns_share_links FOR SELECT USING (
-  org_id IN (SELECT public.ns_my_orgs()));
-DROP POLICY IF EXISTS ns_insert ON public.ns_share_links;
-CREATE POLICY ns_insert ON public.ns_share_links FOR INSERT WITH CHECK (
-  org_id IN (SELECT public.ns_orgs_with_roles('{owner,manager,sales,accountant}')));
-DROP POLICY IF EXISTS ns_update ON public.ns_share_links;
-CREATE POLICY ns_update ON public.ns_share_links FOR UPDATE USING (
-  org_id IN (SELECT public.ns_orgs_with_roles('{owner,manager,sales,accountant}')));
-DROP POLICY IF EXISTS ns_delete ON public.ns_share_links;
-CREATE POLICY ns_delete ON public.ns_share_links FOR DELETE USING (
-  org_id IN (SELECT public.ns_orgs_with_roles('{owner,manager}')));
-
--- approvals are written only by the public function, never directly by a client
-DROP POLICY IF EXISTS ns_select ON public.ns_share_approvals;
-CREATE POLICY ns_select ON public.ns_share_approvals FOR SELECT USING (
-  org_id IN (SELECT public.ns_my_orgs()));
-
-GRANT SELECT, INSERT, UPDATE, DELETE ON public.ns_share_links TO authenticated;
-GRANT SELECT ON public.ns_share_approvals TO authenticated;
-
-/** The ONLY fields a shared document exposes. Built here, on the server, so a
- *  client cannot widen it: no ids, no cost or margin, no other customers. */
-CREATE OR REPLACE FUNCTION public.ns_share_snapshot(p_doc_type text, p_doc jsonb, p_org text)
-RETURNS jsonb LANGUAGE plpgsql STABLE AS $$
-DECLARE
-  v_company text;
-  v_customer text;
-  v_items jsonb;
-BEGIN
-  SELECT name INTO v_company FROM public.ns_orgs WHERE id = p_org;
-  SELECT data->>'name' INTO v_customer FROM public.ns_partners WHERE id = p_doc->>'partnerId';
-
-  SELECT COALESCE(jsonb_agg(jsonb_build_object(
-           'name', it->>'name',
-           'qty', (it->>'qty')::numeric,
-           'unit', it->>'unit',
-           'price', (it->>'price')::numeric,
-           'amount', round(((it->>'qty')::numeric * (it->>'price')::numeric)::numeric, 2)
-         )), '[]'::jsonb)
-    INTO v_items
-    FROM jsonb_array_elements(COALESCE(p_doc->'items', '[]'::jsonb)) it;
-
-  RETURN jsonb_build_object(
-    'doc_type', p_doc_type,
-    'company', v_company,
-    'customer', v_customer,
-    'reference', COALESCE(p_doc->>'number', p_doc->>'ref', ''),
-    'date', p_doc->>'date',
-    'due_date', p_doc->>'dueDate',
-    'items', v_items,
-    'subtotal', COALESCE((p_doc->>'subtotal')::numeric, (p_doc->>'total')::numeric),
-    'vat', COALESCE((p_doc->>'vat')::numeric, 0),
-    'total', (p_doc->>'total')::numeric,
-    'terms', p_doc->>'terms'
+CREATE FUNCTION public.ns_catalog(p_search text DEFAULT NULL::text, p_limit integer DEFAULT 500) RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  SELECT jsonb_build_object(
+    'total', (SELECT count(*) FROM public.ns_catalog_products WHERE org_id IN (SELECT public.ns_my_orgs())),
+    'rows', COALESCE((
+      SELECT jsonb_agg(jsonb_build_object(
+        'id', c.id, 'sku', c.sku, 'name', c.name, 'category', c.category, 'unit', c.unit,
+        'packUnit', c.pack_unit, 'barcode', c.barcode, 'cost', c.cost, 'price', c.price,
+        'minStock', c.min_stock, 'isService', c.is_service,
+        'stock', COALESCE((SELECT SUM(s.qty) FROM public.ns_product_stock s WHERE s.product_id = c.id), 0),
+        'branchStock', COALESCE((SELECT jsonb_object_agg(s.branch_id, s.qty) FROM public.ns_product_stock s WHERE s.product_id = c.id), '{}'::jsonb)
+      ) ORDER BY c.name)
+      FROM (SELECT * FROM public.ns_catalog_products
+            WHERE org_id IN (SELECT public.ns_my_orgs())
+              AND (p_search IS NULL OR p_search = '' OR name ILIKE '%' || p_search || '%' OR sku ILIKE '%' || p_search || '%')
+            ORDER BY name LIMIT greatest(p_limit, 1)) c), '[]'::jsonb)
   );
+$$;
+
+
+--
+-- Name: ns_crm_sync(text, uuid, jsonb, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_crm_sync(p_org text, p_user uuid, p_data jsonb, p_created timestamp with time zone) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+DECLARE v_id text := COALESCE(p_data->>'id','');
+BEGIN
+  IF p_org IS NULL OR v_id = '' THEN RETURN; END IF;
+  INSERT INTO public.ns_crm_leads (id, org_id, user_id, name, company, phone, stage, value, notes, created_at, updated_at)
+  VALUES (v_id, p_org, p_user, COALESCE(p_data->>'name',''), NULLIF(p_data->>'company',''), NULLIF(p_data->>'phone',''),
+          NULLIF(p_data->>'stage',''), COALESCE(NULLIF(p_data->>'value','')::numeric,0), NULLIF(p_data->>'notes',''),
+          COALESCE(p_created, now()), now())
+  ON CONFLICT (org_id, id) DO UPDATE SET name = EXCLUDED.name, company = EXCLUDED.company, phone = EXCLUDED.phone,
+    stage = EXCLUDED.stage, value = EXCLUDED.value, notes = EXCLUDED.notes, updated_at = now();
+END; $$;
+
+
+--
+-- Name: ns_dashboard_figures(integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_dashboard_figures(p_months integer DEFAULT 6) RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  WITH inv AS (
+    SELECT i.org_id AS org_id,
+           i.id AS id,
+           i.kind AS kind,
+           i.status AS status,
+           i.partner_id AS partner_id,
+           to_char(i.doc_date, 'YYYY-MM-DD') AS d,
+           i.total AS total
+    FROM public.ns_invoice_docs i
+    WHERE i.org_id IN (SELECT public.ns_my_orgs())
+  ), monthly AS (
+    SELECT to_char(date_trunc('month', d::date), 'YYYY-MM') AS month, SUM(total) AS total
+    FROM inv
+    WHERE kind = 'sale' AND d ~ '^[0-9]{4}-[0-9]{2}'
+      AND d::date >= (date_trunc('month', CURRENT_DATE) - ((p_months - 1) || ' months')::interval)::date
+    GROUP BY 1
+  ), late AS (
+    SELECT inv.id, inv.partner_id, inv.d, inv.total,
+           (CURRENT_DATE - inv.d::date) AS days,
+           -- the name comes with the row: the browser's partner list is a
+           -- separate window and the two do not always arrive together
+           (SELECT p.data->>'name' FROM public.ns_partners p
+             WHERE p.org_id = inv.org_id AND p.data->>'id' = inv.partner_id LIMIT 1) AS partner
+    FROM inv
+    WHERE kind = 'sale' AND status = 'unpaid' AND d ~ '^[0-9]{4}-[0-9]{2}'
+      AND d::date < CURRENT_DATE - 14
+    ORDER BY d ASC LIMIT 50
+  )
+  SELECT jsonb_build_object(
+    'revenue', COALESCE((SELECT SUM(total) FROM inv WHERE kind = 'sale' AND COALESCE(status,'') <> 'cancelled'), 0),
+    'spend', COALESCE((SELECT SUM(total) FROM inv WHERE kind = 'purchase' AND COALESCE(status,'') <> 'cancelled'), 0),
+    'unpaid_count', (SELECT count(*) FROM inv WHERE status = 'unpaid'),
+    'overdue_count', (SELECT count(*) FROM inv WHERE kind = 'sale' AND status = 'unpaid'
+                        AND d ~ '^[0-9]{4}-[0-9]{2}' AND d::date < CURRENT_DATE - 14),
+    'overdue', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', id, 'partner_id', partner_id, 'partner', partner, 'date', d, 'total', total, 'days', days) ORDER BY d) FROM late), '[]'::jsonb),
+    'monthly', COALESCE((SELECT jsonb_agg(jsonb_build_object('month', month, 'total', total) ORDER BY month) FROM monthly), '[]'::jsonb)
+  );
+$$;
+
+
+--
+-- Name: ns_employees_sync(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_employees_sync() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+BEGIN PERFORM public.ns_hr_sync('employees', NEW.org_id, NEW.user_id, NEW.data, NEW.created_at, NEW.updated_at); RETURN NEW; END; $$;
+
+
+--
+-- Name: ns_hr_payroll_sync(text, uuid, jsonb, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_hr_payroll_sync(p_org text, p_user uuid, p_data jsonb, p_created timestamp with time zone) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+DECLARE v_id text := COALESCE(p_data->>'id',''); v_pos int := 0; l jsonb;
+BEGIN
+  IF p_org IS NULL OR v_id = '' THEN RETURN; END IF;
+  INSERT INTO public.ns_hr_payroll_runs (id, org_id, user_id, run_month, run_date, gross, total, advances, status,
+      journal_account, paid_from, cancelled_at, cancelled_by, reversal_ref, created_at, updated_at)
+  VALUES (v_id, p_org, p_user, NULLIF(p_data->>'month',''), NULLIF(p_data->>'date','')::date,
+      NULLIF(p_data->>'gross','')::numeric, COALESCE(NULLIF(p_data->>'total','')::numeric,0),
+      NULLIF(p_data->>'advances','')::numeric, NULLIF(p_data->>'status',''),
+      NULLIF(p_data->>'journalAccount',''), NULLIF(p_data->>'paidFrom',''),
+      NULLIF(p_data->>'cancelledAt','')::timestamptz, NULLIF(p_data->>'cancelledBy',''), NULLIF(p_data->>'reversalRef',''),
+      COALESCE(p_created, now()), now())
+  ON CONFLICT (id) DO UPDATE SET run_month = EXCLUDED.run_month, run_date = EXCLUDED.run_date, gross = EXCLUDED.gross,
+    total = EXCLUDED.total, advances = EXCLUDED.advances, status = EXCLUDED.status,
+    journal_account = EXCLUDED.journal_account, paid_from = EXCLUDED.paid_from, cancelled_at = EXCLUDED.cancelled_at,
+    cancelled_by = EXCLUDED.cancelled_by, reversal_ref = EXCLUDED.reversal_ref, updated_at = now();
+
+  DELETE FROM public.ns_hr_payroll_lines WHERE run_id = v_id;
+  FOR l IN SELECT * FROM jsonb_array_elements(COALESCE(p_data->'lines','[]'::jsonb)) LOOP
+    INSERT INTO public.ns_hr_payroll_lines (id, run_id, org_id, employee_id, name, salary, allowances, deductions,
+        gross, net, advance, unpaid, position)
+    VALUES (v_id || ':' || v_pos, v_id, p_org, NULLIF(l->>'employeeId',''), NULLIF(l->>'name',''),
+        NULLIF(l->>'salary','')::numeric, NULLIF(l->>'allowances','')::numeric, NULLIF(l->>'deductions','')::numeric,
+        NULLIF(l->>'gross','')::numeric, COALESCE(NULLIF(l->>'net','')::numeric,0),
+        NULLIF(l->>'advance','')::numeric, NULLIF(l->>'unpaid','')::numeric, v_pos);
+    v_pos := v_pos + 1;
+  END LOOP;
+END; $$;
+
+
+--
+-- Name: ns_hr_sync(text, text, uuid, jsonb, timestamp with time zone, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_hr_sync(p_which text, p_org text, p_user uuid, p_data jsonb, p_created timestamp with time zone, p_updated timestamp with time zone) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+DECLARE v_id text := COALESCE(p_data->>'id', '');
+BEGIN
+  IF p_org IS NULL OR v_id = '' THEN RETURN; END IF;
+  IF p_which = 'employees' THEN
+    INSERT INTO public.ns_hr_employees (id, org_id, user_id, name, role, department, phone, salary, allowances, deductions, leave_balance, hired_at, salary_history, created_at, updated_at)
+    VALUES (v_id, p_org, p_user, COALESCE(p_data->>'name',''), NULLIF(p_data->>'role',''), NULLIF(p_data->>'department',''),
+            NULLIF(p_data->>'phone',''), COALESCE(NULLIF(p_data->>'salary','')::numeric,0),
+            COALESCE(NULLIF(p_data->>'allowances','')::numeric,0), COALESCE(NULLIF(p_data->>'deductions','')::numeric,0),
+            NULLIF(p_data->>'leaveBalance','')::numeric, NULLIF(p_data->>'hiredAt','')::date, p_data->'salaryHistory',
+            COALESCE(p_created, now()), now())
+    ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, role = EXCLUDED.role, department = EXCLUDED.department,
+      phone = EXCLUDED.phone, salary = EXCLUDED.salary, allowances = EXCLUDED.allowances, deductions = EXCLUDED.deductions,
+      leave_balance = EXCLUDED.leave_balance, hired_at = EXCLUDED.hired_at, salary_history = EXCLUDED.salary_history, updated_at = now();
+  ELSIF p_which = 'advances' THEN
+    INSERT INTO public.ns_hr_advances (id, org_id, user_id, employee_id, amount, remaining, issued_on, created_at, updated_at)
+    VALUES (v_id, p_org, p_user, NULLIF(p_data->>'employeeId',''), COALESCE(NULLIF(p_data->>'amount','')::numeric,0),
+            COALESCE(NULLIF(p_data->>'remaining','')::numeric,0), NULLIF(p_data->>'date','')::date,
+            COALESCE(p_created, now()), now())
+    ON CONFLICT (id) DO UPDATE SET employee_id = EXCLUDED.employee_id, amount = EXCLUDED.amount,
+      remaining = EXCLUDED.remaining, issued_on = EXCLUDED.issued_on, updated_at = now();
+  ELSIF p_which = 'leaves' THEN
+    INSERT INTO public.ns_hr_leaves (id, org_id, user_id, employee_id, leave_type, from_date, to_date, days, status, requested_at, approved_at, created_at, updated_at)
+    VALUES (v_id, p_org, p_user, NULLIF(p_data->>'employeeId',''), NULLIF(p_data->>'type',''),
+            NULLIF(p_data->>'from','')::date, NULLIF(p_data->>'to','')::date,
+            COALESCE(NULLIF(p_data->>'days','')::numeric,0), NULLIF(p_data->>'status',''),
+            NULLIF(p_data->>'requestedAt','')::timestamptz, NULLIF(p_data->>'approvedAt','')::timestamptz,
+            COALESCE(p_created, now()), now())
+    ON CONFLICT (id) DO UPDATE SET employee_id = EXCLUDED.employee_id, leave_type = EXCLUDED.leave_type,
+      from_date = EXCLUDED.from_date, to_date = EXCLUDED.to_date, days = EXCLUDED.days, status = EXCLUDED.status,
+      requested_at = EXCLUDED.requested_at, approved_at = EXCLUDED.approved_at, updated_at = now();
+  END IF;
+END;
+$$;
+
+
+--
+-- Name: ns_hr_unsync(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_hr_unsync() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+BEGIN
+  IF TG_TABLE_NAME = 'ns_employees' THEN DELETE FROM public.ns_hr_employees WHERE id = COALESCE(OLD.data->>'id', OLD.id);
+  ELSIF TG_TABLE_NAME = 'ns_advances' THEN DELETE FROM public.ns_hr_advances WHERE id = COALESCE(OLD.data->>'id', OLD.id);
+  ELSIF TG_TABLE_NAME = 'ns_leaves' THEN DELETE FROM public.ns_hr_leaves WHERE id = COALESCE(OLD.data->>'id', OLD.id);
+  END IF;
+  RETURN OLD;
+END; $$;
+
+
+--
+-- Name: ns_invoice_cancel(text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_invoice_cancel(p_id text, p_reason text DEFAULT NULL::text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+DECLARE v_row public.ns_invoice_docs; v_role text;
+BEGIN
+  SELECT * INTO v_row FROM public.ns_invoice_docs WHERE id = p_id FOR UPDATE;
+  IF v_row.id IS NULL THEN RETURN jsonb_build_object('ok', false, 'code', 'not_found'); END IF;
+  SELECT m.role INTO v_role FROM public.ns_members m WHERE m.org_id = v_row.org_id AND m.user_id = auth.uid();
+  IF v_role IS NULL OR v_role NOT IN ('owner','manager','accountant') THEN
+    RETURN jsonb_build_object('ok', false, 'code', 'forbidden');
+  END IF;
+  IF v_row.status = 'cancelled' THEN RETURN jsonb_build_object('ok', true, 'already', true, 'doc_no', v_row.doc_no); END IF;
+  UPDATE public.ns_invoice_docs
+     SET status = 'cancelled', cancelled_at = now(), cancel_reason = p_reason, updated_at = now()
+   WHERE id = p_id;
+  RETURN jsonb_build_object('ok', true, 'doc_no', v_row.doc_no);
+END;
+$$;
+
+
+--
+-- Name: ns_invoice_docs_no_delete(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_invoice_docs_no_delete() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+  IF OLD.doc_no IS NOT NULL THEN
+    RAISE EXCEPTION 'invoice % carries number % — cancel it, do not delete it', OLD.id, OLD.doc_no
+      USING ERRCODE = 'restrict_violation';
+  END IF;
+  RETURN OLD;
+END;
+$$;
+
+
+--
+-- Name: ns_invoice_docs_number(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_invoice_docs_number() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+BEGIN
+  IF NEW.doc_no IS NULL AND COALESCE(NEW.status, '') <> 'draft' THEN
+    NEW.doc_no := public.ns_invoice_next_no(NEW.org_id, NEW.kind, EXTRACT(YEAR FROM COALESCE(NEW.doc_date, CURRENT_DATE))::int);
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+
+--
+-- Name: ns_invoice_docs_shift_open(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_invoice_docs_shift_open() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+DECLARE v_closed text;
+BEGIN
+  IF NEW.shift_id IS NULL THEN RETURN NEW; END IF;
+  SELECT s.data->>'closedAt' INTO v_closed FROM public.ns_shifts s WHERE s.id = NEW.shift_id;
+  IF v_closed IS NOT NULL AND v_closed <> '' THEN
+    RAISE EXCEPTION 'shift % is closed — a sale cannot be added to it', NEW.shift_id
+      USING ERRCODE = 'restrict_violation';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+
+--
+-- Name: ns_invoice_next_no(text, text, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_invoice_next_no(p_org text, p_kind text, p_year integer) RETURNS text
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+DECLARE v_last integer; v_prefix text := public.ns_invoice_prefix(p_kind);
+BEGIN
+  INSERT INTO public.ns_invoice_series (org_id, kind, year, last)
+       VALUES (p_org, p_kind, p_year, 1)
+  ON CONFLICT (org_id, kind, year)
+    DO UPDATE SET last = public.ns_invoice_series.last + 1
+    RETURNING last INTO v_last;
+  RETURN v_prefix || '-' || p_year::text || '-' || lpad(v_last::text, 6, '0');
+END;
+$$;
+
+
+--
+-- Name: ns_invoice_prefix(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_invoice_prefix(p_kind text) RETURNS text
+    LANGUAGE sql IMMUTABLE
+    AS $$
+  SELECT CASE p_kind
+    WHEN 'sale' THEN 'INV'
+    WHEN 'purchase' THEN 'PUR'
+    WHEN 'sale_return' THEN 'RET'
+    WHEN 'return' THEN 'RET'
+    ELSE 'DOC' END;
+$$;
+
+
+--
+-- Name: ns_invoice_save(jsonb, uuid, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_invoice_save(p_e jsonb, p_user uuid, p_org text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+BEGIN
+  -- the id is global, so an invoice id that belongs to another company must be
+  -- refused here: the ON CONFLICT below would otherwise rewrite that row
+  IF EXISTS (SELECT 1 FROM public.ns_invoice_docs WHERE id = p_e->>'id' AND org_id <> p_org) THEN
+    RAISE EXCEPTION 'invoice % belongs to another company', p_e->>'id' USING ERRCODE = 'insufficient_privilege';
+  END IF;
+
+  INSERT INTO public.ns_invoice_docs (
+    id, org_id, user_id, kind, partner_id, branch_id, doc_date, due_date, subtotal, vat,
+    total, collected, status, note, payment_method, shift_id, work_order_id, secret, etax,
+    created_at, updated_at)
+  VALUES (
+    p_e->>'id', p_org, p_user, COALESCE(NULLIF(p_e->>'kind', ''), 'sale'),
+    NULLIF(p_e->>'partnerId', ''), NULLIF(p_e->>'branchId', ''),
+    NULLIF(p_e->>'date', '')::date, NULLIF(p_e->>'dueDate', '')::date,
+    COALESCE((p_e->>'subtotal')::numeric, 0), COALESCE((p_e->>'vat')::numeric, 0),
+    COALESCE((p_e->>'total')::numeric, 0), COALESCE((p_e->>'collected')::numeric, 0),
+    NULLIF(p_e->>'status', ''), p_e->>'note', p_e->>'paymentMethod',
+    p_e->>'shiftId', p_e->>'workOrderId', p_e->>'secret', p_e->'etax',
+    COALESCE(NULLIF(p_e->>'createdAt', '')::timestamptz, now()), now())
+  ON CONFLICT (id) DO UPDATE SET
+    kind = EXCLUDED.kind, partner_id = EXCLUDED.partner_id, branch_id = EXCLUDED.branch_id,
+    doc_date = EXCLUDED.doc_date, due_date = EXCLUDED.due_date,
+    subtotal = EXCLUDED.subtotal, vat = EXCLUDED.vat, total = EXCLUDED.total,
+    collected = EXCLUDED.collected, status = EXCLUDED.status, note = EXCLUDED.note,
+    payment_method = EXCLUDED.payment_method, shift_id = EXCLUDED.shift_id,
+    work_order_id = EXCLUDED.work_order_id,
+    -- a write that does not mention the e-invoice record must not erase it
+    secret = COALESCE(EXCLUDED.secret, public.ns_invoice_docs.secret),
+    etax = COALESCE(EXCLUDED.etax, public.ns_invoice_docs.etax),
+    updated_at = now();
+
+  -- the lines are replaced wholesale: an invoice edit is a new set of lines
+  DELETE FROM public.ns_invoice_lines WHERE invoice_id = p_e->>'id';
+  INSERT INTO public.ns_invoice_lines (
+    org_id, invoice_id, position, product_id, name, qty, price, unit, factor, base_qty, cost, labor)
+  SELECT p_org, p_e->>'id', (it.ord - 1),
+         NULLIF(it.line->>'productId', ''), COALESCE(it.line->>'name', ''),
+         COALESCE((it.line->>'qty')::numeric, 0), COALESCE((it.line->>'price')::numeric, 0),
+         it.line->>'unit', (it.line->>'factor')::numeric, (it.line->>'baseQty')::numeric,
+         (it.line->>'cost')::numeric,
+         CASE WHEN jsonb_typeof(it.line->'labor') = 'boolean' THEN (it.line->>'labor')::boolean ELSE NULL END
+  FROM jsonb_array_elements(COALESCE(p_e->'items', '[]'::jsonb)) WITH ORDINALITY AS it(line, ord);
+END;
+$$;
+
+
+--
+-- Name: ns_invoice_upsert(jsonb, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_invoice_upsert(p_e jsonb, p_org text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+DECLARE v_user uuid := auth.uid(); v_role text;
+BEGIN
+  IF v_user IS NULL THEN RETURN jsonb_build_object('ok', false, 'code', 'unauthenticated'); END IF;
+  SELECT m.role INTO v_role FROM public.ns_members m WHERE m.org_id = p_org AND m.user_id = v_user;
+  IF v_role IS NULL OR v_role NOT IN ('owner','manager','accountant','cashier','sales') THEN
+    RETURN jsonb_build_object('ok', false, 'code', 'forbidden');
+  END IF;
+  PERFORM public.ns_invoice_save(p_e, v_user, p_org);
+  RETURN jsonb_build_object('ok', true, 'id', p_e->>'id');
+END;
+$$;
+
+
+--
+-- Name: ns_join_org(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_join_org(p_code text) RETURNS text
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+DECLARE
+  v_org text; v_role text; v_user uuid := auth.uid();
+BEGIN
+  IF v_user IS NULL THEN RAISE EXCEPTION 'unauthenticated'; END IF;
+  SELECT i.org_id, i.role INTO v_org, v_role
+    FROM public.ns_invites i
+    WHERE i.code = p_code AND i.used = false
+      AND (i.expires_at IS NULL OR i.expires_at > now())
+    LIMIT 1;
+  IF v_org IS NULL THEN RAISE EXCEPTION 'كود الدعوة غير صالح أو منتهي'; END IF;
+  IF EXISTS (SELECT 1 FROM public.ns_members WHERE org_id = v_org AND user_id = v_user) THEN
+    UPDATE public.ns_invites SET used = true WHERE code = p_code;
+    RETURN v_org;
+  END IF;
+  INSERT INTO public.ns_members (id, org_id, user_id, role)
+    VALUES ('mem_' || substr(md5(random()::text), 1, 10), v_org, v_user, v_role);
+  UPDATE public.ns_invites SET used = true WHERE code = p_code;
+  RETURN v_org;
 END $$;
 
-/** Create a link: the server builds the snapshot, mints the token and returns it
- *  once. Any live link for the same document is revoked first, so a revised
- *  document never keeps an approval that was given for the old text. */
-CREATE OR REPLACE FUNCTION public.ns_share_create(p_doc_type text, p_doc_id text, p_days int DEFAULT 30)
-RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+
+--
+-- Name: ns_journal_page(integer, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_journal_page(p_offset integer DEFAULT 0, p_limit integer DEFAULT 200) RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  WITH j AS (
+    SELECT e.id, e.org_id, e.entry_date, e.note, e.source, e.ref, e.created_at
+    FROM public.ns_journal_entries e
+    WHERE e.org_id IN (SELECT public.ns_my_orgs())
+    ORDER BY e.entry_date DESC NULLS LAST, e.created_at DESC
+    LIMIT greatest(p_limit, 1) OFFSET greatest(p_offset, 0)
+  )
+  SELECT jsonb_build_object(
+    'total', (SELECT count(*) FROM public.ns_journal_entries WHERE org_id IN (SELECT public.ns_my_orgs())),
+    'rows', COALESCE((SELECT jsonb_agg(jsonb_build_object(
+        'id', j.id, 'org_id', j.org_id,
+        'data', jsonb_build_object('id', j.id, 'date', to_char(j.entry_date, 'YYYY-MM-DD'),
+                 'note', j.note, 'source', j.source, 'ref', j.ref,
+                 'lines', COALESCE((SELECT jsonb_agg(jsonb_build_object('code', l.code, 'debit', l.debit, 'credit', l.credit) ORDER BY l.position)
+                                    FROM public.ns_journal_lines l WHERE l.entry_id = j.id), '[]'::jsonb)))
+      ORDER BY j.entry_date DESC NULLS LAST, j.created_at DESC) FROM j), '[]'::jsonb)
+  );
+$$;
+
+
+--
+-- Name: ns_journal_save(jsonb, uuid, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_journal_save(p_e jsonb, p_user uuid, p_org text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM public.ns_journal_entries WHERE id = p_e->>'id' AND org_id <> p_org) THEN
+    RAISE EXCEPTION 'journal entry % belongs to another company', p_e->>'id' USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  INSERT INTO public.ns_journal_entries (id, org_id, user_id, entry_date, note, source, ref, created_at, updated_at)
+  VALUES (p_e->>'id', p_org, p_user, NULLIF(p_e->>'date', '')::date, p_e->>'note', p_e->>'source',
+          NULLIF(p_e->>'ref', ''), COALESCE(NULLIF(p_e->>'createdAt', '')::timestamptz, now()), now())
+  ON CONFLICT (id) DO UPDATE SET
+    entry_date = EXCLUDED.entry_date, note = EXCLUDED.note, source = EXCLUDED.source,
+    ref = EXCLUDED.ref, updated_at = now();
+
+  DELETE FROM public.ns_journal_lines WHERE entry_id = p_e->>'id';
+  -- the same two shapes the backfill accepts: {code, debit, credit} and the
+  -- older {a, d, c} that names its account by an alias
+  INSERT INTO public.ns_journal_lines (org_id, entry_id, position, code, debit, credit)
+  SELECT p_org, p_e->>'id', (l.ord - 1),
+         COALESCE(NULLIF(l.line->>'code', ''),
+                  CASE l.line->>'a'
+                    WHEN 'cash' THEN '1101'
+                    WHEN 'bank' THEN '1102'
+                    WHEN 'inventory' THEN '1103'
+                    WHEN 'receivable' THEN '1104'
+                    WHEN 'payable' THEN '2101'
+                    WHEN 'vat' THEN '2102'
+                    WHEN 'capital' THEN '3101'
+                    WHEN 'revenue' THEN '4101'
+                    WHEN 'sales' THEN '4101'
+                    WHEN 'cogs' THEN '5101'
+                    WHEN 'purchases' THEN '1103'
+                    WHEN 'salaries' THEN '5201'
+                    WHEN 'rent' THEN '5202'
+                    WHEN 'utilities' THEN '5203'
+                    ELSE '5204' END),
+         COALESCE((l.line->>'debit')::numeric, (l.line->>'d')::numeric, 0),
+         COALESCE((l.line->>'credit')::numeric, (l.line->>'c')::numeric, 0)
+  FROM jsonb_array_elements(COALESCE(p_e->'lines', '[]'::jsonb)) WITH ORDINALITY AS l(line, ord);
+END;
+$$;
+
+
+--
+-- Name: ns_journal_upsert(jsonb, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_journal_upsert(p_e jsonb, p_org text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+DECLARE v_user uuid := auth.uid(); v_role text;
+BEGIN
+  IF v_user IS NULL THEN RETURN jsonb_build_object('ok', false, 'code', 'unauthenticated'); END IF;
+  SELECT m.role INTO v_role FROM public.ns_members m WHERE m.org_id = p_org AND m.user_id = v_user;
+  IF v_role IS NULL OR v_role NOT IN ('owner','manager','accountant') THEN
+    RETURN jsonb_build_object('ok', false, 'code', 'forbidden');
+  END IF;
+  PERFORM public.ns_journal_save(p_e, v_user, p_org);
+  RETURN jsonb_build_object('ok', true, 'id', p_e->>'id');
+END;
+$$;
+
+
+--
+-- Name: ns_leads_crm_sync(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_leads_crm_sync() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+BEGIN PERFORM public.ns_crm_sync(NEW.org_id, NEW.user_id, NEW.data, NEW.created_at); RETURN NEW; END; $$;
+
+
+--
+-- Name: ns_leads_crm_unsync(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_leads_crm_unsync() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+BEGIN DELETE FROM public.ns_crm_leads WHERE org_id = OLD.org_id AND id = COALESCE(OLD.data->>'id', OLD.id); RETURN OLD; END; $$;
+
+
+--
+-- Name: ns_leaves_sync(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_leaves_sync() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+BEGIN PERFORM public.ns_hr_sync('leaves', NEW.org_id, NEW.user_id, NEW.data, NEW.created_at, NEW.updated_at); RETURN NEW; END; $$;
+
+
+--
+-- Name: ns_led_sync(text, uuid, jsonb, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_led_sync(p_org text, p_user uuid, p_data jsonb, p_created timestamp with time zone) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+DECLARE v_id text := COALESCE(p_data->>'id','');
+BEGIN
+  IF p_org IS NULL OR v_id = '' THEN RETURN; END IF;
+  INSERT INTO public.ns_led_accounts (id, org_id, user_id, code, name, acct_type, parent, is_group, opening, created_at, updated_at)
+  VALUES (v_id, p_org, p_user, NULLIF(p_data->>'code',''), COALESCE(p_data->>'name',''), NULLIF(p_data->>'type',''),
+          NULLIF(p_data->>'parent',''), COALESCE((p_data->>'isGroup')::boolean, false),
+          COALESCE(NULLIF(p_data->>'opening','')::numeric, 0), COALESCE(p_created, now()), now())
+  ON CONFLICT (org_id, id) DO UPDATE SET code = EXCLUDED.code, name = EXCLUDED.name, acct_type = EXCLUDED.acct_type,
+    parent = EXCLUDED.parent, is_group = EXCLUDED.is_group, opening = EXCLUDED.opening, updated_at = now();
+END; $$;
+
+
+--
+-- Name: ns_misc_row_sync(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_misc_row_sync() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+BEGIN PERFORM public.ns_misc_sync(TG_ARGV[0], NEW.org_id, NEW.user_id, NEW.data, NEW.created_at); RETURN NEW; END; $$;
+
+
+--
+-- Name: ns_misc_row_unsync(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_misc_row_unsync() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+DECLARE v_id text := COALESCE(OLD.data->>'id', OLD.id);
+BEGIN
+  IF TG_ARGV[0] = 'companySettings' THEN DELETE FROM public.ns_co_company_settings WHERE org_id = OLD.org_id AND id = v_id;
+  ELSIF TG_ARGV[0] = 'activity' THEN DELETE FROM public.ns_aud_activity WHERE org_id = OLD.org_id AND id = v_id;
+  ELSIF TG_ARGV[0] = 'workOrders' THEN DELETE FROM public.ns_wo_work_orders WHERE org_id = OLD.org_id AND id = v_id;
+  END IF;
+  RETURN OLD; END; $$;
+
+
+--
+-- Name: ns_misc_sync(text, text, uuid, jsonb, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_misc_sync(p_which text, p_org text, p_user uuid, p_data jsonb, p_created timestamp with time zone) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+DECLARE v_id text := COALESCE(p_data->>'id','');
+BEGIN
+  IF p_org IS NULL OR v_id = '' THEN RETURN; END IF;
+  IF p_which = 'companySettings' THEN
+    INSERT INTO public.ns_co_company_settings (id, org_id, user_id, po_approval_limit, created_at, updated_at)
+    VALUES (v_id, p_org, p_user, NULLIF(p_data->>'poApprovalLimit','')::numeric, COALESCE(p_created, now()), now())
+    ON CONFLICT (org_id, id) DO UPDATE SET po_approval_limit = EXCLUDED.po_approval_limit, updated_at = now();
+  ELSIF p_which = 'activity' THEN
+    INSERT INTO public.ns_aud_activity (id, org_id, user_id, at, actor, kind, ref, text, month, total, doc, doc_type,
+        revision, client_ip, user_agent, created_at)
+    VALUES (v_id, p_org, p_user, NULLIF(p_data->>'at','')::timestamptz, NULLIF(p_data->>'by',''), NULLIF(p_data->>'kind',''),
+        NULLIF(p_data->>'ref',''), NULLIF(p_data->>'text',''), NULLIF(p_data->>'month',''),
+        NULLIF(p_data->>'total','')::numeric, NULLIF(p_data->>'doc',''), NULLIF(p_data->>'doc_type',''),
+        NULLIF(p_data->>'revision','')::int, NULLIF(p_data->>'client_ip',''), NULLIF(p_data->>'user_agent',''),
+        COALESCE(p_created, now()))
+    ON CONFLICT (org_id, id) DO UPDATE SET at = EXCLUDED.at, actor = EXCLUDED.actor, kind = EXCLUDED.kind,
+      ref = EXCLUDED.ref, text = EXCLUDED.text, month = EXCLUDED.month, total = EXCLUDED.total, doc = EXCLUDED.doc,
+      doc_type = EXCLUDED.doc_type, revision = EXCLUDED.revision, client_ip = EXCLUDED.client_ip,
+      user_agent = EXCLUDED.user_agent;
+  ELSIF p_which = 'workOrders' THEN
+    INSERT INTO public.ns_wo_work_orders (id, org_id, user_id, number, customer_id, technician, description, status,
+        due_date, delivered_at, parts, labor, subtotal, vat, total, invoice_id, created_at, updated_at)
+    VALUES (v_id, p_org, p_user, NULLIF(p_data->>'number',''), NULLIF(p_data->>'customerId',''),
+        NULLIF(p_data->>'technician',''), NULLIF(p_data->>'description',''), NULLIF(p_data->>'status',''),
+        NULLIF(p_data->>'dueDate','')::date, NULLIF(p_data->>'deliveredAt','')::timestamptz,
+        COALESCE(p_data->'parts','[]'::jsonb), COALESCE(p_data->'labor','[]'::jsonb),
+        COALESCE(NULLIF(p_data->>'subtotal','')::numeric,0), COALESCE(NULLIF(p_data->>'vat','')::numeric,0),
+        COALESCE(NULLIF(p_data->>'total','')::numeric,0), NULLIF(p_data->>'invoiceId',''),
+        COALESCE(p_created, now()), now())
+    ON CONFLICT (org_id, id) DO UPDATE SET number = EXCLUDED.number, customer_id = EXCLUDED.customer_id,
+      technician = EXCLUDED.technician, description = EXCLUDED.description, status = EXCLUDED.status,
+      due_date = EXCLUDED.due_date, delivered_at = EXCLUDED.delivered_at, parts = EXCLUDED.parts, labor = EXCLUDED.labor,
+      subtotal = EXCLUDED.subtotal, vat = EXCLUDED.vat, total = EXCLUDED.total, invoice_id = EXCLUDED.invoice_id,
+      updated_at = now();
+  END IF;
+END; $$;
+
+
+--
+-- Name: ns_my_orgs(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_my_orgs() RETURNS SETOF text
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  SELECT org_id FROM public.ns_members WHERE user_id = auth.uid()
+$$;
+
+
+--
+-- Name: ns_notifications_unread(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_notifications_unread() RETURNS integer
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  SELECT count(*)::int FROM public.ns_biz_notifications n
+  WHERE n.org_id IN (SELECT public.ns_my_orgs()) AND n.read = false;
+$$;
+
+
+--
+-- Name: ns_op_row_sync(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_op_row_sync() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+BEGIN
+  PERFORM public.ns_op_sync(TG_ARGV[0], NEW.org_id, NEW.user_id, NEW.data, NEW.created_at); RETURN NEW; END; $$;
+
+
+--
+-- Name: ns_op_row_unsync(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_op_row_unsync() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+BEGIN
+  IF TG_ARGV[0] = 'branches' THEN DELETE FROM public.ns_op_branches WHERE org_id = OLD.org_id AND id = COALESCE(OLD.data->>'id', OLD.id);
+  ELSIF TG_ARGV[0] = 'shifts' THEN DELETE FROM public.ns_op_shifts WHERE id = COALESCE(OLD.data->>'id', OLD.id);
+  END IF;
+  RETURN OLD; END; $$;
+
+
+--
+-- Name: ns_op_sync(text, text, uuid, jsonb, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_op_sync(p_which text, p_org text, p_user uuid, p_data jsonb, p_created timestamp with time zone) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+DECLARE v_id text := COALESCE(p_data->>'id','');
+BEGIN
+  IF p_org IS NULL OR v_id = '' THEN RETURN; END IF;
+  IF p_which = 'branches' THEN
+    INSERT INTO public.ns_op_branches (id, org_id, user_id, name, address, created_at, updated_at)
+    VALUES (v_id, p_org, p_user, COALESCE(p_data->>'name',''), NULLIF(p_data->>'address',''), COALESCE(p_created, now()), now())
+    ON CONFLICT (org_id, id) DO UPDATE SET name = EXCLUDED.name, address = EXCLUDED.address, updated_at = now();
+  ELSIF p_which = 'shifts' THEN
+    INSERT INTO public.ns_op_shifts (id, org_id, user_id, opened_at, closed_at, opening_cash, counted_cash,
+        expected_cash, cash_diff, sales_count, sales_total, created_at, updated_at)
+    VALUES (v_id, p_org, p_user, NULLIF(p_data->>'openedAt','')::timestamptz, NULLIF(p_data->>'closedAt','')::timestamptz,
+        COALESCE(NULLIF(p_data->>'openingCash','')::numeric,0), NULLIF(p_data->>'countedCash','')::numeric,
+        NULLIF(p_data->>'expectedCash','')::numeric, NULLIF(p_data->>'diff','')::numeric,
+        NULLIF(p_data->>'salesCount','')::int, NULLIF(p_data->>'salesTotal','')::numeric,
+        COALESCE(p_created, now()), now())
+    ON CONFLICT (id) DO UPDATE SET opened_at = EXCLUDED.opened_at, closed_at = EXCLUDED.closed_at,
+      opening_cash = EXCLUDED.opening_cash, counted_cash = EXCLUDED.counted_cash, expected_cash = EXCLUDED.expected_cash,
+      cash_diff = EXCLUDED.cash_diff, sales_count = EXCLUDED.sales_count, sales_total = EXCLUDED.sales_total, updated_at = now();
+  END IF;
+END; $$;
+
+
+--
+-- Name: ns_orgs_with_roles(text[]); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_orgs_with_roles(p_roles text[]) RETURNS SETOF text
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  SELECT org_id FROM public.ns_members WHERE user_id = auth.uid() AND role = ANY(p_roles)
+$$;
+
+
+--
+-- Name: ns_partner_list(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_partner_list(p_search text DEFAULT NULL::text) RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  SELECT COALESCE(jsonb_agg(jsonb_build_object(
+      'id', p.id, 'name', p.name, 'type', p.type, 'phone', p.phone, 'email', p.email,
+      'address', p.address, 'paymentTerms', p.payment_terms, 'notes', p.notes,
+      'salesTotal', COALESCE((SELECT SUM(d.total) FROM public.ns_invoice_docs d
+                              WHERE d.partner_id = p.id AND d.kind = 'sale' AND COALESCE(d.status,'') <> 'cancelled'), 0),
+      'outstanding', COALESCE((SELECT SUM(d.total - d.collected) FROM public.ns_invoice_docs d
+                              WHERE d.partner_id = p.id AND d.kind = 'sale' AND COALESCE(d.status,'') <> 'cancelled'
+                                AND d.total - d.collected > 0), 0)
+    ) ORDER BY p.name), '[]'::jsonb)
+  FROM public.ns_business_partners p
+  WHERE p.org_id IN (SELECT public.ns_my_orgs())
+    AND (p_search IS NULL OR p_search = '' OR p.name ILIKE '%' || p_search || '%' OR p.phone ILIKE '%' || p_search || '%');
+$$;
+
+
+--
+-- Name: ns_partner_totals(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_partner_totals(p_partner_id text) RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  WITH d AS (
+    SELECT * FROM public.ns_invoice_docs
+    WHERE partner_id = p_partner_id
+      AND org_id IN (SELECT public.ns_my_orgs())
+      AND COALESCE(status, '') <> 'cancelled'
+  )
+  SELECT jsonb_build_object(
+    'sales_total', COALESCE((SELECT SUM(total) FROM d WHERE kind = 'sale'), 0),
+    'sales_count', (SELECT count(*) FROM d WHERE kind = 'sale'),
+    'purchases_total', COALESCE((SELECT SUM(total) FROM d WHERE kind = 'purchase'), 0),
+    'purchases_count', (SELECT count(*) FROM d WHERE kind = 'purchase'),
+    'outstanding', COALESCE((SELECT SUM(total - collected) FROM d
+                              WHERE kind = 'sale' AND total - collected > 0), 0),
+    'unpaid_count', (SELECT count(*) FROM d WHERE kind = 'sale' AND status = 'unpaid'),
+    'last_sale', (SELECT max(doc_date) FROM d WHERE kind = 'sale')
+  );
+$$;
+
+
+--
+-- Name: ns_partners_sync(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_partners_sync() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+BEGIN
+  IF NEW.org_id IS NULL THEN RETURN NEW; END IF;
+  INSERT INTO public.ns_business_partners (id, org_id, user_id, name, type, phone, email, address, payment_terms, notes, created_at, updated_at)
+  VALUES (COALESCE(NEW.data->>'id', NEW.id), NEW.org_id, NEW.user_id, COALESCE(NEW.data->>'name', ''),
+          NULLIF(NEW.data->>'type', ''), NULLIF(NEW.data->>'phone', ''), NULLIF(NEW.data->>'email', ''),
+          NULLIF(NEW.data->>'address', ''),
+          COALESCE(NULLIF(NEW.data->>'paymentTerms', '')::int, NULLIF(NEW.data->>'terms', '')::int),
+          NULLIF(NEW.data->>'notes', ''),
+          COALESCE(NULLIF(NEW.data->>'createdAt', '')::timestamptz, NEW.created_at, now()), now())
+  ON CONFLICT (id) DO UPDATE SET
+    name = EXCLUDED.name, type = EXCLUDED.type, phone = EXCLUDED.phone, email = EXCLUDED.email,
+    address = EXCLUDED.address, payment_terms = EXCLUDED.payment_terms, notes = EXCLUDED.notes,
+    updated_at = now();
+  RETURN NEW;
+END;
+$$;
+
+
+--
+-- Name: ns_payroll_runs_sync(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_payroll_runs_sync() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+BEGIN PERFORM public.ns_hr_payroll_sync(NEW.org_id, NEW.user_id, NEW.data, NEW.created_at); RETURN NEW; END; $$;
+
+
+--
+-- Name: ns_payroll_runs_unsync(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_payroll_runs_unsync() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+BEGIN DELETE FROM public.ns_hr_payroll_runs WHERE id = COALESCE(OLD.data->>'id', OLD.id); RETURN OLD; END; $$;
+
+
+--
+-- Name: ns_pre_request(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_pre_request() RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    AS $$
+DECLARE claims jsonb;
+BEGIN
+  claims := coalesce(nullif(current_setting('request.jwt.claims', true), '')::jsonb, '{}'::jsonb);
+  -- the two variables a legacy app's policies expect, set for this transaction only
+  PERFORM set_config('app.current_user_id', coalesce(claims->>'sub', ''), true);
+  PERFORM set_config('app.is_admin', coalesce(claims->>'is_admin', 'false'), true);
+END $$;
+
+
+--
+-- Name: ns_product_stock_apply(text, text, text, numeric); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_product_stock_apply(p_org text, p_product text, p_branch text, p_qty numeric) RETURNS void
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  INSERT INTO public.ns_product_stock (org_id, product_id, branch_id, qty)
+  VALUES (p_org, p_product, COALESCE(p_branch, 'main'), p_qty)
+  ON CONFLICT (product_id, branch_id) DO UPDATE SET qty = EXCLUDED.qty, updated_at = now();
+$$;
+
+
+--
+-- Name: ns_products_sync_catalog(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_products_sync_catalog() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+BEGIN
+  IF NEW.org_id IS NULL THEN RETURN NEW; END IF;
+  INSERT INTO public.ns_catalog_products (id, org_id, user_id, sku, name, category, unit, pack_unit, barcode, cost, price, min_stock, created_at, updated_at)
+  VALUES (COALESCE(NEW.data->>'id', NEW.id), NEW.org_id, NEW.user_id,
+          NULLIF(NEW.data->>'sku', ''), COALESCE(NEW.data->>'name', ''),
+          NULLIF(NEW.data->>'category', ''), NULLIF(NEW.data->>'unit', ''), NULLIF(NEW.data->>'packUnit', ''),
+          NULLIF(NEW.data->>'barcode', ''),
+          COALESCE(NULLIF(NEW.data->>'cost', '')::numeric, 0),
+          COALESCE(NULLIF(NEW.data->>'price', '')::numeric, 0),
+          COALESCE(NULLIF(NEW.data->>'minStock', '')::numeric, 0),
+          COALESCE(NULLIF(NEW.data->>'createdAt', '')::timestamptz, NEW.created_at, now()),
+          now())
+  ON CONFLICT (id) DO UPDATE SET
+    sku = EXCLUDED.sku, name = EXCLUDED.name, category = EXCLUDED.category, unit = EXCLUDED.unit,
+    pack_unit = EXCLUDED.pack_unit, barcode = EXCLUDED.barcode, cost = EXCLUDED.cost,
+    price = EXCLUDED.price, min_stock = EXCLUDED.min_stock, updated_at = now();
+  RETURN NEW;
+END;
+$$;
+
+
+--
+-- Name: ns_products_sync_stock(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_products_sync_stock() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+DECLARE bs record;
+BEGIN
+  -- a row with no company is a legacy global product: it has no tenant to
+  -- write stock rows for
+  IF NEW.org_id IS NULL THEN RETURN NEW; END IF;
+  IF NEW.data ? 'branchStock' THEN
+    FOR bs IN SELECT * FROM jsonb_each_text(NEW.data->'branchStock') AS x(k, v) LOOP
+      PERFORM public.ns_product_stock_apply(NEW.org_id, COALESCE(NEW.data->>'id', NEW.id), bs.k, COALESCE(NULLIF(bs.v, '')::numeric, 0));
+    END LOOP;
+  ELSE
+    PERFORM public.ns_product_stock_apply(NEW.org_id, COALESCE(NEW.data->>'id', NEW.id), 'main', COALESCE(NULLIF(NEW.data->>'stock', '')::numeric, 0));
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+
+--
+-- Name: ns_purchase_orders_sync(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_purchase_orders_sync() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+BEGIN
+  IF NEW.org_id IS NULL THEN RETURN NEW; END IF;
+  INSERT INTO public.ns_purchase_order_docs (id, org_id, user_id, order_no, supplier_id, status, ordered_on, expected_on, total, notes, approved_by, created_at, updated_at)
+  VALUES (COALESCE(NEW.data->>'id', NEW.id), NEW.org_id, NEW.user_id,
+          NULLIF(NEW.data->>'number', ''), NULLIF(NEW.data->>'supplierId', ''), NULLIF(NEW.data->>'status', ''),
+          NULLIF(NEW.data->>'date', '')::date, NULLIF(NEW.data->>'expectedDate', '')::date,
+          COALESCE(NULLIF(NEW.data->>'total', '')::numeric, 0), NULLIF(NEW.data->>'notes', ''),
+          NULLIF(NEW.data->>'approvedBy', ''),
+          COALESCE(NULLIF(NEW.data->>'createdAt', '')::timestamptz, NEW.created_at, now()), now())
+  ON CONFLICT (id) DO UPDATE SET
+    order_no = EXCLUDED.order_no, supplier_id = EXCLUDED.supplier_id, status = EXCLUDED.status,
+    ordered_on = EXCLUDED.ordered_on, expected_on = EXCLUDED.expected_on, total = EXCLUDED.total,
+    notes = EXCLUDED.notes, approved_by = EXCLUDED.approved_by, updated_at = now();
+
+  DELETE FROM public.ns_purchase_order_lines WHERE order_id = COALESCE(NEW.data->>'id', NEW.id);
+  INSERT INTO public.ns_purchase_order_lines (org_id, order_id, position, product_id, name, qty, cost, unit, factor, base_qty)
+  SELECT NEW.org_id, COALESCE(NEW.data->>'id', NEW.id), (l.ord - 1), NULLIF(l.line->>'productId', ''),
+         COALESCE(l.line->>'name', ''), COALESCE(NULLIF(l.line->>'qty', '')::numeric, 0),
+         COALESCE(NULLIF(l.line->>'cost', '')::numeric, 0), NULLIF(l.line->>'unit', ''),
+         NULLIF(l.line->>'factor', '')::numeric, NULLIF(l.line->>'baseQty', '')::numeric
+  FROM jsonb_array_elements(COALESCE(NEW.data->'items', '[]'::jsonb)) WITH ORDINALITY AS l(line, ord);
+  RETURN NEW;
+END;
+$$;
+
+
+--
+-- Name: ns_quotation_create(text, text, jsonb, text, numeric); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_quotation_create(p_org text, p_customer text, p_items jsonb, p_service_request text DEFAULT NULL::text, p_vat numeric DEFAULT 14) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+DECLARE
+  v_uid uuid := auth.uid();
+  v_role text;
+  v_sub numeric := 0;
+  v_tax numeric;
+  v_total numeric;
+  v_ref text;
+  v_id uuid;
+  v_row public.ns_quotations;
+  it jsonb;
+BEGIN
+  IF v_uid IS NULL THEN RETURN jsonb_build_object('ok', false, 'code', 'unauthorized'); END IF;
+  SELECT m.role INTO v_role FROM public.ns_members m WHERE m.org_id = p_org AND m.user_id = v_uid;
+  IF v_role IS NULL OR v_role NOT IN ('owner','manager','admin') THEN
+    RETURN jsonb_build_object('ok', false, 'code', 'staff_only');
+  END IF;
+  IF p_items IS NULL OR jsonb_array_length(p_items) = 0 THEN
+    RETURN jsonb_build_object('ok', false, 'code', 'no_items');
+  END IF;
+
+  FOR it IN SELECT * FROM jsonb_array_elements(p_items) LOOP
+    v_sub := v_sub + (COALESCE((it->>'qty')::numeric, 0) * COALESCE((it->>'price')::numeric, 0));
+  END LOOP;
+  v_sub := round(v_sub, 2);
+  v_tax := round(v_sub * COALESCE(p_vat, 14) / 100, 2);
+  v_total := round(v_sub + v_tax, 2);
+
+  -- QTN- plus six characters, unique per company
+  LOOP
+    v_ref := 'QTN-' || upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 6));
+    EXIT WHEN NOT EXISTS (SELECT 1 FROM public.ns_quotations q WHERE q.org_id = p_org AND q.reference = v_ref);
+  END LOOP;
+
+  INSERT INTO public.ns_quotations
+    (org_id, created_by_user_id, owner_user_id, owner_name, reference, service_request_id,
+     items, subtotal, tax_rate, tax_amount, total, currency, status, revision, history)
+  VALUES
+    (p_org, v_uid, v_uid, p_customer, v_ref, NULLIF(p_service_request, '')::uuid,
+     p_items, v_sub, COALESCE(p_vat, 14), v_tax, v_total, 'ج.م', 'draft', 1,
+     jsonb_build_array(jsonb_build_object('at', now(), 'what', 'created', 'by', v_role)))
+  RETURNING * INTO v_row;
+
+  RETURN jsonb_build_object('ok', true, 'quotation', to_jsonb(v_row));
+END $$;
+
+
+--
+-- Name: ns_run_reminders(date); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_run_reminders(p_today date DEFAULT CURRENT_DATE) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+DECLARE
+  r record; v_n int := 0; v_days int; v_kind text; v_title text; v_body text;
+BEGIN
+  FOR r IN
+    SELECT i.org_id, i.id, i.doc_no, i.total, p.data->>'name' AS customer,
+           COALESCE(i.due_date, i.doc_date + 14) AS due
+    FROM public.ns_invoice_docs i
+    LEFT JOIN public.ns_partners p
+      ON p.org_id = i.org_id AND p.data->>'id' = i.partner_id
+    WHERE i.kind = 'sale'
+      AND COALESCE(i.status,'') NOT IN ('paid','returned','cancelled')
+      AND i.total > 0
+      AND (i.total - i.collected) > 0
+  LOOP
+    v_days := r.due - p_today;
+    IF v_days BETWEEN 0 AND 3 THEN v_kind := 'due_soon';
+    ELSIF v_days < 0 THEN v_kind := 'overdue';
+    ELSE CONTINUE;
+    END IF;
+
+    INSERT INTO public.ns_reminders (id, org_id, invoice_id, kind, due_date, run_for)
+    VALUES ('rem_' || encode(gen_random_bytes(8),'hex'), r.org_id, r.id, v_kind, r.due, p_today)
+    ON CONFLICT (org_id, invoice_id, kind, run_for) DO NOTHING;
+    CONTINUE WHEN NOT FOUND;
+
+    v_n := v_n + 1;
+    v_title := CASE WHEN v_kind = 'due_soon' THEN 'فاتورة مستحقة قريبًا' ELSE 'فاتورة متأخرة' END;
+    -- the customer and the amount, not an internal id
+    v_body := COALESCE('«' || r.customer || '» ', '')
+              || 'فاتورة ' || COALESCE(r.doc_no || ' ', '') || 'بمبلغ ' || to_char(r.total, 'FM999G999G999G999')
+              || CASE WHEN v_kind = 'due_soon'
+                      THEN ' مستحقة في ' || r.due::text
+                      ELSE ' متأخرة ' || abs(v_days)::text || ' يوم' END;
+
+    -- notifications live in the ported table now, as columns
+    INSERT INTO public.ns_biz_notifications (org_id, owner_user_id, created_by_user_id, title, message, type, read)
+    SELECT r.org_id, m.user_id, m.user_id, v_title, v_body, 'invoice_reminder', false
+    FROM public.ns_members m
+    WHERE m.org_id = r.org_id AND m.role IN ('owner','manager');
+  END LOOP;
+
+  RETURN jsonb_build_object('ok', true, 'created', v_n, 'run_for', p_today);
+END $$;
+
+
+--
+-- Name: ns_schema_version(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_schema_version() RETURNS text
+    LANGUAGE sql IMMUTABLE
+    AS $$ SELECT '2026-12-12.1'::text $$;
+
+
+--
+-- Name: ns_share_approve(text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_share_approve(p_token text, p_name text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+DECLARE v_row public.ns_share_links;
+BEGIN
+  IF p_name IS NULL OR length(btrim(p_name)) < 2 THEN
+    RETURN jsonb_build_object('ok', false, 'code', 'name_required');
+  END IF;
+  SELECT * INTO v_row FROM public.ns_share_links
+    WHERE token_hash = encode(digest(p_token, 'sha256'), 'hex')
+      AND revoked_at IS NULL AND expires_at > now();
+  IF v_row.id IS NULL THEN RETURN jsonb_build_object('ok', false, 'code', 'not_found'); END IF;
+
+  INSERT INTO public.ns_share_approvals (id, link_id, org_id, viewer_name, revision)
+  VALUES ('apr_' || encode(gen_random_bytes(8), 'hex'), v_row.id, v_row.org_id, btrim(p_name), v_row.revision);
+
+  INSERT INTO public.ns_activity (id, org_id, user_id, data)
+  VALUES ('act_' || encode(gen_random_bytes(8), 'hex'), v_row.org_id, NULL,
+          jsonb_build_object(
+            'kind','share.approve','ref',v_row.id,'doc',v_row.doc_id,'doc_type',v_row.doc_type,
+            'revision',v_row.revision,'by',btrim(p_name),'at',now(),
+            'client_ip', COALESCE(nullif(current_setting('request.headers', true), '')::jsonb->>'x-forwarded-for', ''),
+            'user_agent', COALESCE(nullif(current_setting('request.headers', true), '')::jsonb->>'user-agent', '')
+          ));
+
+  RETURN jsonb_build_object('ok', true, 'revision', v_row.revision, 'document', v_row.snapshot,
+                            'approval', jsonb_build_object('name', btrim(p_name), 'revision', v_row.revision));
+END $$;
+
+
+--
+-- Name: ns_share_create(text, text, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_share_create(p_doc_type text, p_doc_id text, p_days integer DEFAULT 30) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
 DECLARE
   v_user uuid := auth.uid();
   v_org text;
@@ -852,9 +1474,15 @@ BEGIN
   RETURN jsonb_build_object('ok', true, 'token', v_token, 'link_id', v_id);
 END $$;
 
-/** The public door. One token in, one frozen document out. */
-CREATE OR REPLACE FUNCTION public.ns_share_get(p_token text)
-RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+
+--
+-- Name: ns_share_get(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_share_get(p_token text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
 DECLARE v_row public.ns_share_links; v_appr jsonb;
 BEGIN
   IF p_token IS NULL OR length(p_token) < 32 THEN
@@ -895,10 +1523,15 @@ BEGIN
                             'document', v_row.snapshot, 'approval', v_appr);
 END $$;
 
-/** What a link is, without the document: enough for the page to say who it is
- *  from, which revision, and whether somebody already approved it. */
-CREATE OR REPLACE FUNCTION public.ns_share_peek(p_token text)
-RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+
+--
+-- Name: ns_share_peek(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_share_peek(p_token text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
 DECLARE v_row public.ns_share_links; v_appr jsonb;
 BEGIN
   IF p_token IS NULL OR length(p_token) < 32 THEN
@@ -931,39 +1564,15 @@ BEGIN
                             'approval', v_appr);
 END $$;
 
-/** The viewer gives their name before they can read it; the approval is recorded
- *  against the revision they were shown. */
-CREATE OR REPLACE FUNCTION public.ns_share_approve(p_token text, p_name text)
-RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
-DECLARE v_row public.ns_share_links;
-BEGIN
-  IF p_name IS NULL OR length(btrim(p_name)) < 2 THEN
-    RETURN jsonb_build_object('ok', false, 'code', 'name_required');
-  END IF;
-  SELECT * INTO v_row FROM public.ns_share_links
-    WHERE token_hash = encode(digest(p_token, 'sha256'), 'hex')
-      AND revoked_at IS NULL AND expires_at > now();
-  IF v_row.id IS NULL THEN RETURN jsonb_build_object('ok', false, 'code', 'not_found'); END IF;
 
-  INSERT INTO public.ns_share_approvals (id, link_id, org_id, viewer_name, revision)
-  VALUES ('apr_' || encode(gen_random_bytes(8), 'hex'), v_row.id, v_row.org_id, btrim(p_name), v_row.revision);
+--
+-- Name: ns_share_revoke(text); Type: FUNCTION; Schema: public; Owner: -
+--
 
-  INSERT INTO public.ns_activity (id, org_id, user_id, data)
-  VALUES ('act_' || encode(gen_random_bytes(8), 'hex'), v_row.org_id, NULL,
-          jsonb_build_object(
-            'kind','share.approve','ref',v_row.id,'doc',v_row.doc_id,'doc_type',v_row.doc_type,
-            'revision',v_row.revision,'by',btrim(p_name),'at',now(),
-            'client_ip', COALESCE(nullif(current_setting('request.headers', true), '')::jsonb->>'x-forwarded-for', ''),
-            'user_agent', COALESCE(nullif(current_setting('request.headers', true), '')::jsonb->>'user-agent', '')
-          ));
-
-  RETURN jsonb_build_object('ok', true, 'revision', v_row.revision, 'document', v_row.snapshot,
-                            'approval', jsonb_build_object('name', btrim(p_name), 'revision', v_row.revision));
-END $$;
-
-/** Revoke one link, or every live link of the caller's company (kill switch). */
-CREATE OR REPLACE FUNCTION public.ns_share_revoke(p_link_id text DEFAULT NULL)
-RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+CREATE FUNCTION public.ns_share_revoke(p_link_id text DEFAULT NULL::text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
 DECLARE v_user uuid := auth.uid(); v_org text; v_n int;
 BEGIN
   IF v_user IS NULL THEN RETURN jsonb_build_object('ok', false, 'code', 'no_session'); END IF;
@@ -980,1215 +1589,201 @@ BEGIN
   RETURN jsonb_build_object('ok', true, 'revoked', v_n);
 END $$;
 
-REVOKE ALL ON FUNCTION public.ns_share_get(text) FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.ns_share_peek(text) FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.ns_share_approve(text, text) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.ns_share_peek(text) TO anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.ns_share_get(text) TO anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.ns_share_approve(text, text) TO anon, authenticated;
-REVOKE ALL ON FUNCTION public.ns_share_create(text, text, int) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.ns_share_create(text, text, int) TO authenticated;
-REVOKE ALL ON FUNCTION public.ns_share_revoke(text) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.ns_share_revoke(text) TO authenticated;
 
--- =============================================================================
--- 9) reminders — a real scheduler, not a screen that runs when it is opened
--- =============================================================================
-CREATE TABLE IF NOT EXISTS public.ns_reminders (
-  id text PRIMARY KEY,
-  org_id text NOT NULL,
-  invoice_id text NOT NULL,
-  kind text NOT NULL CHECK (kind IN ('due_soon','overdue')),
-  due_date date,
-  run_for date NOT NULL,
-  created_at timestamptz DEFAULT now(),
-  UNIQUE (org_id, invoice_id, kind, run_for)
-);
--- a reminder can be put off or dealt with; both are recorded, never deleted
-ALTER TABLE public.ns_reminders ADD COLUMN IF NOT EXISTS snoozed_until date;
-ALTER TABLE public.ns_reminders ADD COLUMN IF NOT EXISTS done_at timestamptz;
-ALTER TABLE public.ns_reminders ENABLE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS ns_select ON public.ns_reminders;
-CREATE POLICY ns_select ON public.ns_reminders FOR SELECT USING (org_id IN (SELECT public.ns_my_orgs()));
-DROP POLICY IF EXISTS ns_update ON public.ns_reminders;
-CREATE POLICY ns_update ON public.ns_reminders FOR UPDATE
-  USING (org_id IN (SELECT public.ns_my_orgs()))
-  WITH CHECK (org_id IN (SELECT public.ns_my_orgs()));
-GRANT SELECT, UPDATE ON public.ns_reminders TO authenticated;
+--
+-- Name: ns_share_snapshot(text, jsonb, text); Type: FUNCTION; Schema: public; Owner: -
+--
 
-/** One pass of the reminder job. Idempotent per day: running it twice on the
- *  same day writes one reminder per invoice, never two. Callable by the cron
- *  container (service role) and safe to call by hand. */
-CREATE OR REPLACE FUNCTION public.ns_run_reminders(p_today date DEFAULT CURRENT_DATE)
-RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+CREATE FUNCTION public.ns_share_snapshot(p_doc_type text, p_doc jsonb, p_org text) RETURNS jsonb
+    LANGUAGE plpgsql STABLE
+    AS $$
 DECLARE
-  r record; v_n int := 0; v_days int; v_kind text; v_title text; v_body text;
+  v_company text;
+  v_customer text;
+  v_items jsonb;
 BEGIN
-  FOR r IN
-    SELECT i.org_id, i.id, i.doc_no, i.total, p.data->>'name' AS customer,
-           COALESCE(i.due_date, i.doc_date + 14) AS due
-    FROM public.ns_invoice_docs i
-    LEFT JOIN public.ns_partners p
-      ON p.org_id = i.org_id AND p.data->>'id' = i.partner_id
-    WHERE i.kind = 'sale'
-      AND COALESCE(i.status,'') NOT IN ('paid','returned','cancelled')
-      AND i.total > 0
-      AND (i.total - i.collected) > 0
-  LOOP
-    v_days := r.due - p_today;
-    IF v_days BETWEEN 0 AND 3 THEN v_kind := 'due_soon';
-    ELSIF v_days < 0 THEN v_kind := 'overdue';
-    ELSE CONTINUE;
-    END IF;
+  SELECT name INTO v_company FROM public.ns_orgs WHERE id = p_org;
+  SELECT data->>'name' INTO v_customer FROM public.ns_partners WHERE id = p_doc->>'partnerId';
 
-    INSERT INTO public.ns_reminders (id, org_id, invoice_id, kind, due_date, run_for)
-    VALUES ('rem_' || encode(gen_random_bytes(8),'hex'), r.org_id, r.id, v_kind, r.due, p_today)
-    ON CONFLICT (org_id, invoice_id, kind, run_for) DO NOTHING;
-    CONTINUE WHEN NOT FOUND;
+  SELECT COALESCE(jsonb_agg(jsonb_build_object(
+           'name', it->>'name',
+           'qty', (it->>'qty')::numeric,
+           'unit', it->>'unit',
+           'price', (it->>'price')::numeric,
+           'amount', round(((it->>'qty')::numeric * (it->>'price')::numeric)::numeric, 2)
+         )), '[]'::jsonb)
+    INTO v_items
+    FROM jsonb_array_elements(COALESCE(p_doc->'items', '[]'::jsonb)) it;
 
-    v_n := v_n + 1;
-    v_title := CASE WHEN v_kind = 'due_soon' THEN 'فاتورة مستحقة قريبًا' ELSE 'فاتورة متأخرة' END;
-    -- the customer and the amount, not an internal id
-    v_body := COALESCE('«' || r.customer || '» ', '')
-              || 'فاتورة ' || COALESCE(r.doc_no || ' ', '') || 'بمبلغ ' || to_char(r.total, 'FM999G999G999G999')
-              || CASE WHEN v_kind = 'due_soon'
-                      THEN ' مستحقة في ' || r.due::text
-                      ELSE ' متأخرة ' || abs(v_days)::text || ' يوم' END;
-
-    -- notifications live in the ported table now, as columns
-    INSERT INTO public.ns_biz_notifications (org_id, owner_user_id, created_by_user_id, title, message, type, read)
-    SELECT r.org_id, m.user_id, m.user_id, v_title, v_body, 'invoice_reminder', false
-    FROM public.ns_members m
-    WHERE m.org_id = r.org_id AND m.role IN ('owner','manager');
-  END LOOP;
-
-  RETURN jsonb_build_object('ok', true, 'created', v_n, 'run_for', p_today);
-END $$;
-
-REVOKE ALL ON FUNCTION public.ns_run_reminders(date) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.ns_run_reminders(date) TO authenticated;
-
--- =============================================================================
--- 10) files — the row for a stored object. The bytes live in the bucket; this
---     table is what the app reads, and RLS keeps one company's rows invisible
---     to another. The size check repeats the cap the upload service enforces.
--- =============================================================================
-CREATE TABLE IF NOT EXISTS public.ns_files (
-  id text PRIMARY KEY,
-  org_id text NOT NULL,
-  user_id uuid,
-  key text NOT NULL,
-  filename text NOT NULL,
-  mime text,
-  size bigint NOT NULL CHECK (size > 0 AND size <= 10485760),
-  data jsonb NOT NULL DEFAULT '{}'::jsonb,
-  created_at timestamptz DEFAULT now()
-);
-CREATE INDEX IF NOT EXISTS ns_files_org ON public.ns_files (org_id, created_at DESC);
-ALTER TABLE public.ns_files ENABLE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS ns_select ON public.ns_files;
-DROP POLICY IF EXISTS ns_insert ON public.ns_files;
-DROP POLICY IF EXISTS ns_delete ON public.ns_files;
-CREATE POLICY ns_select ON public.ns_files FOR SELECT USING (org_id IN (SELECT public.ns_my_orgs()));
-CREATE POLICY ns_insert ON public.ns_files FOR INSERT WITH CHECK (org_id IN (SELECT public.ns_my_orgs()));
-CREATE POLICY ns_delete ON public.ns_files FOR DELETE USING (org_id IN (SELECT public.ns_my_orgs()));
-GRANT SELECT, INSERT, DELETE ON public.ns_files TO authenticated;
-
--- =============================================================================
--- 11) the ported business tables (projects, quotations, services,
---     subscriptions, workflows, approvals, audit, integrations) — see
---     docs/merge/port/ for the column map and what changed.
--- =============================================================================
--- Madar business app -> Madar Suite: the data half, adapted to this schema.
---
--- Adapted from the port handed over on 2026-12-11 (001_tables.sql, 002_rls.sql).
--- Three changes were forced by this schema; nothing else was touched:
---
--- 1. org_id is TEXT here, not uuid. The Suite's orgs are text ids ('org_...'),
---    so a uuid column would never match ns_my_orgs() or any other table.
--- 2. The policies call this schema's helpers, which return SETOF text rather
---    than rows with an org_id column: org_id IN (SELECT public.ns_my_orgs()).
--- 3. Three table names already exist in this schema with a different shape
---    (ns_invoices, ns_tasks, ns_notifications are the live JSONB collections),
---    so the ported ones are ns_billing_invoices, ns_biz_tasks, ns_biz_notifications.
---    Whether they replace the live tables or live beside them is a product
---    decision that has not been taken yet; the ported modules read the biz_
---    tables until it is.
---
--- MADAR business app -> Madar Suite: the data half.
---
--- Generated from server/schema.sql at commit f2c68c4 and then adapted by hand.
--- Review this file top to bottom before applying: every table carries a comment
--- saying what it replaces, and every column that changed is listed in
--- 003-column-map.md.
---
--- TENANCY. The Suite's tenant column is org_id. company_id is NOT kept as a
--- mirror: the port rewrites the 50 server functions anyway, and two tenant
--- columns would give two answers to "which org owns this row". If the Suite
--- needs the original ids for reconciliation, keep them in a side table
--- (ns_madar_legacy_ids, described in 003-column-map.md) rather than on the
--- rows themselves.
---
--- USER REFERENCES. Every column that pointed at my accounts is now a uuid that
--- points at the Suite's user ids. The foreign keys are commented rather than
--- declared, so the Suite can decide whether it wants cross-schema constraints:
---   -- REFERENCES auth.users(id) ON DELETE SET NULL
---
--- NOT IN THIS FILE (see 004-share-and-attachments.md):
---   attachments, share_links, share_approvals, and the companys row itself,
---   which becomes fields on the Suite's org rather than a table of its own.
---
--- ASSUMPTION ABOUT THE SUITE'S HELPERS (correct me here if the shape differs,
--- it is used in 002_rls.sql only):
---   ns_my_orgs()                -> rows with a column org_id: the orgs the caller belongs to
---   ns_orgs_with_roles(text[])  -> rows with a column org_id: the orgs where the caller holds one of those roles
---
--- Apply order: 001 (tables), 002 (policies), then the share/attachments notes.
-
-
--- business_profiles: the company's business profile, one row per org. Replaces the Base44 entity BusinessProfile.
-CREATE TABLE IF NOT EXISTS ns_business_profiles (
-  "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  "created_date" timestamptz NOT NULL DEFAULT now(),
-  "updated_date" timestamptz NOT NULL DEFAULT now(),
-  "created_by_user_id" uuid,
-  "org_id" text NOT NULL,
-  "description" text,
-  "target_market" text,
-  "business_model" text,
-  "key_products" text,
-  "channels" text,
-  "processes" text,
-  "website" text,
-  "employees" numeric,
-  "notes" text,
-  "updated_by_name" text
-);
-CREATE INDEX IF NOT EXISTS ns_business_profiles_org_id_idx ON ns_business_profiles ("org_id");
-CREATE INDEX IF NOT EXISTS ns_business_profiles_created_by_idx ON ns_business_profiles ("created_by_user_id");
-
--- business_goals: goals with target/current/unit and a status. Replaces the Base44 entity BusinessGoal.
-CREATE TABLE IF NOT EXISTS ns_business_goals (
-  "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  "created_date" timestamptz NOT NULL DEFAULT now(),
-  "updated_date" timestamptz NOT NULL DEFAULT now(),
-  "created_by_user_id" uuid,
-  "org_id" text NOT NULL,
-  "title" text NOT NULL,
-  "description" text,
-  "category" text DEFAULT 'growth',
-  "target_value" numeric,
-  "current_value" numeric DEFAULT 0,
-  "unit" text,
-  "deadline" date,
-  "priority" text DEFAULT 'medium',
-  "status" text DEFAULT 'active',
-  "owner_name" text,
-  CONSTRAINT ns_business_goals_category_enum CHECK ("category" IS NULL OR "category" IN ('revenue', 'efficiency', 'growth', 'customer', 'operations', 'other')),
-  CONSTRAINT ns_business_goals_priority_enum CHECK ("priority" IS NULL OR "priority" IN ('low', 'medium', 'high')),
-  CONSTRAINT ns_business_goals_status_enum CHECK ("status" IS NULL OR "status" IN ('active', 'achieved', 'paused', 'missed'))
-);
-CREATE INDEX IF NOT EXISTS ns_business_goals_org_id_idx ON ns_business_goals ("org_id");
-CREATE INDEX IF NOT EXISTS ns_business_goals_created_by_idx ON ns_business_goals ("created_by_user_id");
-CREATE INDEX IF NOT EXISTS ns_business_goals_status_idx ON ns_business_goals ("status");
-
--- projects: the brief, stage, status, progress and dates. Replaces the Base44 entity Project.
-CREATE TABLE IF NOT EXISTS ns_projects (
-  "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  "created_date" timestamptz NOT NULL DEFAULT now(),
-  "updated_date" timestamptz NOT NULL DEFAULT now(),
-  "created_by_user_id" uuid,
-  "org_id" text NOT NULL,
-  "name" text NOT NULL,
-  "code" text,
-  "idea" text,
-  "industry" text,
-  "audience" text,
-  "market" text,
-  "objectives" text,
-  "stage" text DEFAULT 'idea',
-  "organization_type" text DEFAULT 'founder',
-  "budget" numeric,
-  "currency" text DEFAULT 'EGP',
-  "website" text,
-  "brand_status" text,
-  "social_links" text,
-  "services_requested" jsonb DEFAULT '[]'::jsonb,
-  "notes" text,
-  "attachments" jsonb DEFAULT '[]'::jsonb,
-  "status" text DEFAULT 'draft',
-  "language" text DEFAULT 'ar',
-  "progress" numeric DEFAULT 0,
-  "submitted_date" timestamptz,
-  "analysis_started_date" timestamptz,
-  "completed_date" timestamptz,
-  CONSTRAINT ns_projects_stage_enum CHECK ("stage" IS NULL OR "stage" IN ('idea', 'research', 'prototype', 'operating')),
-  CONSTRAINT ns_projects_organization_type_enum CHECK ("organization_type" IS NULL OR "organization_type" IN ('founder', 'startup', 'enterprise')),
-  CONSTRAINT ns_projects_status_enum CHECK ("status" IS NULL OR "status" IN ('draft', 'submitted', 'analyzing', 'needs_input', 'completed', 'archived')),
-  CONSTRAINT ns_projects_language_enum CHECK ("language" IS NULL OR "language" IN ('ar', 'en'))
-);
-CREATE INDEX IF NOT EXISTS ns_projects_org_id_idx ON ns_projects ("org_id");
-CREATE INDEX IF NOT EXISTS ns_projects_created_by_idx ON ns_projects ("created_by_user_id");
-CREATE INDEX IF NOT EXISTS ns_projects_status_idx ON ns_projects ("status");
-
--- tasks: tasks, including those a workflow created. Replaces the Base44 entity Task.
-CREATE TABLE IF NOT EXISTS ns_biz_tasks (
-  "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  "created_date" timestamptz NOT NULL DEFAULT now(),
-  "updated_date" timestamptz NOT NULL DEFAULT now(),
-  "created_by_user_id" uuid,
-  "org_id" text NOT NULL,
-  "project_id" uuid,
-  "title" text NOT NULL,
-  "description" text,
-  "status" text DEFAULT 'todo',
-  "priority" text DEFAULT 'medium',
-  "assignee_user_id" uuid,
-  "assignee_name" text,
-  "due_date" date,
-  "source" text DEFAULT 'manual',
-  "workflow_run_id" uuid,
-  "completed_date" timestamptz,
-  CONSTRAINT ns_tasks_status_enum CHECK ("status" IS NULL OR "status" IN ('todo', 'in_progress', 'blocked', 'done')),
-  CONSTRAINT ns_tasks_priority_enum CHECK ("priority" IS NULL OR "priority" IN ('low', 'medium', 'high')),
-  CONSTRAINT ns_tasks_source_enum CHECK ("source" IS NULL OR "source" IN ('manual', 'workflow', 'agent'))
-);
-CREATE INDEX IF NOT EXISTS ns_tasks_org_id_idx ON ns_biz_tasks ("org_id");
-CREATE INDEX IF NOT EXISTS ns_tasks_created_by_idx ON ns_biz_tasks ("created_by_user_id");
-CREATE INDEX IF NOT EXISTS ns_tasks_project_id_idx ON ns_biz_tasks ("project_id");
-CREATE INDEX IF NOT EXISTS ns_tasks_workflow_run_id_idx ON ns_biz_tasks ("workflow_run_id");
-CREATE INDEX IF NOT EXISTS ns_tasks_status_idx ON ns_biz_tasks ("status");
-
--- project_activitys: the per-project activity feed. Replaces the Base44 entity ProjectActivity.
--- ADDED COLUMN: the original carried no tenant column (it hung off the project);
--- org_id is added so the row can be guarded by the same policy as its project.
-CREATE TABLE IF NOT EXISTS ns_project_activitys (
-  "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  "created_date" timestamptz NOT NULL DEFAULT now(),
-  "updated_date" timestamptz NOT NULL DEFAULT now(),
-  "created_by_user_id" uuid,
-  "org_id" text NOT NULL,
-  "project_id" uuid,
-  "owner_user_id" uuid,
-  "type" text,
-  "message" text NOT NULL,
-  "actor" text,
-  "actor_name" text,
-  "meta" text
-);
-CREATE INDEX IF NOT EXISTS ns_project_activitys_org_id_idx ON ns_project_activitys ("org_id");
-CREATE INDEX IF NOT EXISTS ns_project_activitys_created_by_idx ON ns_project_activitys ("created_by_user_id");
-CREATE INDEX IF NOT EXISTS ns_project_activitys_owner_user_id_idx ON ns_project_activitys ("owner_user_id");
-CREATE INDEX IF NOT EXISTS ns_project_activitys_project_id_idx ON ns_project_activitys ("project_id");
-
--- blueprints: the generated business report and its review state. Replaces the Base44 entity Blueprint.
-CREATE TABLE IF NOT EXISTS ns_blueprints (
-  "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  "created_date" timestamptz NOT NULL DEFAULT now(),
-  "updated_date" timestamptz NOT NULL DEFAULT now(),
-  "created_by_user_id" uuid,
-  "org_id" text NOT NULL,
-  "project_id" uuid,
-  "owner_user_id" uuid,
-  "title" text NOT NULL,
-  "language" text DEFAULT 'ar',
-  "version" numeric DEFAULT 1,
-  "status" text DEFAULT 'draft',
-  "executive_summary" text,
-  "confidence" text,
-  "limitations" text,
-  "assumptions" jsonb DEFAULT '[]'::jsonb,
-  "sections" jsonb DEFAULT '[]'::jsonb,
-  "financial_scenarios" jsonb DEFAULT '[]'::jsonb,
-  "roadmap" jsonb DEFAULT '[]'::jsonb,
-  "recommended_services" jsonb DEFAULT '[]'::jsonb,
-  "sources" jsonb DEFAULT '[]'::jsonb,
-  "review_note" text,
-  "approved_date" timestamptz,
-  CONSTRAINT ns_blueprints_language_enum CHECK ("language" IS NULL OR "language" IN ('ar', 'en')),
-  CONSTRAINT ns_blueprints_status_enum CHECK ("status" IS NULL OR "status" IN ('draft', 'in_review', 'approved', 'rejected')),
-  CONSTRAINT ns_blueprints_confidence_enum CHECK ("confidence" IS NULL OR "confidence" IN ('low', 'medium', 'high'))
-);
-CREATE INDEX IF NOT EXISTS ns_blueprints_org_id_idx ON ns_blueprints ("org_id");
-CREATE INDEX IF NOT EXISTS ns_blueprints_created_by_idx ON ns_blueprints ("created_by_user_id");
-CREATE INDEX IF NOT EXISTS ns_blueprints_owner_user_id_idx ON ns_blueprints ("owner_user_id");
-CREATE INDEX IF NOT EXISTS ns_blueprints_project_id_idx ON ns_blueprints ("project_id");
-CREATE INDEX IF NOT EXISTS ns_blueprints_status_idx ON ns_blueprints ("status");
-
--- agent_runs: one row per agent in a project's analysis. Replaces the Base44 entity AgentRun.
-CREATE TABLE IF NOT EXISTS ns_agent_runs (
-  "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  "created_date" timestamptz NOT NULL DEFAULT now(),
-  "updated_date" timestamptz NOT NULL DEFAULT now(),
-  "created_by_user_id" uuid,
-  "org_id" text NOT NULL,
-  "project_id" uuid,
-  "owner_user_id" uuid,
-  "agent_id" text NOT NULL,
-  "agent_name" text,
-  "order" numeric,
-  "status" text DEFAULT 'pending',
-  "summary" text,
-  "output" text,
-  "error" text,
-  "attempts" numeric DEFAULT 0,
-  "depends_on" jsonb DEFAULT '[]'::jsonb,
-  "started_date" timestamptz,
-  "completed_date" timestamptz,
-  CONSTRAINT ns_agent_runs_status_enum CHECK ("status" IS NULL OR "status" IN ('pending', 'queued', 'running', 'completed', 'failed', 'requires_input', 'awaiting_review'))
-);
-CREATE INDEX IF NOT EXISTS ns_agent_runs_org_id_idx ON ns_agent_runs ("org_id");
-CREATE INDEX IF NOT EXISTS ns_agent_runs_created_by_idx ON ns_agent_runs ("created_by_user_id");
-CREATE INDEX IF NOT EXISTS ns_agent_runs_owner_user_id_idx ON ns_agent_runs ("owner_user_id");
-CREATE INDEX IF NOT EXISTS ns_agent_runs_project_id_idx ON ns_agent_runs ("project_id");
-CREATE INDEX IF NOT EXISTS ns_agent_runs_status_idx ON ns_agent_runs ("status");
-
--- service_requests: a customer asking for services on a project. Replaces the Base44 entity ServiceRequest.
-CREATE TABLE IF NOT EXISTS ns_service_requests (
-  "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  "created_date" timestamptz NOT NULL DEFAULT now(),
-  "updated_date" timestamptz NOT NULL DEFAULT now(),
-  "created_by_user_id" uuid,
-  "org_id" text NOT NULL,
-  "project_id" uuid,
-  "project_name" text,
-  "owner_user_id" uuid,
-  "owner_name" text,
-  "owner_email" text,
-  "service_keys" jsonb DEFAULT '[]'::jsonb,
-  "service_names" jsonb DEFAULT '[]'::jsonb,
-  "notes" text,
-  "status" text DEFAULT 'submitted',
-  CONSTRAINT ns_service_requests_status_enum CHECK ("status" IS NULL OR "status" IN ('submitted', 'in_review', 'quoted', 'approved', 'rejected', 'cancelled'))
-);
-CREATE INDEX IF NOT EXISTS ns_service_requests_org_id_idx ON ns_service_requests ("org_id");
-CREATE INDEX IF NOT EXISTS ns_service_requests_created_by_idx ON ns_service_requests ("created_by_user_id");
-CREATE INDEX IF NOT EXISTS ns_service_requests_owner_user_id_idx ON ns_service_requests ("owner_user_id");
-CREATE INDEX IF NOT EXISTS ns_service_requests_project_id_idx ON ns_service_requests ("project_id");
-CREATE INDEX IF NOT EXISTS ns_service_requests_status_idx ON ns_service_requests ("status");
-
--- services: the service catalogue. Replaces the Base44 entity Service.
--- org_id is NULL for the platform's own rows (everyone reads them) and set for a
--- company's own rows; this is the one table where the tenant column is nullable.
-CREATE TABLE IF NOT EXISTS ns_services (
-  "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  "created_date" timestamptz NOT NULL DEFAULT now(),
-  "updated_date" timestamptz NOT NULL DEFAULT now(),
-  "created_by_user_id" uuid,
-  "key" text NOT NULL,
-  "name_ar" text NOT NULL,
-  "name_en" text NOT NULL,
-  "description_ar" text,
-  "description_en" text,
-  "deliverables_ar" text,
-  "deliverables_en" text,
-  "category" text,
-  "billing" text,
-  "price_from" numeric,
-  "installment_months" numeric,
-  "installment_amount" numeric,
-  "active" boolean DEFAULT true,
-  "order" numeric,
-  "org_id" text,
-  CONSTRAINT ns_services_category_enum CHECK ("category" IS NULL OR "category" IN ('branding', 'digital', 'marketing', 'technical', 'support')),
-  CONSTRAINT ns_services_billing_enum CHECK ("billing" IS NULL OR "billing" IN ('one_time', 'monthly'))
-);
-CREATE INDEX IF NOT EXISTS ns_services_org_id_idx ON ns_services ("org_id");
-CREATE INDEX IF NOT EXISTS ns_services_created_by_idx ON ns_services ("created_by_user_id");
-
--- quotations: quotations, revisions, tax, and the share-link approval fields. Replaces the Base44 entity Quotation.
-CREATE TABLE IF NOT EXISTS ns_quotations (
-  "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  "created_date" timestamptz NOT NULL DEFAULT now(),
-  "updated_date" timestamptz NOT NULL DEFAULT now(),
-  "created_by_user_id" uuid,
-  "org_id" text NOT NULL,
-  "project_id" uuid,
-  "project_name" text,
-  "service_request_id" uuid,
-  "owner_user_id" uuid,
-  "owner_name" text,
-  "reference" text,
-  "items" jsonb DEFAULT '[]'::jsonb,
-  "total" numeric,
-  "monthly_total" numeric,
-  "installment_monthly" numeric,
-  "installment_total" numeric,
-  "currency" text DEFAULT 'EGP',
-  "timeline_days" numeric,
-  "notes" text,
-  "status" text DEFAULT 'draft',
-  "revision" numeric DEFAULT 1,
-  "decision_note" text,
-  "decided_date" timestamptz,
-  "history" jsonb DEFAULT '[]'::jsonb,
-  "subtotal" numeric,
-  "tax_rate" numeric,
-  "tax_amount" numeric,
-  "approved_name" text,
-  "approved_at" timestamptz,
-  "approved_revision" numeric,
-  CONSTRAINT ns_quotations_status_enum CHECK ("status" IS NULL OR "status" IN ('draft', 'sent', 'changes_requested', 'accepted', 'rejected', 'expired'))
-);
-CREATE INDEX IF NOT EXISTS ns_quotations_org_id_idx ON ns_quotations ("org_id");
-CREATE INDEX IF NOT EXISTS ns_quotations_created_by_idx ON ns_quotations ("created_by_user_id");
-CREATE INDEX IF NOT EXISTS ns_quotations_owner_user_id_idx ON ns_quotations ("owner_user_id");
-CREATE INDEX IF NOT EXISTS ns_quotations_project_id_idx ON ns_quotations ("project_id");
-CREATE INDEX IF NOT EXISTS ns_quotations_service_request_id_idx ON ns_quotations ("service_request_id");
-CREATE INDEX IF NOT EXISTS ns_quotations_status_idx ON ns_quotations ("status");
-
--- invoices: issued invoices with their tax line. Replaces the Base44 entity Invoice.
-CREATE TABLE IF NOT EXISTS ns_billing_invoices (
-  "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  "created_date" timestamptz NOT NULL DEFAULT now(),
-  "updated_date" timestamptz NOT NULL DEFAULT now(),
-  "created_by_user_id" uuid,
-  "project_id" uuid,
-  "project_name" text,
-  "quotation_id" uuid,
-  "owner_user_id" uuid,
-  "owner_name" text,
-  "reference" text,
-  "amount" numeric NOT NULL,
-  "monthly_amount" numeric,
-  "currency" text DEFAULT 'EGP',
-  "status" text DEFAULT 'unpaid',
-  "due_date" timestamptz,
-  "paid_date" timestamptz,
-  "note" text,
-  "subtotal" numeric,
-  "tax_rate" numeric,
-  "tax_amount" numeric,
-  "org_id" text NOT NULL,
-  CONSTRAINT ns_invoices_status_enum CHECK ("status" IS NULL OR "status" IN ('unpaid', 'paid', 'void'))
-);
-CREATE INDEX IF NOT EXISTS ns_invoices_org_id_idx ON ns_billing_invoices ("org_id");
-CREATE INDEX IF NOT EXISTS ns_invoices_created_by_idx ON ns_billing_invoices ("created_by_user_id");
-CREATE INDEX IF NOT EXISTS ns_invoices_owner_user_id_idx ON ns_billing_invoices ("owner_user_id");
-CREATE INDEX IF NOT EXISTS ns_invoices_project_id_idx ON ns_billing_invoices ("project_id");
-CREATE INDEX IF NOT EXISTS ns_invoices_quotation_id_idx ON ns_billing_invoices ("quotation_id");
-CREATE INDEX IF NOT EXISTS ns_invoices_status_idx ON ns_billing_invoices ("status");
-
--- subscriptions: recurring plans created on acceptance. Replaces the Base44 entity Subscription.
-CREATE TABLE IF NOT EXISTS ns_subscriptions (
-  "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  "created_date" timestamptz NOT NULL DEFAULT now(),
-  "updated_date" timestamptz NOT NULL DEFAULT now(),
-  "created_by_user_id" uuid,
-  "org_id" text NOT NULL,
-  "project_id" uuid,
-  "project_name" text,
-  "quotation_id" uuid,
-  "owner_user_id" uuid,
-  "owner_name" text,
-  "plan_name" text NOT NULL,
-  "services" jsonb DEFAULT '[]'::jsonb,
-  "monthly_amount" numeric,
-  "payment_plan" text DEFAULT 'full',
-  "installment_months" numeric,
-  "installment_amount" numeric,
-  "installment_total" numeric,
-  "currency" text DEFAULT 'EGP',
-  "status" text DEFAULT 'active',
-  "start_date" timestamptz,
-  "renewal_date" timestamptz,
-  "notes" text,
-  "tax_rate" numeric,
-  "tax_amount" numeric,
-  "last_reminder_date" date,
-  CONSTRAINT ns_subscriptions_payment_plan_enum CHECK ("payment_plan" IS NULL OR "payment_plan" IN ('full', 'installment')),
-  CONSTRAINT ns_subscriptions_status_enum CHECK ("status" IS NULL OR "status" IN ('active', 'paused', 'cancelled'))
-);
-CREATE INDEX IF NOT EXISTS ns_subscriptions_org_id_idx ON ns_subscriptions ("org_id");
-CREATE INDEX IF NOT EXISTS ns_subscriptions_created_by_idx ON ns_subscriptions ("created_by_user_id");
-CREATE INDEX IF NOT EXISTS ns_subscriptions_owner_user_id_idx ON ns_subscriptions ("owner_user_id");
-CREATE INDEX IF NOT EXISTS ns_subscriptions_project_id_idx ON ns_subscriptions ("project_id");
-CREATE INDEX IF NOT EXISTS ns_subscriptions_quotation_id_idx ON ns_subscriptions ("quotation_id");
-CREATE INDEX IF NOT EXISTS ns_subscriptions_status_idx ON ns_subscriptions ("status");
-
--- invoice_reminders: each reminder send: text, number, sender. Replaces the Base44 entity InvoiceReminder.
-CREATE TABLE IF NOT EXISTS ns_invoice_reminders (
-  "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  "created_date" timestamptz NOT NULL DEFAULT now(),
-  "updated_date" timestamptz NOT NULL DEFAULT now(),
-  "created_by_user_id" uuid,
-  "org_id" text NOT NULL,
-  "invoice_id" uuid NOT NULL,
-  "to_phone" text,
-  "body" text NOT NULL,
-  "status" text,
-  "days_overdue" numeric,
-  "sent_by_user_id" uuid,
-  "sent_by_name" text,
-  "automatic" boolean,
-  CONSTRAINT ns_invoice_reminders_status_enum CHECK ("status" IS NULL OR "status" IN ('sent', 'queued', 'failed'))
-);
-CREATE INDEX IF NOT EXISTS ns_invoice_reminders_org_id_idx ON ns_invoice_reminders ("org_id");
-CREATE INDEX IF NOT EXISTS ns_invoice_reminders_created_by_idx ON ns_invoice_reminders ("created_by_user_id");
-CREATE INDEX IF NOT EXISTS ns_invoice_reminders_invoice_id_idx ON ns_invoice_reminders ("invoice_id");
-CREATE INDEX IF NOT EXISTS ns_invoice_reminders_status_idx ON ns_invoice_reminders ("status");
-
--- notifications: one row per person, no org. Replaces the Base44 entity Notification.
-CREATE TABLE IF NOT EXISTS ns_biz_notifications (
-  "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  "created_date" timestamptz NOT NULL DEFAULT now(),
-  "updated_date" timestamptz NOT NULL DEFAULT now(),
-  "created_by_user_id" uuid,
-  "owner_user_id" uuid NOT NULL,
-  "title" text NOT NULL,
-  "message" text,
-  "type" text,
-  "link" text,
-  "read" boolean DEFAULT false
-);
-CREATE INDEX IF NOT EXISTS ns_notifications_created_by_idx ON ns_biz_notifications ("created_by_user_id");
-CREATE INDEX IF NOT EXISTS ns_notifications_owner_user_id_idx ON ns_biz_notifications ("owner_user_id");
-
--- audit_logs: the activity log. Replaces the Base44 entity AuditLog.
-CREATE TABLE IF NOT EXISTS ns_audit_logs (
-  "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  "created_date" timestamptz NOT NULL DEFAULT now(),
-  "updated_date" timestamptz NOT NULL DEFAULT now(),
-  "created_by_user_id" uuid,
-  "org_id" text NOT NULL,
-  "actor_user_id" uuid,
-  "actor_name" text,
-  "action" text NOT NULL,
-  "entity" text,
-  "entity_id" text,
-  "detail" text,
-  "source" text DEFAULT 'ui',
-  CONSTRAINT ns_audit_logs_source_enum CHECK ("source" IS NULL OR "source" IN ('ui', 'agent', 'workflow', 'system'))
-);
-CREATE INDEX IF NOT EXISTS ns_audit_logs_org_id_idx ON ns_audit_logs ("org_id");
-CREATE INDEX IF NOT EXISTS ns_audit_logs_created_by_idx ON ns_audit_logs ("created_by_user_id");
-CREATE INDEX IF NOT EXISTS ns_audit_logs_entity_id_idx ON ns_audit_logs ("entity_id");
-
--- approval_requests: approvals with payload, hash, risk and decision. Replaces the Base44 entity ApprovalRequest.
-CREATE TABLE IF NOT EXISTS ns_approval_requests (
-  "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  "created_date" timestamptz NOT NULL DEFAULT now(),
-  "updated_date" timestamptz NOT NULL DEFAULT now(),
-  "created_by_user_id" uuid,
-  "org_id" text NOT NULL,
-  "project_id" uuid,
-  "workflow_id" uuid,
-  "workflow_run_id" uuid,
-  "step_id" uuid,
-  "agent_run_id" uuid,
-  "source_type" text DEFAULT 'workflow',
-  "requested_by_user_id" uuid,
-  "action_type" text NOT NULL,
-  "target_system" text,
-  "payload" text NOT NULL,
-  "payload_hash" text NOT NULL,
-  "reason" text,
-  "risk" text DEFAULT 'medium',
-  "status" text DEFAULT 'pending',
-  "expires_at" timestamptz,
-  "decided_by_user_id" uuid,
-  "decided_by_name" text,
-  "decided_at" timestamptz,
-  "decision_note" text,
-  "executed_at" timestamptz,
-  "execution_result" text,
-  CONSTRAINT ns_approval_requests_source_type_enum CHECK ("source_type" IS NULL OR "source_type" IN ('workflow', 'agent', 'manual')),
-  CONSTRAINT ns_approval_requests_action_type_enum CHECK ("action_type" IS NULL OR "action_type" IN ('send_email', 'call_api', 'send_webhook', 'update_record', 'create_task', 'delete_record', 'bulk_message', 'permissions', 'manual_review')),
-  CONSTRAINT ns_approval_requests_risk_enum CHECK ("risk" IS NULL OR "risk" IN ('low', 'medium', 'high', 'critical')),
-  CONSTRAINT ns_approval_requests_status_enum CHECK ("status" IS NULL OR "status" IN ('pending', 'approved', 'rejected', 'changes_requested', 'expired', 'executed', 'failed'))
-);
-CREATE INDEX IF NOT EXISTS ns_approval_requests_org_id_idx ON ns_approval_requests ("org_id");
-CREATE INDEX IF NOT EXISTS ns_approval_requests_created_by_idx ON ns_approval_requests ("created_by_user_id");
-CREATE INDEX IF NOT EXISTS ns_approval_requests_project_id_idx ON ns_approval_requests ("project_id");
-CREATE INDEX IF NOT EXISTS ns_approval_requests_workflow_id_idx ON ns_approval_requests ("workflow_id");
-CREATE INDEX IF NOT EXISTS ns_approval_requests_workflow_run_id_idx ON ns_approval_requests ("workflow_run_id");
-CREATE INDEX IF NOT EXISTS ns_approval_requests_status_idx ON ns_approval_requests ("status");
-
--- integrations: saved integrations and their test state. Replaces the Base44 entity Integration.
-CREATE TABLE IF NOT EXISTS ns_integrations (
-  "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  "created_date" timestamptz NOT NULL DEFAULT now(),
-  "updated_date" timestamptz NOT NULL DEFAULT now(),
-  "created_by_user_id" uuid,
-  "org_id" text NOT NULL,
-  "provider" text NOT NULL,
-  "name" text,
-  "status" text DEFAULT 'disconnected',
-  "auth_type" text DEFAULT 'api_key',
-  "config" text,
-  "credentials" text,
-  "events" jsonb DEFAULT '[]'::jsonb,
-  "actions" jsonb DEFAULT '[]'::jsonb,
-  "last_tested_at" timestamptz,
-  "last_test_ok" boolean DEFAULT false,
-  "last_test_message" text,
-  "last_error" text,
-  "last_synced_at" timestamptz,
-  CONSTRAINT ns_integrations_provider_enum CHECK ("provider" IS NULL OR "provider" IN ('shopify', 'woocommerce', 'google_sheets', 'whatsapp', 'email', 'custom_api')),
-  CONSTRAINT ns_integrations_status_enum CHECK ("status" IS NULL OR "status" IN ('disconnected', 'connected', 'error')),
-  CONSTRAINT ns_integrations_auth_type_enum CHECK ("auth_type" IS NULL OR "auth_type" IN ('api_key', 'oauth2', 'basic', 'webhook'))
-);
-CREATE INDEX IF NOT EXISTS ns_integrations_org_id_idx ON ns_integrations ("org_id");
-CREATE INDEX IF NOT EXISTS ns_integrations_created_by_idx ON ns_integrations ("created_by_user_id");
-CREATE INDEX IF NOT EXISTS ns_integrations_status_idx ON ns_integrations ("status");
-
--- workflows: workflow definitions with nodes and edges. Replaces the Base44 entity Workflow.
-CREATE TABLE IF NOT EXISTS ns_workflows (
-  "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  "created_date" timestamptz NOT NULL DEFAULT now(),
-  "updated_date" timestamptz NOT NULL DEFAULT now(),
-  "created_by_user_id" uuid,
-  "org_id" text NOT NULL,
-  "project_id" uuid,
-  "owner_user_id" uuid,
-  "name" text NOT NULL,
-  "description" text,
-  "category" text DEFAULT 'other',
-  "trigger" jsonb DEFAULT '{}'::jsonb,
-  "status" text DEFAULT 'draft',
-  "nodes" jsonb DEFAULT '[]'::jsonb,
-  "edges" jsonb DEFAULT '[]'::jsonb,
-  "version" numeric DEFAULT 1,
-  "published_date" timestamptz,
-  CONSTRAINT ns_workflows_category_enum CHECK ("category" IS NULL OR "category" IN ('order_processing', 'customer', 'inventory', 'support', 'reporting', 'other')),
-  CONSTRAINT ns_workflows_status_enum CHECK ("status" IS NULL OR "status" IN ('draft', 'published', 'active', 'paused', 'archived'))
-);
-CREATE INDEX IF NOT EXISTS ns_workflows_org_id_idx ON ns_workflows ("org_id");
-CREATE INDEX IF NOT EXISTS ns_workflows_created_by_idx ON ns_workflows ("created_by_user_id");
-CREATE INDEX IF NOT EXISTS ns_workflows_owner_user_id_idx ON ns_workflows ("owner_user_id");
-CREATE INDEX IF NOT EXISTS ns_workflows_project_id_idx ON ns_workflows ("project_id");
-CREATE INDEX IF NOT EXISTS ns_workflows_status_idx ON ns_workflows ("status");
-
--- workflow_runs: one run of a workflow. Replaces the Base44 entity WorkflowRun.
-CREATE TABLE IF NOT EXISTS ns_workflow_runs (
-  "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  "created_date" timestamptz NOT NULL DEFAULT now(),
-  "updated_date" timestamptz NOT NULL DEFAULT now(),
-  "created_by_user_id" uuid,
-  "org_id" text NOT NULL,
-  "workflow_id" uuid NOT NULL,
-  "workflow_name" text,
-  "project_id" uuid,
-  "workflow_version" numeric DEFAULT 1,
-  "trigger" text DEFAULT 'manual',
-  "status" text DEFAULT 'running',
-  "idempotency_key" text,
-  "context" text,
-  "current_node_id" text,
-  "error" text,
-  "triggered_by_user_id" uuid,
-  "triggered_by_name" text,
-  "started_date" timestamptz,
-  "finished_date" timestamptz,
-  CONSTRAINT ns_workflow_runs_trigger_enum CHECK ("trigger" IS NULL OR "trigger" IN ('manual', 'schedule', 'webhook', 'new_order', 'order_updated', 'new_customer', 'payment_status', 'inventory_threshold', 'new_support_request')),
-  CONSTRAINT ns_workflow_runs_status_enum CHECK ("status" IS NULL OR "status" IN ('running', 'waiting_approval', 'completed', 'failed', 'cancelled'))
-);
-CREATE INDEX IF NOT EXISTS ns_workflow_runs_org_id_idx ON ns_workflow_runs ("org_id");
-CREATE INDEX IF NOT EXISTS ns_workflow_runs_created_by_idx ON ns_workflow_runs ("created_by_user_id");
-CREATE INDEX IF NOT EXISTS ns_workflow_runs_project_id_idx ON ns_workflow_runs ("project_id");
-CREATE INDEX IF NOT EXISTS ns_workflow_runs_workflow_id_idx ON ns_workflow_runs ("workflow_id");
-CREATE INDEX IF NOT EXISTS ns_workflow_runs_status_idx ON ns_workflow_runs ("status");
-
--- workflow_steps: one step of a run. Replaces the Base44 entity WorkflowStep.
-CREATE TABLE IF NOT EXISTS ns_workflow_steps (
-  "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  "created_date" timestamptz NOT NULL DEFAULT now(),
-  "updated_date" timestamptz NOT NULL DEFAULT now(),
-  "created_by_user_id" uuid,
-  "org_id" text NOT NULL,
-  "run_id" uuid NOT NULL,
-  "workflow_id" uuid,
-  "node_id" text NOT NULL,
-  "node_title" text,
-  "node_type" text,
-  "action" text,
-  "order" numeric,
-  "status" text DEFAULT 'pending',
-  "attempt" numeric DEFAULT 1,
-  "input" text,
-  "output" text,
-  "error" text,
-  "started_date" timestamptz,
-  "completed_date" timestamptz,
-  CONSTRAINT ns_workflow_steps_status_enum CHECK ("status" IS NULL OR "status" IN ('pending', 'running', 'completed', 'failed', 'skipped', 'waiting_approval'))
-);
-CREATE INDEX IF NOT EXISTS ns_workflow_steps_org_id_idx ON ns_workflow_steps ("org_id");
-CREATE INDEX IF NOT EXISTS ns_workflow_steps_created_by_idx ON ns_workflow_steps ("created_by_user_id");
-CREATE INDEX IF NOT EXISTS ns_workflow_steps_run_id_idx ON ns_workflow_steps ("run_id");
-CREATE INDEX IF NOT EXISTS ns_workflow_steps_workflow_id_idx ON ns_workflow_steps ("workflow_id");
-CREATE INDEX IF NOT EXISTS ns_workflow_steps_status_idx ON ns_workflow_steps ("status");
-
--- platform_settings: staff key/value settings, no org. Replaces the Base44 entity PlatformSetting.
-CREATE TABLE IF NOT EXISTS ns_platform_settings (
-  "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  "created_date" timestamptz NOT NULL DEFAULT now(),
-  "updated_date" timestamptz NOT NULL DEFAULT now(),
-  "created_by_user_id" uuid,
-  "key" text NOT NULL,
-  "value" text,
-  "label" text
-);
-CREATE INDEX IF NOT EXISTS ns_platform_settings_created_by_idx ON ns_platform_settings ("created_by_user_id");
-
--- Madar business app -> Madar Suite: the data half, adapted to this schema.
---
--- Adapted from the port handed over on 2026-12-11 (001_tables.sql, 002_rls.sql).
--- Three changes were forced by this schema; nothing else was touched:
---
--- 1. org_id is TEXT here, not uuid. The Suite's orgs are text ids ('org_...'),
---    so a uuid column would never match ns_my_orgs() or any other table.
--- 2. The policies call this schema's helpers, which return SETOF text rather
---    than rows with an org_id column: org_id IN (SELECT public.ns_my_orgs()).
--- 3. Three table names already exist in this schema with a different shape
---    (ns_invoices, ns_tasks, ns_notifications are the live JSONB collections),
---    so the ported ones are ns_billing_invoices, ns_biz_tasks, ns_biz_notifications.
---    Whether they replace the live tables or live beside them is a product
---    decision that has not been taken yet; the ported modules read the biz_
---    tables until it is.
---
--- MADAR business app -> Madar Suite: row level security for the ported tables.
---
--- Every block below replaces one of my original rules. The original rule is
--- quoted on the line above each policy so the Suite agent can compare them one
--- at a time.
---
--- ASSUMPTIONS (correct in one place if wrong, nothing else depends on them):
---   ns_my_orgs()               -> rows with an org_id column: the orgs the caller belongs to
---   ns_orgs_with_roles(text[]) -> rows with an org_id column: the orgs where the caller holds one of those roles
---   auth.uid()                 -> the caller's user id, as the Suite's GoTrue/PostgREST setup provides it
---
--- THREE RULES OF THIS FILE
---   1. Read is membership of the org. My original read rule was "the row I
---      created, or platform staff". That was narrower on purpose (a company's
---      rows were personal), and widening it to the whole org is a real change:
---      in the Suite, colleagues see each other's projects, quotations and
---      invoices. Anything that must stay narrower (money, salaries) belongs in
---      the API layer or in a role check, not in a row policy.
---   2. Write is the role that is allowed to write that kind of row. Where my
---      original rule was "platform staff only" the policy here says no member
---      may write, and the module's server code writes with a service role.
---   3. Per-record nuance my server functions enforced (a person may delete only
---      their own task, an employee needs the money switch) is NOT in these
---      policies. It stays in the API, exactly as it was.
-
-BEGIN;
-
--- ---------------------------------------------------------------------------
--- business_profiles
--- replaced: read = created_by_id = caller OR platform admin; write = platform admin
-ALTER TABLE ns_business_profiles ENABLE ROW LEVEL SECURITY;
-ALTER TABLE ns_business_profiles FORCE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS ns_business_profiles_read ON ns_business_profiles;
-CREATE POLICY ns_business_profiles_read ON ns_business_profiles FOR SELECT
-  USING (org_id IN (SELECT public.ns_my_orgs()));
-DROP POLICY IF EXISTS ns_business_profiles_write ON ns_business_profiles;
-CREATE POLICY ns_business_profiles_write ON ns_business_profiles FOR ALL
-  USING (org_id IN (SELECT public.ns_orgs_with_roles(ARRAY['owner','admin','manager'])))
-  WITH CHECK (org_id IN (SELECT public.ns_orgs_with_roles(ARRAY['owner','admin','manager'])));
-
--- ---------------------------------------------------------------------------
--- business_goals
--- replaced: read = created_by_id = caller OR platform admin; write = owner/admin of the company
-ALTER TABLE ns_business_goals ENABLE ROW LEVEL SECURITY;
-ALTER TABLE ns_business_goals FORCE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS ns_business_goals_read ON ns_business_goals;
-CREATE POLICY ns_business_goals_read ON ns_business_goals FOR SELECT
-  USING (org_id IN (SELECT public.ns_my_orgs()));
-DROP POLICY IF EXISTS ns_business_goals_write ON ns_business_goals;
-CREATE POLICY ns_business_goals_write ON ns_business_goals FOR ALL
-  USING (org_id IN (SELECT public.ns_orgs_with_roles(ARRAY['owner','admin','manager'])))
-  WITH CHECK (org_id IN (SELECT public.ns_orgs_with_roles(ARRAY['owner','admin','manager'])));
-
--- ---------------------------------------------------------------------------
--- projects
--- replaced: read = created_by_id = caller OR platform admin; insert = created_by_id = caller; update/delete = creator or platform admin
--- Any member may create a project (that was true before: the customer creates
--- their own); the creator check becomes "the row records who created it".
-ALTER TABLE ns_projects ENABLE ROW LEVEL SECURITY;
-ALTER TABLE ns_projects FORCE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS ns_projects_read ON ns_projects;
-CREATE POLICY ns_projects_read ON ns_projects FOR SELECT
-  USING (org_id IN (SELECT public.ns_my_orgs()));
-DROP POLICY IF EXISTS ns_projects_write ON ns_projects;
-CREATE POLICY ns_projects_write ON ns_projects FOR ALL
-  USING (org_id IN (SELECT public.ns_my_orgs()))
-  WITH CHECK (org_id IN (SELECT public.ns_my_orgs()) AND created_by_user_id = auth.uid());
-
--- ---------------------------------------------------------------------------
--- tasks
--- replaced: read = created_by_id = caller OR platform admin; insert = created_by_id = caller; update = creator or platform admin; delete = platform admin only
--- Delete was staff-only in the app's row rules; the app itself deletes through
--- deleteTask, which checks the delete switch. Here members may write their org's
--- tasks and the delete rule stays in the API.
-ALTER TABLE ns_biz_tasks ENABLE ROW LEVEL SECURITY;
-ALTER TABLE ns_biz_tasks FORCE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS ns_tasks_read ON ns_biz_tasks;
-CREATE POLICY ns_tasks_read ON ns_biz_tasks FOR SELECT
-  USING (org_id IN (SELECT public.ns_my_orgs()));
-DROP POLICY IF EXISTS ns_tasks_write ON ns_biz_tasks;
-CREATE POLICY ns_tasks_write ON ns_biz_tasks FOR ALL
-  USING (org_id IN (SELECT public.ns_my_orgs()))
-  WITH CHECK (org_id IN (SELECT public.ns_my_orgs()));
-
--- ---------------------------------------------------------------------------
--- project_activitys
--- replaced: read = owner_id = caller OR platform admin; insert = owner_id = caller
--- Append-only: a member may read the org's feed and add to it, never change or
--- remove an entry.
-ALTER TABLE ns_project_activitys ENABLE ROW LEVEL SECURITY;
-ALTER TABLE ns_project_activitys FORCE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS ns_project_activitys_read ON ns_project_activitys;
-CREATE POLICY ns_project_activitys_read ON ns_project_activitys FOR SELECT
-  USING (org_id IN (SELECT public.ns_my_orgs()));
-DROP POLICY IF EXISTS ns_project_activitys_append ON ns_project_activitys;
-CREATE POLICY ns_project_activitys_append ON ns_project_activitys FOR INSERT
-  WITH CHECK (org_id IN (SELECT public.ns_my_orgs()));
-
--- ---------------------------------------------------------------------------
--- blueprints
--- replaced: read = created_by_id = caller OR platform admin; write = platform admin
--- Written only by the analysis (service role). No member writes.
-ALTER TABLE ns_blueprints ENABLE ROW LEVEL SECURITY;
-ALTER TABLE ns_blueprints FORCE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS ns_blueprints_read ON ns_blueprints;
-CREATE POLICY ns_blueprints_read ON ns_blueprints FOR SELECT
-  USING (org_id IN (SELECT public.ns_my_orgs()));
-DROP POLICY IF EXISTS ns_blueprints_write ON ns_blueprints;
-CREATE POLICY ns_blueprints_write ON ns_blueprints FOR ALL
-  USING (false) WITH CHECK (false);
-
--- ---------------------------------------------------------------------------
--- agent_runs
--- replaced: read = created_by_id = caller OR platform admin; write = platform admin
-ALTER TABLE ns_agent_runs ENABLE ROW LEVEL SECURITY;
-ALTER TABLE ns_agent_runs FORCE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS ns_agent_runs_read ON ns_agent_runs;
-CREATE POLICY ns_agent_runs_read ON ns_agent_runs FOR SELECT
-  USING (org_id IN (SELECT public.ns_my_orgs()));
-DROP POLICY IF EXISTS ns_agent_runs_write ON ns_agent_runs;
-CREATE POLICY ns_agent_runs_write ON ns_agent_runs FOR ALL
-  USING (false) WITH CHECK (false);
-
--- ---------------------------------------------------------------------------
--- service_requests
--- replaced: read = created_by_id = caller OR platform admin; insert = created_by_id = caller; update = platform admin
--- A member asks for services; the status moves only through the module's code.
-ALTER TABLE ns_service_requests ENABLE ROW LEVEL SECURITY;
-ALTER TABLE ns_service_requests FORCE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS ns_service_requests_read ON ns_service_requests;
-CREATE POLICY ns_service_requests_read ON ns_service_requests FOR SELECT
-  USING (org_id IN (SELECT public.ns_my_orgs()));
-DROP POLICY IF EXISTS ns_service_requests_write ON ns_service_requests;
-CREATE POLICY ns_service_requests_write ON ns_service_requests FOR INSERT
-  WITH CHECK (org_id IN (SELECT public.ns_my_orgs()) AND created_by_user_id = auth.uid());
-
--- ---------------------------------------------------------------------------
--- services (the catalogue: platform rows have org_id NULL and are readable by everyone)
--- replaced: read = every signed-in caller; write = platform admin, or the company for its own rows
-ALTER TABLE ns_services ENABLE ROW LEVEL SECURITY;
-ALTER TABLE ns_services FORCE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS ns_services_read ON ns_services;
-CREATE POLICY ns_services_read ON ns_services FOR SELECT
-  USING (org_id IS NULL OR org_id IN (SELECT public.ns_my_orgs()));
-DROP POLICY IF EXISTS ns_services_write ON ns_services;
-CREATE POLICY ns_services_write ON ns_services FOR ALL
-  USING (org_id IS NOT NULL AND org_id IN (SELECT public.ns_orgs_with_roles(ARRAY['owner','admin'])))
-  WITH CHECK (org_id IS NOT NULL AND org_id IN (SELECT public.ns_orgs_with_roles(ARRAY['owner','admin'])));
-
--- ---------------------------------------------------------------------------
--- quotations
--- replaced: read = created_by_id = caller OR platform admin; write = platform admin
--- Built by Madar staff, decided by the customer through the module's own
--- functions. No member writes the row directly.
-ALTER TABLE ns_quotations ENABLE ROW LEVEL SECURITY;
-ALTER TABLE ns_quotations FORCE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS ns_quotations_read ON ns_quotations;
-CREATE POLICY ns_quotations_read ON ns_quotations FOR SELECT
-  USING (org_id IN (SELECT public.ns_my_orgs()));
-DROP POLICY IF EXISTS ns_quotations_write ON ns_quotations;
-CREATE POLICY ns_quotations_write ON ns_quotations FOR ALL
-  USING (false) WITH CHECK (false);
-
--- ---------------------------------------------------------------------------
--- invoices
--- replaced: read = created_by_id = caller OR platform admin; write = platform admin
-ALTER TABLE ns_billing_invoices ENABLE ROW LEVEL SECURITY;
-ALTER TABLE ns_billing_invoices FORCE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS ns_invoices_read ON ns_billing_invoices;
-CREATE POLICY ns_invoices_read ON ns_billing_invoices FOR SELECT
-  USING (org_id IN (SELECT public.ns_my_orgs()));
-DROP POLICY IF EXISTS ns_invoices_write ON ns_billing_invoices;
-CREATE POLICY ns_invoices_write ON ns_billing_invoices FOR ALL
-  USING (false) WITH CHECK (false);
-
--- ---------------------------------------------------------------------------
--- subscriptions
--- replaced: read = created_by_id = caller OR platform admin; write = platform admin
--- The owner pauses or cancels; the plan itself is created on acceptance.
-ALTER TABLE ns_subscriptions ENABLE ROW LEVEL SECURITY;
-ALTER TABLE ns_subscriptions FORCE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS ns_subscriptions_read ON ns_subscriptions;
-CREATE POLICY ns_subscriptions_read ON ns_subscriptions FOR SELECT
-  USING (org_id IN (SELECT public.ns_my_orgs()));
-DROP POLICY IF EXISTS ns_subscriptions_write ON ns_subscriptions;
-CREATE POLICY ns_subscriptions_write ON ns_subscriptions FOR UPDATE
-  USING (org_id IN (SELECT public.ns_orgs_with_roles(ARRAY['owner','admin'])))
-  WITH CHECK (org_id IN (SELECT public.ns_orgs_with_roles(ARRAY['owner','admin'])));
-
--- ---------------------------------------------------------------------------
--- invoice_reminders
--- replaced: read = created_by_id = caller OR platform admin; write = platform admin
--- Written only by the reminder functions. Append-only by design.
-ALTER TABLE ns_invoice_reminders ENABLE ROW LEVEL SECURITY;
-ALTER TABLE ns_invoice_reminders FORCE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS ns_invoice_reminders_read ON ns_invoice_reminders;
-CREATE POLICY ns_invoice_reminders_read ON ns_invoice_reminders FOR SELECT
-  USING (org_id IN (SELECT public.ns_my_orgs()));
-DROP POLICY IF EXISTS ns_invoice_reminders_write ON ns_invoice_reminders;
-CREATE POLICY ns_invoice_reminders_write ON ns_invoice_reminders FOR ALL
-  USING (false) WITH CHECK (false);
-
--- ---------------------------------------------------------------------------
--- notifications (per person, no org)
--- replaced: read = owner_id = caller OR platform admin; update = owner_id = caller; insert/delete = platform admin
-ALTER TABLE ns_biz_notifications ENABLE ROW LEVEL SECURITY;
-ALTER TABLE ns_biz_notifications FORCE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS ns_notifications_read ON ns_biz_notifications;
-CREATE POLICY ns_notifications_read ON ns_biz_notifications FOR SELECT
-  USING (owner_user_id = auth.uid());
-DROP POLICY IF EXISTS ns_notifications_write ON ns_biz_notifications;
-CREATE POLICY ns_notifications_write ON ns_biz_notifications FOR UPDATE
-  USING (owner_user_id = auth.uid()) WITH CHECK (owner_user_id = auth.uid());
-
--- ---------------------------------------------------------------------------
--- audit_logs (the activity log)
--- replaced: read = created_by_id = caller OR platform admin; insert = platform admin; update/delete = platform admin
--- A member reads the org's log; nobody edits it. The owners/admins rule the app
--- applies (listAuditLog) is narrower than this and stays in the API.
-ALTER TABLE ns_audit_logs ENABLE ROW LEVEL SECURITY;
-ALTER TABLE ns_audit_logs FORCE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS ns_audit_logs_read ON ns_audit_logs;
-CREATE POLICY ns_audit_logs_read ON ns_audit_logs FOR SELECT
-  USING (org_id IN (SELECT public.ns_my_orgs()));
-DROP POLICY IF EXISTS ns_audit_logs_write ON ns_audit_logs;
-CREATE POLICY ns_audit_logs_write ON ns_audit_logs FOR ALL
-  USING (false) WITH CHECK (false);
-
--- ---------------------------------------------------------------------------
--- approval_requests
--- replaced: read = created_by_id = caller OR platform admin; insert = platform admin; update = platform admin
--- The owner or admin decides; the payload is written by the module.
-ALTER TABLE ns_approval_requests ENABLE ROW LEVEL SECURITY;
-ALTER TABLE ns_approval_requests FORCE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS ns_approval_requests_read ON ns_approval_requests;
-CREATE POLICY ns_approval_requests_read ON ns_approval_requests FOR SELECT
-  USING (org_id IN (SELECT public.ns_my_orgs()));
-DROP POLICY IF EXISTS ns_approval_requests_write ON ns_approval_requests;
-CREATE POLICY ns_approval_requests_write ON ns_approval_requests FOR UPDATE
-  USING (org_id IN (SELECT public.ns_orgs_with_roles(ARRAY['owner','admin'])))
-  WITH CHECK (org_id IN (SELECT public.ns_orgs_with_roles(ARRAY['owner','admin'])));
-
--- ---------------------------------------------------------------------------
--- integrations
--- replaced: read = created_by_id = caller OR platform admin; write = platform admin
--- Credentials live in this row, so only the owner and admins see it at all.
-ALTER TABLE ns_integrations ENABLE ROW LEVEL SECURITY;
-ALTER TABLE ns_integrations FORCE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS ns_integrations_read ON ns_integrations;
-CREATE POLICY ns_integrations_read ON ns_integrations FOR SELECT
-  USING (org_id IN (SELECT public.ns_orgs_with_roles(ARRAY['owner','admin','manager'])));
-DROP POLICY IF EXISTS ns_integrations_write ON ns_integrations;
-CREATE POLICY ns_integrations_write ON ns_integrations FOR ALL
-  USING (org_id IN (SELECT public.ns_orgs_with_roles(ARRAY['owner','admin','manager'])))
-  WITH CHECK (org_id IN (SELECT public.ns_orgs_with_roles(ARRAY['owner','admin','manager'])));
-
--- ---------------------------------------------------------------------------
--- workflows
--- replaced: read = created_by_id = caller OR platform admin; insert = created_by_id = caller; update/delete = creator or platform admin
-ALTER TABLE ns_workflows ENABLE ROW LEVEL SECURITY;
-ALTER TABLE ns_workflows FORCE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS ns_workflows_read ON ns_workflows;
-CREATE POLICY ns_workflows_read ON ns_workflows FOR SELECT
-  USING (org_id IN (SELECT public.ns_my_orgs()));
-DROP POLICY IF EXISTS ns_workflows_write ON ns_workflows;
-CREATE POLICY ns_workflows_write ON ns_workflows FOR ALL
-  USING (org_id IN (SELECT public.ns_orgs_with_roles(ARRAY['owner','admin','manager'])))
-  WITH CHECK (org_id IN (SELECT public.ns_orgs_with_roles(ARRAY['owner','admin','manager'])));
-
--- ---------------------------------------------------------------------------
--- workflow_runs
--- replaced: read = created_by_id = caller OR platform admin; write = platform admin, plus the run actions the app exposed to owners
-ALTER TABLE ns_workflow_runs ENABLE ROW LEVEL SECURITY;
-ALTER TABLE ns_workflow_runs FORCE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS ns_workflow_runs_read ON ns_workflow_runs;
-CREATE POLICY ns_workflow_runs_read ON ns_workflow_runs FOR SELECT
-  USING (org_id IN (SELECT public.ns_my_orgs()));
-DROP POLICY IF EXISTS ns_workflow_runs_write ON ns_workflow_runs;
-CREATE POLICY ns_workflow_runs_write ON ns_workflow_runs FOR UPDATE
-  USING (org_id IN (SELECT public.ns_orgs_with_roles(ARRAY['owner','admin','manager'])))
-  WITH CHECK (org_id IN (SELECT public.ns_orgs_with_roles(ARRAY['owner','admin','manager'])));
-
--- ---------------------------------------------------------------------------
--- workflow_steps
--- replaced: read = created_by_id = caller OR platform admin; write = platform admin
-ALTER TABLE ns_workflow_steps ENABLE ROW LEVEL SECURITY;
-ALTER TABLE ns_workflow_steps FORCE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS ns_workflow_steps_read ON ns_workflow_steps;
-CREATE POLICY ns_workflow_steps_read ON ns_workflow_steps FOR SELECT
-  USING (org_id IN (SELECT public.ns_my_orgs()));
-DROP POLICY IF EXISTS ns_workflow_steps_write ON ns_workflow_steps;
-CREATE POLICY ns_workflow_steps_write ON ns_workflow_steps FOR ALL
-  USING (false) WITH CHECK (false);
-
--- ---------------------------------------------------------------------------
--- platform_settings (no org: staff key/value)
--- replaced: read = platform admin; write = platform admin
-ALTER TABLE ns_platform_settings ENABLE ROW LEVEL SECURITY;
-ALTER TABLE ns_platform_settings FORCE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS ns_platform_settings_read ON ns_platform_settings;
-CREATE POLICY ns_platform_settings_read ON ns_platform_settings FOR SELECT
-  USING (false);
-DROP POLICY IF EXISTS ns_platform_settings_write ON ns_platform_settings;
-CREATE POLICY ns_platform_settings_write ON ns_platform_settings FOR ALL
-  USING (false) WITH CHECK (false);
-
-COMMIT;
-
--- VERIFICATION after applying (each must return 0 rows unless noted):
---   select count(*) from ns_projects p where not exists (select 1 from ns_orgs o where o.id = p.org_id);
---   select count(*) from ns_quotations where org_id is null;
---   select count(*) from ns_billing_invoices where org_id is null;
---   select relname, relrowsecurity, relforcerowsecurity from pg_class
---     where relname like 'ns_%' and relkind = 'r' order by relname;  -- every row true, true
-
-
--- Grants for the ported tables. The policies decide which rows a caller sees;
--- these grants decide whether the role may touch the table at all. Without them
--- every query comes back 42501 even though the policy would allow it.
-DO $$
-DECLARE t text;
-BEGIN
-  FOREACH t IN ARRAY ARRAY[
-    'ns_business_profiles','ns_business_goals','ns_projects','ns_biz_tasks',
-    'ns_project_activitys','ns_blueprints','ns_agent_runs','ns_service_requests',
-    'ns_services','ns_quotations','ns_billing_invoices','ns_subscriptions',
-    'ns_invoice_reminders','ns_biz_notifications','ns_audit_logs',
-    'ns_approval_requests','ns_integrations','ns_workflows','ns_workflow_runs',
-    'ns_workflow_steps','ns_platform_settings'
-  ] LOOP
-    EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON public.%I TO authenticated', t);
-    EXECUTE format('REVOKE ALL ON public.%I FROM anon', t);
-  END LOOP;
+  RETURN jsonb_build_object(
+    'doc_type', p_doc_type,
+    'company', v_company,
+    'customer', v_customer,
+    'reference', COALESCE(p_doc->>'number', p_doc->>'ref', ''),
+    'date', p_doc->>'date',
+    'due_date', p_doc->>'dueDate',
+    'items', v_items,
+    'subtotal', COALESCE((p_doc->>'subtotal')::numeric, (p_doc->>'total')::numeric),
+    'vat', COALESCE((p_doc->>'vat')::numeric, 0),
+    'total', (p_doc->>'total')::numeric,
+    'terms', p_doc->>'terms'
+  );
 END $$;
 
 
--- Quotations are created by staff through this function and never by a direct
--- insert: the write policy on ns_quotations is false on purpose, so the only way
--- in is here, where the role, the reference and the tax line are decided.
-CREATE OR REPLACE FUNCTION public.ns_quotation_create(
-  p_org text, p_customer text, p_items jsonb, p_service_request text DEFAULT NULL, p_vat numeric DEFAULT 14)
-RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
-DECLARE
-  v_uid uuid := auth.uid();
-  v_role text;
-  v_sub numeric := 0;
-  v_tax numeric;
-  v_total numeric;
-  v_ref text;
-  v_id uuid;
-  v_row public.ns_quotations;
-  it jsonb;
+--
+-- Name: ns_shift_close(text, numeric); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_shift_close(p_shift_id text, p_counted_cash numeric DEFAULT NULL::numeric) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+DECLARE v_shift jsonb; v_org text; v_role text; v_open numeric; v_total numeric; v_count int; v_cash numeric;
 BEGIN
-  IF v_uid IS NULL THEN RETURN jsonb_build_object('ok', false, 'code', 'unauthorized'); END IF;
-  SELECT m.role INTO v_role FROM public.ns_members m WHERE m.org_id = p_org AND m.user_id = v_uid;
-  IF v_role IS NULL OR v_role NOT IN ('owner','manager','admin') THEN
-    RETURN jsonb_build_object('ok', false, 'code', 'staff_only');
+  SELECT data, org_id INTO v_shift, v_org FROM public.ns_shifts WHERE id = p_shift_id FOR UPDATE;
+  IF v_shift IS NULL THEN RETURN jsonb_build_object('ok', false, 'code', 'not_found'); END IF;
+  SELECT m.role INTO v_role FROM public.ns_members m WHERE m.org_id = v_org AND m.user_id = auth.uid();
+  IF v_role IS NULL OR v_role NOT IN ('owner','manager','cashier','accountant') THEN
+    RETURN jsonb_build_object('ok', false, 'code', 'forbidden');
   END IF;
-  IF p_items IS NULL OR jsonb_array_length(p_items) = 0 THEN
-    RETURN jsonb_build_object('ok', false, 'code', 'no_items');
+  IF COALESCE(v_shift->>'closedAt', '') <> '' THEN
+    RETURN jsonb_build_object('ok', false, 'code', 'already_closed', 'closed_at', v_shift->>'closedAt',
+                              'sales_total', (v_shift->>'salesTotal')::numeric);
   END IF;
 
-  FOR it IN SELECT * FROM jsonb_array_elements(p_items) LOOP
-    v_sub := v_sub + (COALESCE((it->>'qty')::numeric, 0) * COALESCE((it->>'price')::numeric, 0));
-  END LOOP;
-  v_sub := round(v_sub, 2);
-  v_tax := round(v_sub * COALESCE(p_vat, 14) / 100, 2);
-  v_total := round(v_sub + v_tax, 2);
+  SELECT COALESCE(count(*), 0),
+         COALESCE(SUM(total), 0),
+         COALESCE(SUM(collected) FILTER (WHERE COALESCE(payment_method, 'cash') = 'cash'), 0)
+    INTO v_count, v_total, v_cash
+    FROM public.ns_invoice_docs
+   WHERE shift_id = p_shift_id AND org_id = v_org AND COALESCE(status, '') <> 'cancelled';
 
-  -- QTN- plus six characters, unique per company
-  LOOP
-    v_ref := 'QTN-' || upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 6));
-    EXIT WHEN NOT EXISTS (SELECT 1 FROM public.ns_quotations q WHERE q.org_id = p_org AND q.reference = v_ref);
-  END LOOP;
+  v_open := COALESCE((v_shift->>'openingCash')::numeric, 0);
+  UPDATE public.ns_shifts
+     SET data = data || jsonb_build_object(
+           'closedAt', now(),
+           'salesCount', v_count,
+           'salesTotal', v_total,
+           'expectedCash', v_open + v_cash,
+           'countedCash', p_counted_cash,
+           'diff', CASE WHEN p_counted_cash IS NULL THEN NULL ELSE p_counted_cash - (v_open + v_cash) END),
+         updated_at = now()
+   WHERE id = p_shift_id;
 
-  INSERT INTO public.ns_quotations
-    (org_id, created_by_user_id, owner_user_id, owner_name, reference, service_request_id,
-     items, subtotal, tax_rate, tax_amount, total, currency, status, revision, history)
-  VALUES
-    (p_org, v_uid, v_uid, p_customer, v_ref, NULLIF(p_service_request, '')::uuid,
-     p_items, v_sub, COALESCE(p_vat, 14), v_tax, v_total, 'ج.م', 'draft', 1,
-     jsonb_build_array(jsonb_build_object('at', now(), 'what', 'created', 'by', v_role)))
-  RETURNING * INTO v_row;
-
-  RETURN jsonb_build_object('ok', true, 'quotation', to_jsonb(v_row));
-END $$;
-REVOKE ALL ON FUNCTION public.ns_quotation_create(text, text, jsonb, text, numeric) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.ns_quotation_create(text, text, jsonb, text, numeric) TO authenticated;
-
--- =============================================================================
--- 12) reports computed where the data is, not in the browser
---     The app used to download every invoice and every journal entry and add
---     them up on the phone. These two functions return the answer instead.
--- =============================================================================
-CREATE OR REPLACE FUNCTION public.ns_aging_report(p_as_of date DEFAULT CURRENT_DATE)
-RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
-  WITH open_inv AS (
-    SELECT i.partner_id,
-           i.total - i.collected AS left_amount,
-           COALESCE(i.due_date, i.doc_date + 14) AS due
-    FROM public.ns_invoice_docs i
-    WHERE i.org_id IN (SELECT public.ns_my_orgs())
-      AND i.kind = 'sale'
-      AND COALESCE(i.status, '') NOT IN ('paid', 'returned', 'cancelled')
-      AND i.total - i.collected > 0
-  ), bucketed AS (
-    SELECT partner_id, left_amount,
-           CASE WHEN p_as_of - due <= 0 THEN 'd0'
-                WHEN p_as_of - due <= 30 THEN 'd31'
-                WHEN p_as_of - due <= 60 THEN 'd61'
-                ELSE 'd90' END AS bucket,
-           GREATEST(p_as_of - due, 0) AS late_days
-    FROM open_inv
-  ), per_client AS (
-    SELECT partner_id,
-           SUM(left_amount) AS total,
-           SUM(left_amount) FILTER (WHERE late_days > 0) AS late,
-           SUM(left_amount) FILTER (WHERE bucket = 'd0')  AS d0,
-           SUM(left_amount) FILTER (WHERE bucket = 'd31') AS d31,
-           SUM(left_amount) FILTER (WHERE bucket = 'd61') AS d61,
-           SUM(left_amount) FILTER (WHERE bucket = 'd90') AS d90
-    FROM bucketed GROUP BY partner_id
-  )
-  SELECT jsonb_build_object(
-    'as_of', p_as_of,
-    'outstanding', COALESCE(SUM(total),0),
-    'buckets', jsonb_build_object(
-      'd0', COALESCE(SUM(d0),0), 'd31', COALESCE(SUM(d31),0),
-      'd61', COALESCE(SUM(d61),0), 'd90', COALESCE(SUM(d90),0)),
-    'clients', COALESCE(jsonb_agg(jsonb_build_object(
-      'partnerId', partner_id,
-      'name', COALESCE((SELECT p.data->>'name' FROM public.ns_partners p
-                        WHERE p.org_id IN (SELECT public.ns_my_orgs()) AND p.data->>'id' = partner_id LIMIT 1), partner_id),
-      'total', total, 'late', COALESCE(late,0),
-      'buckets', jsonb_build_object('d0', COALESCE(d0,0), 'd31', COALESCE(d31,0),
-                                    'd61', COALESCE(d61,0), 'd90', COALESCE(d90,0))
-    )), '[]'::jsonb)
-  ) FROM per_client;
+  RETURN jsonb_build_object('ok', true, 'sales_count', v_count, 'sales_total', v_total,
+                            'cash', v_cash, 'expected_cash', v_open + v_cash,
+                            'counted_cash', p_counted_cash,
+                            'diff', CASE WHEN p_counted_cash IS NULL THEN NULL ELSE p_counted_cash - (v_open + v_cash) END);
+END;
 $$;
 
-DROP FUNCTION IF EXISTS public.ns_trial_balance();
-CREATE OR REPLACE FUNCTION public.ns_trial_balance(p_from date DEFAULT NULL, p_to date DEFAULT NULL)
-RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+
+--
+-- Name: ns_shift_totals(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_shift_totals(p_shift_id text) RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  WITH d AS (
+    SELECT * FROM public.ns_invoice_docs
+    WHERE shift_id = p_shift_id AND org_id IN (SELECT public.ns_my_orgs())
+      AND COALESCE(status, '') <> 'cancelled'
+  )
+  SELECT jsonb_build_object(
+    'count', (SELECT count(*) FROM d),
+    'total', COALESCE((SELECT SUM(total) FROM d), 0),
+    'cash', COALESCE((SELECT SUM(collected) FROM d WHERE COALESCE(payment_method, 'cash') = 'cash'), 0)
+  );
+$$;
+
+
+--
+-- Name: ns_stock_history(text, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_stock_history(p_product_id text DEFAULT NULL::text, p_limit integer DEFAULT 200) RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  SELECT jsonb_build_object(
+    'total', (SELECT count(*) FROM public.ns_stock_movements
+               WHERE org_id IN (SELECT public.ns_my_orgs())
+                 AND (p_product_id IS NULL OR product_id = p_product_id)),
+    'rows', COALESCE((
+      SELECT jsonb_agg(jsonb_build_object('id', m.id, 'date', m.moved_on, 'productId', m.product_id,
+               'branch', m.branch_id, 'qty', m.qty, 'type', m.move_type, 'ref', m.ref, 'name', m.name)
+             ORDER BY m.moved_on DESC NULLS LAST, m.created_at DESC)
+      FROM (SELECT * FROM public.ns_stock_movements
+            WHERE org_id IN (SELECT public.ns_my_orgs())
+              AND (p_product_id IS NULL OR product_id = p_product_id)
+            ORDER BY moved_on DESC NULLS LAST, created_at DESC
+            LIMIT greatest(p_limit, 1)) m), '[]'::jsonb)
+  );
+$$;
+
+
+--
+-- Name: ns_stock_moves_sync(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_stock_moves_sync() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+BEGIN
+  IF NEW.org_id IS NULL THEN RETURN NEW; END IF;
+  INSERT INTO public.ns_stock_movements (id, org_id, user_id, product_id, branch_id, qty, move_type, ref, moved_on, name, created_at)
+  VALUES (COALESCE(NEW.data->>'id', NEW.id), NEW.org_id, NEW.user_id,
+          NULLIF(NEW.data->>'productId', ''),
+          COALESCE(NULLIF(NEW.data->>'branchId', ''), NULLIF(NEW.data->>'branch', ''), 'main'),
+          COALESCE(NULLIF(NEW.data->>'qty', '')::numeric, NULLIF(NEW.data->>'delta', '')::numeric, 0),
+          NULLIF(NEW.data->>'type', ''), NULLIF(NEW.data->>'ref', ''),
+          NULLIF(NEW.data->>'date', '')::date, NULLIF(NEW.data->>'name', ''),
+          COALESCE(NULLIF(NEW.data->>'createdAt', '')::timestamptz, NEW.created_at, now()))
+  ON CONFLICT (id) DO NOTHING;
+  RETURN NEW;
+END;
+$$;
+
+
+--
+-- Name: ns_stock_totals(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_stock_totals() RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  SELECT jsonb_build_object(
+    'rows', (SELECT count(*) FROM public.ns_product_stock WHERE org_id IN (SELECT public.ns_my_orgs())),
+    'qty', COALESCE((SELECT SUM(qty) FROM public.ns_product_stock WHERE org_id IN (SELECT public.ns_my_orgs())), 0),
+    'by_branch', COALESCE((SELECT jsonb_object_agg(branch_id, qty) FROM (
+        SELECT branch_id, SUM(qty) AS qty FROM public.ns_product_stock
+        WHERE org_id IN (SELECT public.ns_my_orgs()) GROUP BY 1) b), '{}'::jsonb)
+  );
+$$;
+
+
+--
+-- Name: ns_touch(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_touch() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$ BEGIN NEW.updated_at := now(); RETURN NEW; END $$;
+
+
+--
+-- Name: ns_trial_balance(date, date); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_trial_balance(p_from date DEFAULT NULL::date, p_to date DEFAULT NULL::date) RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
   WITH entries AS (
     SELECT j.data
     FROM public.ns_journals j
@@ -2215,67 +1810,7059 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $
 $$;
 
 
--- The dashboard asks the same question as the statements: what are the figures
--- over every invoice, not over the newest 400 the browser happens to hold.
-DROP FUNCTION IF EXISTS public.ns_dashboard_figures();
-DROP FUNCTION IF EXISTS public.ns_dashboard_figures(integer);
-CREATE OR REPLACE FUNCTION public.ns_dashboard_figures(p_months integer DEFAULT 6)
-RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
-  WITH inv AS (
-    SELECT i.org_id AS org_id,
-           i.id AS id,
-           i.kind AS kind,
-           i.status AS status,
-           i.partner_id AS partner_id,
-           to_char(i.doc_date, 'YYYY-MM-DD') AS d,
-           i.total AS total
-    FROM public.ns_invoice_docs i
-    WHERE i.org_id IN (SELECT public.ns_my_orgs())
-  ), monthly AS (
-    SELECT to_char(date_trunc('month', d::date), 'YYYY-MM') AS month, SUM(total) AS total
-    FROM inv
-    WHERE kind = 'sale' AND d ~ '^[0-9]{4}-[0-9]{2}'
-      AND d::date >= (date_trunc('month', CURRENT_DATE) - ((p_months - 1) || ' months')::interval)::date
-    GROUP BY 1
-  ), late AS (
-    SELECT inv.id, inv.partner_id, inv.d, inv.total,
-           (CURRENT_DATE - inv.d::date) AS days,
-           -- the name comes with the row: the browser's partner list is a
-           -- separate window and the two do not always arrive together
-           (SELECT p.data->>'name' FROM public.ns_partners p
-             WHERE p.org_id = inv.org_id AND p.data->>'id' = inv.partner_id LIMIT 1) AS partner
-    FROM inv
-    WHERE kind = 'sale' AND status = 'unpaid' AND d ~ '^[0-9]{4}-[0-9]{2}'
-      AND d::date < CURRENT_DATE - 14
-    ORDER BY d ASC LIMIT 50
-  )
+--
+-- Name: ns_whoami(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ns_whoami() RETURNS jsonb
+    LANGUAGE sql
+    AS $$
   SELECT jsonb_build_object(
-    'revenue', COALESCE((SELECT SUM(total) FROM inv WHERE kind = 'sale' AND COALESCE(status,'') <> 'cancelled'), 0),
-    'spend', COALESCE((SELECT SUM(total) FROM inv WHERE kind = 'purchase' AND COALESCE(status,'') <> 'cancelled'), 0),
-    'unpaid_count', (SELECT count(*) FROM inv WHERE status = 'unpaid'),
-    'overdue_count', (SELECT count(*) FROM inv WHERE kind = 'sale' AND status = 'unpaid'
-                        AND d ~ '^[0-9]{4}-[0-9]{2}' AND d::date < CURRENT_DATE - 14),
-    'overdue', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', id, 'partner_id', partner_id, 'partner', partner, 'date', d, 'total', total, 'days', days) ORDER BY d) FROM late), '[]'::jsonb),
-    'monthly', COALESCE((SELECT jsonb_agg(jsonb_build_object('month', month, 'total', total) ORDER BY month) FROM monthly), '[]'::jsonb)
-  );
+    'uid_from_claims', auth.uid(),
+    'app_current_user_id', current_setting('app.current_user_id', true),
+    'app_is_admin', current_setting('app.is_admin', true));
 $$;
 
--- The bell shows how many alerts are unread. The feed it lists is capped at the
--- newest 200, so a count taken from the feed would undercount.
-DROP FUNCTION IF EXISTS public.ns_notifications_unread();
-CREATE OR REPLACE FUNCTION public.ns_notifications_unread()
-RETURNS integer LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
-  SELECT count(*)::int FROM public.ns_biz_notifications n
-  WHERE n.org_id IN (SELECT public.ns_my_orgs()) AND n.read = false;
-$$;
 
-REVOKE ALL ON FUNCTION public.ns_notifications_unread() FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.ns_notifications_unread() TO authenticated;
+SET default_tablespace = '';
 
-REVOKE ALL ON FUNCTION public.ns_dashboard_figures(integer) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.ns_dashboard_figures(integer) TO authenticated;
+SET default_table_access_method = heap;
 
-REVOKE ALL ON FUNCTION public.ns_aging_report(date) FROM PUBLIC, anon;
-REVOKE ALL ON FUNCTION public.ns_trial_balance(date, date) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.ns_aging_report(date) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.ns_trial_balance(date, date) TO authenticated;
+--
+-- Name: ns_accounts; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_accounts (
+    id text NOT NULL,
+    user_id uuid DEFAULT auth.uid() NOT NULL,
+    org_id text,
+    data jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now(),
+    updated_at timestamp with time zone DEFAULT now()
+);
+ALTER TABLE ONLY public.ns_accounts ALTER COLUMN id SET (pg_attver=27812616);
+ALTER TABLE ONLY public.ns_accounts ALTER COLUMN user_id SET (pg_attver=27812616);
+ALTER TABLE ONLY public.ns_accounts ALTER COLUMN org_id SET (pg_attver=27812616);
+ALTER TABLE ONLY public.ns_accounts ALTER COLUMN data SET (pg_attver=27812616);
+ALTER TABLE ONLY public.ns_accounts ALTER COLUMN created_at SET (pg_attver=27812616);
+ALTER TABLE ONLY public.ns_accounts ALTER COLUMN updated_at SET (pg_attver=27812616);
+
+
+--
+-- Name: ns_activity; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_activity (
+    id text NOT NULL,
+    user_id uuid DEFAULT auth.uid(),
+    org_id text,
+    data jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now(),
+    updated_at timestamp with time zone DEFAULT now()
+);
+ALTER TABLE ONLY public.ns_activity ALTER COLUMN id SET (pg_attver=40473568);
+ALTER TABLE ONLY public.ns_activity ALTER COLUMN user_id SET (pg_attver=40473568);
+ALTER TABLE ONLY public.ns_activity ALTER COLUMN org_id SET (pg_attver=40473568);
+ALTER TABLE ONLY public.ns_activity ALTER COLUMN data SET (pg_attver=40473568);
+ALTER TABLE ONLY public.ns_activity ALTER COLUMN created_at SET (pg_attver=40473568);
+ALTER TABLE ONLY public.ns_activity ALTER COLUMN updated_at SET (pg_attver=40473568);
+
+
+--
+-- Name: ns_advances; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_advances (
+    id text NOT NULL,
+    user_id uuid DEFAULT auth.uid() NOT NULL,
+    org_id text,
+    data jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now(),
+    updated_at timestamp with time zone DEFAULT now()
+);
+ALTER TABLE ONLY public.ns_advances ALTER COLUMN id SET (pg_attver=38329424);
+ALTER TABLE ONLY public.ns_advances ALTER COLUMN user_id SET (pg_attver=38329424);
+ALTER TABLE ONLY public.ns_advances ALTER COLUMN org_id SET (pg_attver=38329424);
+ALTER TABLE ONLY public.ns_advances ALTER COLUMN data SET (pg_attver=38329424);
+ALTER TABLE ONLY public.ns_advances ALTER COLUMN created_at SET (pg_attver=38329424);
+ALTER TABLE ONLY public.ns_advances ALTER COLUMN updated_at SET (pg_attver=38329424);
+
+
+--
+-- Name: ns_agent_runs; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_agent_runs (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    created_date timestamp with time zone DEFAULT now() NOT NULL,
+    updated_date timestamp with time zone DEFAULT now() NOT NULL,
+    created_by_user_id uuid,
+    org_id text NOT NULL,
+    project_id uuid NOT NULL,
+    owner_user_id uuid,
+    agent_id text NOT NULL,
+    agent_name text,
+    "order" numeric,
+    status text DEFAULT 'pending'::text,
+    summary text,
+    output text,
+    error text,
+    attempts numeric DEFAULT 0,
+    depends_on jsonb DEFAULT '[]'::jsonb,
+    started_date timestamp with time zone,
+    completed_date timestamp with time zone,
+    CONSTRAINT ns_agent_runs_status_enum CHECK (((status IS NULL) OR (status = ANY (ARRAY['pending'::text, 'queued'::text, 'running'::text, 'completed'::text, 'failed'::text, 'requires_input'::text, 'awaiting_review'::text]))))
+);
+ALTER TABLE ONLY public.ns_agent_runs ALTER COLUMN id SET (pg_attver=63482360);
+ALTER TABLE ONLY public.ns_agent_runs ALTER COLUMN created_date SET (pg_attver=63482360);
+ALTER TABLE ONLY public.ns_agent_runs ALTER COLUMN updated_date SET (pg_attver=63482360);
+ALTER TABLE ONLY public.ns_agent_runs ALTER COLUMN created_by_user_id SET (pg_attver=63482360);
+ALTER TABLE ONLY public.ns_agent_runs ALTER COLUMN org_id SET (pg_attver=63482360);
+ALTER TABLE ONLY public.ns_agent_runs ALTER COLUMN project_id SET (pg_attver=63482360);
+ALTER TABLE ONLY public.ns_agent_runs ALTER COLUMN owner_user_id SET (pg_attver=63482360);
+ALTER TABLE ONLY public.ns_agent_runs ALTER COLUMN agent_id SET (pg_attver=63482360);
+ALTER TABLE ONLY public.ns_agent_runs ALTER COLUMN agent_name SET (pg_attver=63482360);
+ALTER TABLE ONLY public.ns_agent_runs ALTER COLUMN "order" SET (pg_attver=63482360);
+ALTER TABLE ONLY public.ns_agent_runs ALTER COLUMN status SET (pg_attver=63482360);
+ALTER TABLE ONLY public.ns_agent_runs ALTER COLUMN summary SET (pg_attver=63482360);
+ALTER TABLE ONLY public.ns_agent_runs ALTER COLUMN output SET (pg_attver=63482360);
+ALTER TABLE ONLY public.ns_agent_runs ALTER COLUMN error SET (pg_attver=63482360);
+ALTER TABLE ONLY public.ns_agent_runs ALTER COLUMN attempts SET (pg_attver=63482360);
+ALTER TABLE ONLY public.ns_agent_runs ALTER COLUMN depends_on SET (pg_attver=63482360);
+ALTER TABLE ONLY public.ns_agent_runs ALTER COLUMN started_date SET (pg_attver=63482360);
+ALTER TABLE ONLY public.ns_agent_runs ALTER COLUMN completed_date SET (pg_attver=63482360);
+
+ALTER TABLE ONLY public.ns_agent_runs FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: ns_approval_requests; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_approval_requests (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    created_date timestamp with time zone DEFAULT now() NOT NULL,
+    updated_date timestamp with time zone DEFAULT now() NOT NULL,
+    created_by_user_id uuid,
+    org_id text NOT NULL,
+    project_id uuid,
+    workflow_id uuid,
+    workflow_run_id uuid,
+    step_id uuid,
+    agent_run_id uuid,
+    source_type text DEFAULT 'workflow'::text,
+    requested_by_user_id uuid,
+    action_type text NOT NULL,
+    target_system text,
+    payload text NOT NULL,
+    payload_hash text NOT NULL,
+    reason text,
+    risk text DEFAULT 'medium'::text,
+    status text DEFAULT 'pending'::text,
+    expires_at timestamp with time zone,
+    decided_by_user_id uuid,
+    decided_by_name text,
+    decided_at timestamp with time zone,
+    decision_note text,
+    executed_at timestamp with time zone,
+    execution_result text,
+    CONSTRAINT ns_approval_requests_action_type_enum CHECK (((action_type IS NULL) OR (action_type = ANY (ARRAY['send_email'::text, 'call_api'::text, 'send_webhook'::text, 'update_record'::text, 'create_task'::text, 'delete_record'::text, 'bulk_message'::text, 'permissions'::text, 'manual_review'::text])))),
+    CONSTRAINT ns_approval_requests_risk_enum CHECK (((risk IS NULL) OR (risk = ANY (ARRAY['low'::text, 'medium'::text, 'high'::text, 'critical'::text])))),
+    CONSTRAINT ns_approval_requests_source_type_enum CHECK (((source_type IS NULL) OR (source_type = ANY (ARRAY['workflow'::text, 'agent'::text, 'manual'::text])))),
+    CONSTRAINT ns_approval_requests_status_enum CHECK (((status IS NULL) OR (status = ANY (ARRAY['pending'::text, 'approved'::text, 'rejected'::text, 'changes_requested'::text, 'expired'::text, 'executed'::text, 'failed'::text]))))
+);
+ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN id SET (pg_attver=63790552);
+ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN created_date SET (pg_attver=63790552);
+ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN updated_date SET (pg_attver=63790552);
+ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN created_by_user_id SET (pg_attver=63790552);
+ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN org_id SET (pg_attver=63790552);
+ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN project_id SET (pg_attver=63790552);
+ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN workflow_id SET (pg_attver=63790552);
+ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN workflow_run_id SET (pg_attver=63790552);
+ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN step_id SET (pg_attver=63790552);
+ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN agent_run_id SET (pg_attver=63790552);
+ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN source_type SET (pg_attver=63790552);
+ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN requested_by_user_id SET (pg_attver=63790552);
+ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN action_type SET (pg_attver=63790552);
+ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN target_system SET (pg_attver=63790552);
+ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN payload SET (pg_attver=63790552);
+ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN payload_hash SET (pg_attver=63790552);
+ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN reason SET (pg_attver=63790552);
+ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN risk SET (pg_attver=63790552);
+ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN status SET (pg_attver=63790552);
+ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN expires_at SET (pg_attver=63790552);
+ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN decided_by_user_id SET (pg_attver=63790552);
+ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN decided_by_name SET (pg_attver=63790552);
+ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN decided_at SET (pg_attver=63790552);
+ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN decision_note SET (pg_attver=63790552);
+ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN executed_at SET (pg_attver=63790552);
+ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN execution_result SET (pg_attver=63790552);
+
+ALTER TABLE ONLY public.ns_approval_requests FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: ns_attendance; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_attendance (
+    id text NOT NULL,
+    user_id uuid DEFAULT auth.uid() NOT NULL,
+    org_id text,
+    data jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now(),
+    updated_at timestamp with time zone DEFAULT now()
+);
+ALTER TABLE ONLY public.ns_attendance ALTER COLUMN id SET (pg_attver=27678088);
+ALTER TABLE ONLY public.ns_attendance ALTER COLUMN user_id SET (pg_attver=27678088);
+ALTER TABLE ONLY public.ns_attendance ALTER COLUMN org_id SET (pg_attver=27678088);
+ALTER TABLE ONLY public.ns_attendance ALTER COLUMN data SET (pg_attver=27678088);
+ALTER TABLE ONLY public.ns_attendance ALTER COLUMN created_at SET (pg_attver=27678088);
+ALTER TABLE ONLY public.ns_attendance ALTER COLUMN updated_at SET (pg_attver=27678088);
+
+
+--
+-- Name: ns_aud_activity; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_aud_activity (
+    id text NOT NULL,
+    org_id text NOT NULL,
+    user_id uuid,
+    at timestamp with time zone,
+    actor text,
+    kind text,
+    ref text,
+    text text,
+    month text,
+    total numeric(14,2),
+    doc text,
+    doc_type text,
+    revision integer,
+    client_ip text,
+    user_agent text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+ALTER TABLE ONLY public.ns_aud_activity ALTER COLUMN id SET (pg_attver=271601616);
+ALTER TABLE ONLY public.ns_aud_activity ALTER COLUMN org_id SET (pg_attver=271601616);
+ALTER TABLE ONLY public.ns_aud_activity ALTER COLUMN user_id SET (pg_attver=271601616);
+ALTER TABLE ONLY public.ns_aud_activity ALTER COLUMN at SET (pg_attver=271601616);
+ALTER TABLE ONLY public.ns_aud_activity ALTER COLUMN actor SET (pg_attver=271601616);
+ALTER TABLE ONLY public.ns_aud_activity ALTER COLUMN kind SET (pg_attver=271601616);
+ALTER TABLE ONLY public.ns_aud_activity ALTER COLUMN ref SET (pg_attver=271601616);
+ALTER TABLE ONLY public.ns_aud_activity ALTER COLUMN text SET (pg_attver=271601616);
+ALTER TABLE ONLY public.ns_aud_activity ALTER COLUMN month SET (pg_attver=271601616);
+ALTER TABLE ONLY public.ns_aud_activity ALTER COLUMN total SET (pg_attver=271601616);
+ALTER TABLE ONLY public.ns_aud_activity ALTER COLUMN doc SET (pg_attver=271601616);
+ALTER TABLE ONLY public.ns_aud_activity ALTER COLUMN doc_type SET (pg_attver=271601616);
+ALTER TABLE ONLY public.ns_aud_activity ALTER COLUMN revision SET (pg_attver=271601616);
+ALTER TABLE ONLY public.ns_aud_activity ALTER COLUMN client_ip SET (pg_attver=271601616);
+ALTER TABLE ONLY public.ns_aud_activity ALTER COLUMN user_agent SET (pg_attver=271601616);
+ALTER TABLE ONLY public.ns_aud_activity ALTER COLUMN created_at SET (pg_attver=271601616);
+
+ALTER TABLE ONLY public.ns_aud_activity FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: ns_audit_logs; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_audit_logs (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    created_date timestamp with time zone DEFAULT now() NOT NULL,
+    updated_date timestamp with time zone DEFAULT now() NOT NULL,
+    created_by_user_id uuid,
+    org_id text NOT NULL,
+    actor_user_id uuid,
+    actor_name text,
+    action text NOT NULL,
+    entity text,
+    entity_id text,
+    detail text,
+    source text DEFAULT 'ui'::text,
+    CONSTRAINT ns_audit_logs_source_enum CHECK (((source IS NULL) OR (source = ANY (ARRAY['ui'::text, 'agent'::text, 'workflow'::text, 'system'::text]))))
+);
+ALTER TABLE ONLY public.ns_audit_logs ALTER COLUMN id SET (pg_attver=63758760);
+ALTER TABLE ONLY public.ns_audit_logs ALTER COLUMN created_date SET (pg_attver=63758760);
+ALTER TABLE ONLY public.ns_audit_logs ALTER COLUMN updated_date SET (pg_attver=63758760);
+ALTER TABLE ONLY public.ns_audit_logs ALTER COLUMN created_by_user_id SET (pg_attver=63758760);
+ALTER TABLE ONLY public.ns_audit_logs ALTER COLUMN org_id SET (pg_attver=63758760);
+ALTER TABLE ONLY public.ns_audit_logs ALTER COLUMN actor_user_id SET (pg_attver=63758760);
+ALTER TABLE ONLY public.ns_audit_logs ALTER COLUMN actor_name SET (pg_attver=63758760);
+ALTER TABLE ONLY public.ns_audit_logs ALTER COLUMN action SET (pg_attver=63758760);
+ALTER TABLE ONLY public.ns_audit_logs ALTER COLUMN entity SET (pg_attver=63758760);
+ALTER TABLE ONLY public.ns_audit_logs ALTER COLUMN entity_id SET (pg_attver=63758760);
+ALTER TABLE ONLY public.ns_audit_logs ALTER COLUMN detail SET (pg_attver=63758760);
+ALTER TABLE ONLY public.ns_audit_logs ALTER COLUMN source SET (pg_attver=63758760);
+
+ALTER TABLE ONLY public.ns_audit_logs FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: ns_backups; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_backups (
+    id text NOT NULL,
+    user_id uuid DEFAULT auth.uid() NOT NULL,
+    org_id text,
+    data jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now(),
+    updated_at timestamp with time zone DEFAULT now(),
+    size bigint
+);
+ALTER TABLE ONLY public.ns_backups ALTER COLUMN id SET (pg_attver=27884184);
+ALTER TABLE ONLY public.ns_backups ALTER COLUMN user_id SET (pg_attver=27884184);
+ALTER TABLE ONLY public.ns_backups ALTER COLUMN org_id SET (pg_attver=27884184);
+ALTER TABLE ONLY public.ns_backups ALTER COLUMN data SET (pg_attver=27884184);
+ALTER TABLE ONLY public.ns_backups ALTER COLUMN created_at SET (pg_attver=27884184);
+ALTER TABLE ONLY public.ns_backups ALTER COLUMN updated_at SET (pg_attver=27884184);
+ALTER TABLE ONLY public.ns_backups ALTER COLUMN size SET (pg_attver=29566648);
+
+
+--
+-- Name: ns_billing_invoices; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_billing_invoices (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    created_date timestamp with time zone DEFAULT now() NOT NULL,
+    updated_date timestamp with time zone DEFAULT now() NOT NULL,
+    created_by_user_id uuid,
+    project_id uuid NOT NULL,
+    project_name text,
+    quotation_id uuid,
+    owner_user_id uuid,
+    owner_name text,
+    reference text,
+    amount numeric NOT NULL,
+    monthly_amount numeric,
+    currency text DEFAULT 'EGP'::text,
+    status text DEFAULT 'unpaid'::text,
+    due_date timestamp with time zone,
+    paid_date timestamp with time zone,
+    note text,
+    subtotal numeric,
+    tax_rate numeric,
+    tax_amount numeric,
+    org_id text NOT NULL,
+    CONSTRAINT ns_invoices_status_enum CHECK (((status IS NULL) OR (status = ANY (ARRAY['unpaid'::text, 'paid'::text, 'void'::text]))))
+);
+ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN id SET (pg_attver=63628752);
+ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN created_date SET (pg_attver=63628752);
+ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN updated_date SET (pg_attver=63628752);
+ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN created_by_user_id SET (pg_attver=63628752);
+ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN project_id SET (pg_attver=63628752);
+ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN project_name SET (pg_attver=63628752);
+ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN quotation_id SET (pg_attver=63628752);
+ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN owner_user_id SET (pg_attver=63628752);
+ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN owner_name SET (pg_attver=63628752);
+ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN reference SET (pg_attver=63628752);
+ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN amount SET (pg_attver=63628752);
+ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN monthly_amount SET (pg_attver=63628752);
+ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN currency SET (pg_attver=63628752);
+ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN status SET (pg_attver=63628752);
+ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN due_date SET (pg_attver=63628752);
+ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN paid_date SET (pg_attver=63628752);
+ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN note SET (pg_attver=63628752);
+ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN subtotal SET (pg_attver=63628752);
+ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN tax_rate SET (pg_attver=63628752);
+ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN tax_amount SET (pg_attver=63628752);
+ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN org_id SET (pg_attver=63628752);
+
+ALTER TABLE ONLY public.ns_billing_invoices FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: ns_biz_notifications; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_biz_notifications (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    created_date timestamp with time zone DEFAULT now() NOT NULL,
+    updated_date timestamp with time zone DEFAULT now() NOT NULL,
+    created_by_user_id uuid,
+    owner_user_id uuid NOT NULL,
+    title text NOT NULL,
+    message text,
+    type text,
+    link text,
+    read boolean DEFAULT false,
+    org_id text
+);
+ALTER TABLE ONLY public.ns_biz_notifications ALTER COLUMN id SET (pg_attver=63736856);
+ALTER TABLE ONLY public.ns_biz_notifications ALTER COLUMN created_date SET (pg_attver=63736856);
+ALTER TABLE ONLY public.ns_biz_notifications ALTER COLUMN updated_date SET (pg_attver=63736856);
+ALTER TABLE ONLY public.ns_biz_notifications ALTER COLUMN created_by_user_id SET (pg_attver=63736856);
+ALTER TABLE ONLY public.ns_biz_notifications ALTER COLUMN owner_user_id SET (pg_attver=63736856);
+ALTER TABLE ONLY public.ns_biz_notifications ALTER COLUMN title SET (pg_attver=63736856);
+ALTER TABLE ONLY public.ns_biz_notifications ALTER COLUMN message SET (pg_attver=63736856);
+ALTER TABLE ONLY public.ns_biz_notifications ALTER COLUMN type SET (pg_attver=63736856);
+ALTER TABLE ONLY public.ns_biz_notifications ALTER COLUMN link SET (pg_attver=63736856);
+ALTER TABLE ONLY public.ns_biz_notifications ALTER COLUMN read SET (pg_attver=63736856);
+ALTER TABLE ONLY public.ns_biz_notifications ALTER COLUMN org_id SET (pg_attver=82785992);
+
+ALTER TABLE ONLY public.ns_biz_notifications FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: ns_biz_tasks; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_biz_tasks (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    created_date timestamp with time zone DEFAULT now() NOT NULL,
+    updated_date timestamp with time zone DEFAULT now() NOT NULL,
+    created_by_user_id uuid,
+    org_id text NOT NULL,
+    project_id uuid,
+    title text NOT NULL,
+    description text,
+    status text DEFAULT 'todo'::text,
+    priority text DEFAULT 'medium'::text,
+    assignee_user_id uuid,
+    assignee_name text,
+    due_date date,
+    source text DEFAULT 'manual'::text,
+    workflow_run_id uuid,
+    completed_date timestamp with time zone,
+    CONSTRAINT ns_tasks_priority_enum CHECK (((priority IS NULL) OR (priority = ANY (ARRAY['low'::text, 'medium'::text, 'high'::text])))),
+    CONSTRAINT ns_tasks_source_enum CHECK (((source IS NULL) OR (source = ANY (ARRAY['manual'::text, 'workflow'::text, 'agent'::text])))),
+    CONSTRAINT ns_tasks_status_enum CHECK (((status IS NULL) OR (status = ANY (ARRAY['todo'::text, 'in_progress'::text, 'blocked'::text, 'done'::text]))))
+);
+ALTER TABLE ONLY public.ns_biz_tasks ALTER COLUMN id SET (pg_attver=63365904);
+ALTER TABLE ONLY public.ns_biz_tasks ALTER COLUMN created_date SET (pg_attver=63365904);
+ALTER TABLE ONLY public.ns_biz_tasks ALTER COLUMN updated_date SET (pg_attver=63365904);
+ALTER TABLE ONLY public.ns_biz_tasks ALTER COLUMN created_by_user_id SET (pg_attver=63365904);
+ALTER TABLE ONLY public.ns_biz_tasks ALTER COLUMN org_id SET (pg_attver=63365904);
+ALTER TABLE ONLY public.ns_biz_tasks ALTER COLUMN project_id SET (pg_attver=63365904);
+ALTER TABLE ONLY public.ns_biz_tasks ALTER COLUMN title SET (pg_attver=63365904);
+ALTER TABLE ONLY public.ns_biz_tasks ALTER COLUMN description SET (pg_attver=63365904);
+ALTER TABLE ONLY public.ns_biz_tasks ALTER COLUMN status SET (pg_attver=63365904);
+ALTER TABLE ONLY public.ns_biz_tasks ALTER COLUMN priority SET (pg_attver=63365904);
+ALTER TABLE ONLY public.ns_biz_tasks ALTER COLUMN assignee_user_id SET (pg_attver=63365904);
+ALTER TABLE ONLY public.ns_biz_tasks ALTER COLUMN assignee_name SET (pg_attver=63365904);
+ALTER TABLE ONLY public.ns_biz_tasks ALTER COLUMN due_date SET (pg_attver=63365904);
+ALTER TABLE ONLY public.ns_biz_tasks ALTER COLUMN source SET (pg_attver=63365904);
+ALTER TABLE ONLY public.ns_biz_tasks ALTER COLUMN workflow_run_id SET (pg_attver=63365904);
+ALTER TABLE ONLY public.ns_biz_tasks ALTER COLUMN completed_date SET (pg_attver=63365904);
+
+ALTER TABLE ONLY public.ns_biz_tasks FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: ns_blueprints; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_blueprints (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    created_date timestamp with time zone DEFAULT now() NOT NULL,
+    updated_date timestamp with time zone DEFAULT now() NOT NULL,
+    created_by_user_id uuid,
+    org_id text NOT NULL,
+    project_id uuid NOT NULL,
+    owner_user_id uuid,
+    title text NOT NULL,
+    language text DEFAULT 'ar'::text,
+    version numeric DEFAULT 1,
+    status text DEFAULT 'draft'::text,
+    executive_summary text,
+    confidence text,
+    limitations text,
+    assumptions jsonb DEFAULT '[]'::jsonb,
+    sections jsonb DEFAULT '[]'::jsonb,
+    financial_scenarios jsonb DEFAULT '[]'::jsonb,
+    roadmap jsonb DEFAULT '[]'::jsonb,
+    recommended_services jsonb DEFAULT '[]'::jsonb,
+    sources jsonb DEFAULT '[]'::jsonb,
+    review_note text,
+    approved_date timestamp with time zone,
+    CONSTRAINT ns_blueprints_confidence_enum CHECK (((confidence IS NULL) OR (confidence = ANY (ARRAY['low'::text, 'medium'::text, 'high'::text])))),
+    CONSTRAINT ns_blueprints_language_enum CHECK (((language IS NULL) OR (language = ANY (ARRAY['ar'::text, 'en'::text])))),
+    CONSTRAINT ns_blueprints_status_enum CHECK (((status IS NULL) OR (status = ANY (ARRAY['draft'::text, 'in_review'::text, 'approved'::text, 'rejected'::text]))))
+);
+ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN id SET (pg_attver=63437792);
+ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN created_date SET (pg_attver=63437792);
+ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN updated_date SET (pg_attver=63437792);
+ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN created_by_user_id SET (pg_attver=63437792);
+ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN org_id SET (pg_attver=63437792);
+ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN project_id SET (pg_attver=63437792);
+ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN owner_user_id SET (pg_attver=63437792);
+ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN title SET (pg_attver=63437792);
+ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN language SET (pg_attver=63437792);
+ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN version SET (pg_attver=63437792);
+ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN status SET (pg_attver=63437792);
+ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN executive_summary SET (pg_attver=63437792);
+ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN confidence SET (pg_attver=63437792);
+ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN limitations SET (pg_attver=63437792);
+ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN assumptions SET (pg_attver=63437792);
+ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN sections SET (pg_attver=63437792);
+ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN financial_scenarios SET (pg_attver=63437792);
+ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN roadmap SET (pg_attver=63437792);
+ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN recommended_services SET (pg_attver=63437792);
+ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN sources SET (pg_attver=63437792);
+ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN review_note SET (pg_attver=63437792);
+ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN approved_date SET (pg_attver=63437792);
+
+ALTER TABLE ONLY public.ns_blueprints FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: ns_branches; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_branches (
+    id text NOT NULL,
+    user_id uuid DEFAULT auth.uid() NOT NULL,
+    org_id text,
+    data jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now(),
+    updated_at timestamp with time zone DEFAULT now()
+);
+ALTER TABLE ONLY public.ns_branches ALTER COLUMN id SET (pg_attver=27865136);
+ALTER TABLE ONLY public.ns_branches ALTER COLUMN user_id SET (pg_attver=27865136);
+ALTER TABLE ONLY public.ns_branches ALTER COLUMN org_id SET (pg_attver=27865136);
+ALTER TABLE ONLY public.ns_branches ALTER COLUMN data SET (pg_attver=27865136);
+ALTER TABLE ONLY public.ns_branches ALTER COLUMN created_at SET (pg_attver=27865136);
+ALTER TABLE ONLY public.ns_branches ALTER COLUMN updated_at SET (pg_attver=27865136);
+
+
+--
+-- Name: ns_business_goals; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_business_goals (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    created_date timestamp with time zone DEFAULT now() NOT NULL,
+    updated_date timestamp with time zone DEFAULT now() NOT NULL,
+    created_by_user_id uuid,
+    org_id text NOT NULL,
+    title text NOT NULL,
+    description text,
+    category text DEFAULT 'growth'::text,
+    target_value numeric,
+    current_value numeric DEFAULT 0,
+    unit text,
+    deadline date,
+    priority text DEFAULT 'medium'::text,
+    status text DEFAULT 'active'::text,
+    owner_name text,
+    CONSTRAINT ns_business_goals_category_enum CHECK (((category IS NULL) OR (category = ANY (ARRAY['revenue'::text, 'efficiency'::text, 'growth'::text, 'customer'::text, 'operations'::text, 'other'::text])))),
+    CONSTRAINT ns_business_goals_priority_enum CHECK (((priority IS NULL) OR (priority = ANY (ARRAY['low'::text, 'medium'::text, 'high'::text])))),
+    CONSTRAINT ns_business_goals_status_enum CHECK (((status IS NULL) OR (status = ANY (ARRAY['active'::text, 'achieved'::text, 'paused'::text, 'missed'::text]))))
+);
+ALTER TABLE ONLY public.ns_business_goals ALTER COLUMN id SET (pg_attver=63271256);
+ALTER TABLE ONLY public.ns_business_goals ALTER COLUMN created_date SET (pg_attver=63271256);
+ALTER TABLE ONLY public.ns_business_goals ALTER COLUMN updated_date SET (pg_attver=63271256);
+ALTER TABLE ONLY public.ns_business_goals ALTER COLUMN created_by_user_id SET (pg_attver=63271256);
+ALTER TABLE ONLY public.ns_business_goals ALTER COLUMN org_id SET (pg_attver=63271256);
+ALTER TABLE ONLY public.ns_business_goals ALTER COLUMN title SET (pg_attver=63271256);
+ALTER TABLE ONLY public.ns_business_goals ALTER COLUMN description SET (pg_attver=63271256);
+ALTER TABLE ONLY public.ns_business_goals ALTER COLUMN category SET (pg_attver=63271256);
+ALTER TABLE ONLY public.ns_business_goals ALTER COLUMN target_value SET (pg_attver=63271256);
+ALTER TABLE ONLY public.ns_business_goals ALTER COLUMN current_value SET (pg_attver=63271256);
+ALTER TABLE ONLY public.ns_business_goals ALTER COLUMN unit SET (pg_attver=63271256);
+ALTER TABLE ONLY public.ns_business_goals ALTER COLUMN deadline SET (pg_attver=63271256);
+ALTER TABLE ONLY public.ns_business_goals ALTER COLUMN priority SET (pg_attver=63271256);
+ALTER TABLE ONLY public.ns_business_goals ALTER COLUMN status SET (pg_attver=63271256);
+ALTER TABLE ONLY public.ns_business_goals ALTER COLUMN owner_name SET (pg_attver=63271256);
+
+ALTER TABLE ONLY public.ns_business_goals FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: ns_business_partners; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_business_partners (
+    id text NOT NULL,
+    org_id text NOT NULL,
+    user_id uuid,
+    name text DEFAULT ''::text NOT NULL,
+    type text,
+    phone text,
+    email text,
+    address text,
+    payment_terms integer,
+    notes text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+ALTER TABLE ONLY public.ns_business_partners ALTER COLUMN id SET (pg_attver=243664360);
+ALTER TABLE ONLY public.ns_business_partners ALTER COLUMN org_id SET (pg_attver=243664360);
+ALTER TABLE ONLY public.ns_business_partners ALTER COLUMN user_id SET (pg_attver=243664360);
+ALTER TABLE ONLY public.ns_business_partners ALTER COLUMN name SET (pg_attver=243664360);
+ALTER TABLE ONLY public.ns_business_partners ALTER COLUMN type SET (pg_attver=243664360);
+ALTER TABLE ONLY public.ns_business_partners ALTER COLUMN phone SET (pg_attver=243664360);
+ALTER TABLE ONLY public.ns_business_partners ALTER COLUMN email SET (pg_attver=243664360);
+ALTER TABLE ONLY public.ns_business_partners ALTER COLUMN address SET (pg_attver=243664360);
+ALTER TABLE ONLY public.ns_business_partners ALTER COLUMN payment_terms SET (pg_attver=243664360);
+ALTER TABLE ONLY public.ns_business_partners ALTER COLUMN notes SET (pg_attver=243664360);
+ALTER TABLE ONLY public.ns_business_partners ALTER COLUMN created_at SET (pg_attver=243664360);
+ALTER TABLE ONLY public.ns_business_partners ALTER COLUMN updated_at SET (pg_attver=243664360);
+
+ALTER TABLE ONLY public.ns_business_partners FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: ns_business_profiles; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_business_profiles (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    created_date timestamp with time zone DEFAULT now() NOT NULL,
+    updated_date timestamp with time zone DEFAULT now() NOT NULL,
+    created_by_user_id uuid,
+    org_id text NOT NULL,
+    description text,
+    target_market text,
+    business_model text,
+    key_products text,
+    channels text,
+    processes text,
+    website text,
+    employees numeric,
+    notes text,
+    updated_by_name text
+);
+ALTER TABLE ONLY public.ns_business_profiles ALTER COLUMN id SET (pg_attver=63248840);
+ALTER TABLE ONLY public.ns_business_profiles ALTER COLUMN created_date SET (pg_attver=63248840);
+ALTER TABLE ONLY public.ns_business_profiles ALTER COLUMN updated_date SET (pg_attver=63248840);
+ALTER TABLE ONLY public.ns_business_profiles ALTER COLUMN created_by_user_id SET (pg_attver=63248840);
+ALTER TABLE ONLY public.ns_business_profiles ALTER COLUMN org_id SET (pg_attver=63248840);
+ALTER TABLE ONLY public.ns_business_profiles ALTER COLUMN description SET (pg_attver=63248840);
+ALTER TABLE ONLY public.ns_business_profiles ALTER COLUMN target_market SET (pg_attver=63248840);
+ALTER TABLE ONLY public.ns_business_profiles ALTER COLUMN business_model SET (pg_attver=63248840);
+ALTER TABLE ONLY public.ns_business_profiles ALTER COLUMN key_products SET (pg_attver=63248840);
+ALTER TABLE ONLY public.ns_business_profiles ALTER COLUMN channels SET (pg_attver=63248840);
+ALTER TABLE ONLY public.ns_business_profiles ALTER COLUMN processes SET (pg_attver=63248840);
+ALTER TABLE ONLY public.ns_business_profiles ALTER COLUMN website SET (pg_attver=63248840);
+ALTER TABLE ONLY public.ns_business_profiles ALTER COLUMN employees SET (pg_attver=63248840);
+ALTER TABLE ONLY public.ns_business_profiles ALTER COLUMN notes SET (pg_attver=63248840);
+ALTER TABLE ONLY public.ns_business_profiles ALTER COLUMN updated_by_name SET (pg_attver=63248840);
+
+ALTER TABLE ONLY public.ns_business_profiles FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: ns_catalog_products; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_catalog_products (
+    id text NOT NULL,
+    org_id text NOT NULL,
+    user_id uuid,
+    sku text,
+    name text DEFAULT ''::text NOT NULL,
+    category text,
+    unit text,
+    pack_unit text,
+    barcode text,
+    cost numeric(14,2) DEFAULT 0 NOT NULL,
+    price numeric(14,2) DEFAULT 0 NOT NULL,
+    min_stock numeric(14,3) DEFAULT 0 NOT NULL,
+    is_service boolean DEFAULT false NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+ALTER TABLE ONLY public.ns_catalog_products ALTER COLUMN id SET (pg_attver=242342288);
+ALTER TABLE ONLY public.ns_catalog_products ALTER COLUMN org_id SET (pg_attver=242342288);
+ALTER TABLE ONLY public.ns_catalog_products ALTER COLUMN user_id SET (pg_attver=242342288);
+ALTER TABLE ONLY public.ns_catalog_products ALTER COLUMN sku SET (pg_attver=242342288);
+ALTER TABLE ONLY public.ns_catalog_products ALTER COLUMN name SET (pg_attver=242342288);
+ALTER TABLE ONLY public.ns_catalog_products ALTER COLUMN category SET (pg_attver=242342288);
+ALTER TABLE ONLY public.ns_catalog_products ALTER COLUMN unit SET (pg_attver=242342288);
+ALTER TABLE ONLY public.ns_catalog_products ALTER COLUMN pack_unit SET (pg_attver=242342288);
+ALTER TABLE ONLY public.ns_catalog_products ALTER COLUMN barcode SET (pg_attver=242342288);
+ALTER TABLE ONLY public.ns_catalog_products ALTER COLUMN cost SET (pg_attver=242342288);
+ALTER TABLE ONLY public.ns_catalog_products ALTER COLUMN price SET (pg_attver=242342288);
+ALTER TABLE ONLY public.ns_catalog_products ALTER COLUMN min_stock SET (pg_attver=242342288);
+ALTER TABLE ONLY public.ns_catalog_products ALTER COLUMN is_service SET (pg_attver=242342288);
+ALTER TABLE ONLY public.ns_catalog_products ALTER COLUMN created_at SET (pg_attver=242342288);
+ALTER TABLE ONLY public.ns_catalog_products ALTER COLUMN updated_at SET (pg_attver=242342288);
+
+ALTER TABLE ONLY public.ns_catalog_products FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: ns_co_company_settings; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_co_company_settings (
+    id text NOT NULL,
+    org_id text NOT NULL,
+    user_id uuid,
+    po_approval_limit numeric(14,2),
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+ALTER TABLE ONLY public.ns_co_company_settings ALTER COLUMN id SET (pg_attver=271575944);
+ALTER TABLE ONLY public.ns_co_company_settings ALTER COLUMN org_id SET (pg_attver=271575944);
+ALTER TABLE ONLY public.ns_co_company_settings ALTER COLUMN user_id SET (pg_attver=271575944);
+ALTER TABLE ONLY public.ns_co_company_settings ALTER COLUMN po_approval_limit SET (pg_attver=271575944);
+ALTER TABLE ONLY public.ns_co_company_settings ALTER COLUMN created_at SET (pg_attver=271575944);
+ALTER TABLE ONLY public.ns_co_company_settings ALTER COLUMN updated_at SET (pg_attver=271575944);
+
+ALTER TABLE ONLY public.ns_co_company_settings FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: ns_company_settings; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_company_settings (
+    id text NOT NULL,
+    user_id uuid DEFAULT auth.uid() NOT NULL,
+    org_id text,
+    data jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now(),
+    updated_at timestamp with time zone DEFAULT now()
+);
+ALTER TABLE ONLY public.ns_company_settings ALTER COLUMN id SET (pg_attver=36236824);
+ALTER TABLE ONLY public.ns_company_settings ALTER COLUMN user_id SET (pg_attver=36236824);
+ALTER TABLE ONLY public.ns_company_settings ALTER COLUMN org_id SET (pg_attver=36236824);
+ALTER TABLE ONLY public.ns_company_settings ALTER COLUMN data SET (pg_attver=36236824);
+ALTER TABLE ONLY public.ns_company_settings ALTER COLUMN created_at SET (pg_attver=36236824);
+ALTER TABLE ONLY public.ns_company_settings ALTER COLUMN updated_at SET (pg_attver=36236824);
+
+
+--
+-- Name: ns_crm_leads; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_crm_leads (
+    id text NOT NULL,
+    org_id text NOT NULL,
+    user_id uuid,
+    name text DEFAULT ''::text NOT NULL,
+    company text,
+    phone text,
+    stage text,
+    value numeric(14,2) DEFAULT 0 NOT NULL,
+    notes text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+ALTER TABLE ONLY public.ns_crm_leads ALTER COLUMN id SET (pg_attver=271222568);
+ALTER TABLE ONLY public.ns_crm_leads ALTER COLUMN org_id SET (pg_attver=271222568);
+ALTER TABLE ONLY public.ns_crm_leads ALTER COLUMN user_id SET (pg_attver=271222568);
+ALTER TABLE ONLY public.ns_crm_leads ALTER COLUMN name SET (pg_attver=271222568);
+ALTER TABLE ONLY public.ns_crm_leads ALTER COLUMN company SET (pg_attver=271222568);
+ALTER TABLE ONLY public.ns_crm_leads ALTER COLUMN phone SET (pg_attver=271222568);
+ALTER TABLE ONLY public.ns_crm_leads ALTER COLUMN stage SET (pg_attver=271222568);
+ALTER TABLE ONLY public.ns_crm_leads ALTER COLUMN value SET (pg_attver=271222568);
+ALTER TABLE ONLY public.ns_crm_leads ALTER COLUMN notes SET (pg_attver=271222568);
+ALTER TABLE ONLY public.ns_crm_leads ALTER COLUMN created_at SET (pg_attver=271222568);
+ALTER TABLE ONLY public.ns_crm_leads ALTER COLUMN updated_at SET (pg_attver=271222568);
+
+ALTER TABLE ONLY public.ns_crm_leads FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: ns_employees; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_employees (
+    id text NOT NULL,
+    user_id uuid DEFAULT auth.uid() NOT NULL,
+    org_id text,
+    data jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now(),
+    updated_at timestamp with time zone DEFAULT now()
+);
+ALTER TABLE ONLY public.ns_employees ALTER COLUMN id SET (pg_attver=27652504);
+ALTER TABLE ONLY public.ns_employees ALTER COLUMN user_id SET (pg_attver=27652504);
+ALTER TABLE ONLY public.ns_employees ALTER COLUMN org_id SET (pg_attver=27652504);
+ALTER TABLE ONLY public.ns_employees ALTER COLUMN data SET (pg_attver=27652504);
+ALTER TABLE ONLY public.ns_employees ALTER COLUMN created_at SET (pg_attver=27652504);
+ALTER TABLE ONLY public.ns_employees ALTER COLUMN updated_at SET (pg_attver=27652504);
+
+
+--
+-- Name: ns_files; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_files (
+    id text NOT NULL,
+    org_id text NOT NULL,
+    user_id uuid,
+    key text NOT NULL,
+    filename text NOT NULL,
+    mime text,
+    size bigint NOT NULL,
+    data jsonb DEFAULT '{}'::jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now(),
+    CONSTRAINT ns_files_size_check CHECK (((size > 0) AND (size <= 10485760)))
+);
+ALTER TABLE ONLY public.ns_files ALTER COLUMN id SET (pg_attver=58310608);
+ALTER TABLE ONLY public.ns_files ALTER COLUMN org_id SET (pg_attver=58310608);
+ALTER TABLE ONLY public.ns_files ALTER COLUMN user_id SET (pg_attver=58310608);
+ALTER TABLE ONLY public.ns_files ALTER COLUMN key SET (pg_attver=58310608);
+ALTER TABLE ONLY public.ns_files ALTER COLUMN filename SET (pg_attver=58310608);
+ALTER TABLE ONLY public.ns_files ALTER COLUMN mime SET (pg_attver=58310608);
+ALTER TABLE ONLY public.ns_files ALTER COLUMN size SET (pg_attver=58310608);
+ALTER TABLE ONLY public.ns_files ALTER COLUMN data SET (pg_attver=58310608);
+ALTER TABLE ONLY public.ns_files ALTER COLUMN created_at SET (pg_attver=58310608);
+
+
+--
+-- Name: ns_hr_advances; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_hr_advances (
+    id text NOT NULL,
+    org_id text NOT NULL,
+    user_id uuid,
+    employee_id text,
+    amount numeric(14,2) DEFAULT 0 NOT NULL,
+    remaining numeric(14,2) DEFAULT 0 NOT NULL,
+    issued_on date,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+ALTER TABLE ONLY public.ns_hr_advances ALTER COLUMN id SET (pg_attver=260627600);
+ALTER TABLE ONLY public.ns_hr_advances ALTER COLUMN org_id SET (pg_attver=260627600);
+ALTER TABLE ONLY public.ns_hr_advances ALTER COLUMN user_id SET (pg_attver=260627600);
+ALTER TABLE ONLY public.ns_hr_advances ALTER COLUMN employee_id SET (pg_attver=260627600);
+ALTER TABLE ONLY public.ns_hr_advances ALTER COLUMN amount SET (pg_attver=260627600);
+ALTER TABLE ONLY public.ns_hr_advances ALTER COLUMN remaining SET (pg_attver=260627600);
+ALTER TABLE ONLY public.ns_hr_advances ALTER COLUMN issued_on SET (pg_attver=260627600);
+ALTER TABLE ONLY public.ns_hr_advances ALTER COLUMN created_at SET (pg_attver=260627600);
+ALTER TABLE ONLY public.ns_hr_advances ALTER COLUMN updated_at SET (pg_attver=260627600);
+
+ALTER TABLE ONLY public.ns_hr_advances FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: ns_hr_employees; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_hr_employees (
+    id text NOT NULL,
+    org_id text NOT NULL,
+    user_id uuid,
+    name text DEFAULT ''::text NOT NULL,
+    role text,
+    department text,
+    phone text,
+    salary numeric(14,2) DEFAULT 0 NOT NULL,
+    allowances numeric(14,2) DEFAULT 0 NOT NULL,
+    deductions numeric(14,2) DEFAULT 0 NOT NULL,
+    leave_balance numeric(6,2),
+    hired_at date,
+    salary_history jsonb,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+ALTER TABLE ONLY public.ns_hr_employees ALTER COLUMN id SET (pg_attver=260485416);
+ALTER TABLE ONLY public.ns_hr_employees ALTER COLUMN org_id SET (pg_attver=260485416);
+ALTER TABLE ONLY public.ns_hr_employees ALTER COLUMN user_id SET (pg_attver=260485416);
+ALTER TABLE ONLY public.ns_hr_employees ALTER COLUMN name SET (pg_attver=260485416);
+ALTER TABLE ONLY public.ns_hr_employees ALTER COLUMN role SET (pg_attver=260485416);
+ALTER TABLE ONLY public.ns_hr_employees ALTER COLUMN department SET (pg_attver=260485416);
+ALTER TABLE ONLY public.ns_hr_employees ALTER COLUMN phone SET (pg_attver=260485416);
+ALTER TABLE ONLY public.ns_hr_employees ALTER COLUMN salary SET (pg_attver=260485416);
+ALTER TABLE ONLY public.ns_hr_employees ALTER COLUMN allowances SET (pg_attver=260485416);
+ALTER TABLE ONLY public.ns_hr_employees ALTER COLUMN deductions SET (pg_attver=260485416);
+ALTER TABLE ONLY public.ns_hr_employees ALTER COLUMN leave_balance SET (pg_attver=260485416);
+ALTER TABLE ONLY public.ns_hr_employees ALTER COLUMN hired_at SET (pg_attver=260485416);
+ALTER TABLE ONLY public.ns_hr_employees ALTER COLUMN salary_history SET (pg_attver=260485416);
+ALTER TABLE ONLY public.ns_hr_employees ALTER COLUMN created_at SET (pg_attver=260485416);
+ALTER TABLE ONLY public.ns_hr_employees ALTER COLUMN updated_at SET (pg_attver=260485416);
+
+ALTER TABLE ONLY public.ns_hr_employees FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: ns_hr_leaves; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_hr_leaves (
+    id text NOT NULL,
+    org_id text NOT NULL,
+    user_id uuid,
+    employee_id text,
+    leave_type text,
+    from_date date,
+    to_date date,
+    days numeric(6,2) DEFAULT 0 NOT NULL,
+    status text,
+    requested_at timestamp with time zone,
+    approved_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+ALTER TABLE ONLY public.ns_hr_leaves ALTER COLUMN id SET (pg_attver=260650800);
+ALTER TABLE ONLY public.ns_hr_leaves ALTER COLUMN org_id SET (pg_attver=260650800);
+ALTER TABLE ONLY public.ns_hr_leaves ALTER COLUMN user_id SET (pg_attver=260650800);
+ALTER TABLE ONLY public.ns_hr_leaves ALTER COLUMN employee_id SET (pg_attver=260650800);
+ALTER TABLE ONLY public.ns_hr_leaves ALTER COLUMN leave_type SET (pg_attver=260650800);
+ALTER TABLE ONLY public.ns_hr_leaves ALTER COLUMN from_date SET (pg_attver=260650800);
+ALTER TABLE ONLY public.ns_hr_leaves ALTER COLUMN to_date SET (pg_attver=260650800);
+ALTER TABLE ONLY public.ns_hr_leaves ALTER COLUMN days SET (pg_attver=260650800);
+ALTER TABLE ONLY public.ns_hr_leaves ALTER COLUMN status SET (pg_attver=260650800);
+ALTER TABLE ONLY public.ns_hr_leaves ALTER COLUMN requested_at SET (pg_attver=260650800);
+ALTER TABLE ONLY public.ns_hr_leaves ALTER COLUMN approved_at SET (pg_attver=260650800);
+ALTER TABLE ONLY public.ns_hr_leaves ALTER COLUMN created_at SET (pg_attver=260650800);
+ALTER TABLE ONLY public.ns_hr_leaves ALTER COLUMN updated_at SET (pg_attver=260650800);
+
+ALTER TABLE ONLY public.ns_hr_leaves FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: ns_hr_payroll_lines; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_hr_payroll_lines (
+    id text NOT NULL,
+    run_id text NOT NULL,
+    org_id text NOT NULL,
+    employee_id text,
+    name text,
+    salary numeric(14,2),
+    allowances numeric(14,2),
+    deductions numeric(14,2),
+    gross numeric(14,2),
+    net numeric(14,2) DEFAULT 0 NOT NULL,
+    advance numeric(14,2),
+    unpaid numeric(14,2),
+    "position" integer DEFAULT 0 NOT NULL
+);
+ALTER TABLE ONLY public.ns_hr_payroll_lines ALTER COLUMN id SET (pg_attver=265536688);
+ALTER TABLE ONLY public.ns_hr_payroll_lines ALTER COLUMN run_id SET (pg_attver=265536688);
+ALTER TABLE ONLY public.ns_hr_payroll_lines ALTER COLUMN org_id SET (pg_attver=265536688);
+ALTER TABLE ONLY public.ns_hr_payroll_lines ALTER COLUMN employee_id SET (pg_attver=265536688);
+ALTER TABLE ONLY public.ns_hr_payroll_lines ALTER COLUMN name SET (pg_attver=265536688);
+ALTER TABLE ONLY public.ns_hr_payroll_lines ALTER COLUMN salary SET (pg_attver=265536688);
+ALTER TABLE ONLY public.ns_hr_payroll_lines ALTER COLUMN allowances SET (pg_attver=265536688);
+ALTER TABLE ONLY public.ns_hr_payroll_lines ALTER COLUMN deductions SET (pg_attver=265536688);
+ALTER TABLE ONLY public.ns_hr_payroll_lines ALTER COLUMN gross SET (pg_attver=265536688);
+ALTER TABLE ONLY public.ns_hr_payroll_lines ALTER COLUMN net SET (pg_attver=265536688);
+ALTER TABLE ONLY public.ns_hr_payroll_lines ALTER COLUMN advance SET (pg_attver=265536688);
+ALTER TABLE ONLY public.ns_hr_payroll_lines ALTER COLUMN unpaid SET (pg_attver=265536688);
+ALTER TABLE ONLY public.ns_hr_payroll_lines ALTER COLUMN "position" SET (pg_attver=265536688);
+
+ALTER TABLE ONLY public.ns_hr_payroll_lines FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: ns_hr_payroll_runs; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_hr_payroll_runs (
+    id text NOT NULL,
+    org_id text NOT NULL,
+    user_id uuid,
+    run_month text,
+    run_date date,
+    gross numeric(14,2),
+    total numeric(14,2) DEFAULT 0 NOT NULL,
+    advances numeric(14,2),
+    status text,
+    journal_account text,
+    paid_from text,
+    cancelled_at timestamp with time zone,
+    cancelled_by text,
+    reversal_ref text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+ALTER TABLE ONLY public.ns_hr_payroll_runs ALTER COLUMN id SET (pg_attver=265407640);
+ALTER TABLE ONLY public.ns_hr_payroll_runs ALTER COLUMN org_id SET (pg_attver=265407640);
+ALTER TABLE ONLY public.ns_hr_payroll_runs ALTER COLUMN user_id SET (pg_attver=265407640);
+ALTER TABLE ONLY public.ns_hr_payroll_runs ALTER COLUMN run_month SET (pg_attver=265407640);
+ALTER TABLE ONLY public.ns_hr_payroll_runs ALTER COLUMN run_date SET (pg_attver=265407640);
+ALTER TABLE ONLY public.ns_hr_payroll_runs ALTER COLUMN gross SET (pg_attver=265407640);
+ALTER TABLE ONLY public.ns_hr_payroll_runs ALTER COLUMN total SET (pg_attver=265407640);
+ALTER TABLE ONLY public.ns_hr_payroll_runs ALTER COLUMN advances SET (pg_attver=265407640);
+ALTER TABLE ONLY public.ns_hr_payroll_runs ALTER COLUMN status SET (pg_attver=265407640);
+ALTER TABLE ONLY public.ns_hr_payroll_runs ALTER COLUMN journal_account SET (pg_attver=265407640);
+ALTER TABLE ONLY public.ns_hr_payroll_runs ALTER COLUMN paid_from SET (pg_attver=265407640);
+ALTER TABLE ONLY public.ns_hr_payroll_runs ALTER COLUMN cancelled_at SET (pg_attver=265407640);
+ALTER TABLE ONLY public.ns_hr_payroll_runs ALTER COLUMN cancelled_by SET (pg_attver=265407640);
+ALTER TABLE ONLY public.ns_hr_payroll_runs ALTER COLUMN reversal_ref SET (pg_attver=265407640);
+ALTER TABLE ONLY public.ns_hr_payroll_runs ALTER COLUMN created_at SET (pg_attver=265407640);
+ALTER TABLE ONLY public.ns_hr_payroll_runs ALTER COLUMN updated_at SET (pg_attver=265407640);
+
+ALTER TABLE ONLY public.ns_hr_payroll_runs FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: ns_integrations; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_integrations (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    created_date timestamp with time zone DEFAULT now() NOT NULL,
+    updated_date timestamp with time zone DEFAULT now() NOT NULL,
+    created_by_user_id uuid,
+    org_id text NOT NULL,
+    provider text NOT NULL,
+    name text,
+    status text DEFAULT 'disconnected'::text,
+    auth_type text DEFAULT 'api_key'::text,
+    config text,
+    credentials text,
+    events jsonb DEFAULT '[]'::jsonb,
+    actions jsonb DEFAULT '[]'::jsonb,
+    last_tested_at timestamp with time zone,
+    last_test_ok boolean DEFAULT false,
+    last_test_message text,
+    last_error text,
+    last_synced_at timestamp with time zone,
+    CONSTRAINT ns_integrations_auth_type_enum CHECK (((auth_type IS NULL) OR (auth_type = ANY (ARRAY['api_key'::text, 'oauth2'::text, 'basic'::text, 'webhook'::text])))),
+    CONSTRAINT ns_integrations_provider_enum CHECK (((provider IS NULL) OR (provider = ANY (ARRAY['shopify'::text, 'woocommerce'::text, 'google_sheets'::text, 'whatsapp'::text, 'email'::text, 'custom_api'::text])))),
+    CONSTRAINT ns_integrations_status_enum CHECK (((status IS NULL) OR (status = ANY (ARRAY['disconnected'::text, 'connected'::text, 'error'::text]))))
+);
+ALTER TABLE ONLY public.ns_integrations ALTER COLUMN id SET (pg_attver=63835752);
+ALTER TABLE ONLY public.ns_integrations ALTER COLUMN created_date SET (pg_attver=63835752);
+ALTER TABLE ONLY public.ns_integrations ALTER COLUMN updated_date SET (pg_attver=63835752);
+ALTER TABLE ONLY public.ns_integrations ALTER COLUMN created_by_user_id SET (pg_attver=63835752);
+ALTER TABLE ONLY public.ns_integrations ALTER COLUMN org_id SET (pg_attver=63835752);
+ALTER TABLE ONLY public.ns_integrations ALTER COLUMN provider SET (pg_attver=63835752);
+ALTER TABLE ONLY public.ns_integrations ALTER COLUMN name SET (pg_attver=63835752);
+ALTER TABLE ONLY public.ns_integrations ALTER COLUMN status SET (pg_attver=63835752);
+ALTER TABLE ONLY public.ns_integrations ALTER COLUMN auth_type SET (pg_attver=63835752);
+ALTER TABLE ONLY public.ns_integrations ALTER COLUMN config SET (pg_attver=63835752);
+ALTER TABLE ONLY public.ns_integrations ALTER COLUMN credentials SET (pg_attver=63835752);
+ALTER TABLE ONLY public.ns_integrations ALTER COLUMN events SET (pg_attver=63835752);
+ALTER TABLE ONLY public.ns_integrations ALTER COLUMN actions SET (pg_attver=63835752);
+ALTER TABLE ONLY public.ns_integrations ALTER COLUMN last_tested_at SET (pg_attver=63835752);
+ALTER TABLE ONLY public.ns_integrations ALTER COLUMN last_test_ok SET (pg_attver=63835752);
+ALTER TABLE ONLY public.ns_integrations ALTER COLUMN last_test_message SET (pg_attver=63835752);
+ALTER TABLE ONLY public.ns_integrations ALTER COLUMN last_error SET (pg_attver=63835752);
+ALTER TABLE ONLY public.ns_integrations ALTER COLUMN last_synced_at SET (pg_attver=63835752);
+
+ALTER TABLE ONLY public.ns_integrations FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: ns_invites; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_invites (
+    id text NOT NULL,
+    org_id text NOT NULL,
+    code text NOT NULL,
+    role text NOT NULL,
+    used boolean DEFAULT false NOT NULL,
+    expires_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now(),
+    updated_at timestamp with time zone DEFAULT now()
+);
+ALTER TABLE ONLY public.ns_invites ALTER COLUMN id SET (pg_attver=28033504);
+ALTER TABLE ONLY public.ns_invites ALTER COLUMN org_id SET (pg_attver=28033504);
+ALTER TABLE ONLY public.ns_invites ALTER COLUMN code SET (pg_attver=28033504);
+ALTER TABLE ONLY public.ns_invites ALTER COLUMN role SET (pg_attver=28033504);
+ALTER TABLE ONLY public.ns_invites ALTER COLUMN used SET (pg_attver=28033504);
+ALTER TABLE ONLY public.ns_invites ALTER COLUMN expires_at SET (pg_attver=28033504);
+ALTER TABLE ONLY public.ns_invites ALTER COLUMN created_at SET (pg_attver=28033504);
+ALTER TABLE ONLY public.ns_invites ALTER COLUMN updated_at SET (pg_attver=28063272);
+
+
+--
+-- Name: ns_invoice_docs; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_invoice_docs (
+    id text NOT NULL,
+    org_id text NOT NULL,
+    user_id uuid,
+    kind text NOT NULL,
+    partner_id text,
+    branch_id text,
+    doc_date date,
+    due_date date,
+    subtotal numeric(14,2) DEFAULT 0 NOT NULL,
+    vat numeric(14,2) DEFAULT 0 NOT NULL,
+    total numeric(14,2) DEFAULT 0 NOT NULL,
+    collected numeric(14,2) DEFAULT 0 NOT NULL,
+    status text,
+    note text,
+    payment_method text,
+    shift_id text,
+    work_order_id text,
+    secret text,
+    etax jsonb,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    cancelled_at timestamp with time zone,
+    cancel_reason text,
+    doc_no text,
+    CONSTRAINT ns_invoice_docs_kind_check CHECK ((kind = ANY (ARRAY['sale'::text, 'purchase'::text, 'sale_return'::text, 'return'::text])))
+);
+ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN id SET (pg_attver=166719816);
+ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN org_id SET (pg_attver=166719816);
+ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN user_id SET (pg_attver=166719816);
+ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN kind SET (pg_attver=166719816);
+ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN partner_id SET (pg_attver=166719816);
+ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN branch_id SET (pg_attver=166719816);
+ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN doc_date SET (pg_attver=166719816);
+ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN due_date SET (pg_attver=166719816);
+ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN subtotal SET (pg_attver=166719816);
+ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN vat SET (pg_attver=166719816);
+ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN total SET (pg_attver=166719816);
+ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN collected SET (pg_attver=166719816);
+ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN status SET (pg_attver=166719816);
+ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN note SET (pg_attver=166719816);
+ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN payment_method SET (pg_attver=166719816);
+ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN shift_id SET (pg_attver=166719816);
+ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN work_order_id SET (pg_attver=166719816);
+ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN secret SET (pg_attver=166719816);
+ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN etax SET (pg_attver=166719816);
+ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN created_at SET (pg_attver=166719816);
+ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN updated_at SET (pg_attver=166719816);
+ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN cancelled_at SET (pg_attver=182225608);
+ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN cancel_reason SET (pg_attver=182226248);
+ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN doc_no SET (pg_attver=182233160);
+
+ALTER TABLE ONLY public.ns_invoice_docs FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: ns_invoice_lines; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_invoice_lines (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    org_id text NOT NULL,
+    invoice_id text NOT NULL,
+    "position" integer DEFAULT 0 NOT NULL,
+    product_id text,
+    name text DEFAULT ''::text NOT NULL,
+    qty numeric(14,3) DEFAULT 0 NOT NULL,
+    price numeric(14,2) DEFAULT 0 NOT NULL,
+    unit text,
+    factor numeric(14,3),
+    base_qty numeric(14,3),
+    cost numeric(14,2),
+    line_total numeric(14,2) GENERATED ALWAYS AS (round((qty * price), 2)) STORED,
+    labor boolean
+);
+ALTER TABLE ONLY public.ns_invoice_lines ALTER COLUMN id SET (pg_attver=166863008);
+ALTER TABLE ONLY public.ns_invoice_lines ALTER COLUMN org_id SET (pg_attver=166863008);
+ALTER TABLE ONLY public.ns_invoice_lines ALTER COLUMN invoice_id SET (pg_attver=166863008);
+ALTER TABLE ONLY public.ns_invoice_lines ALTER COLUMN "position" SET (pg_attver=166863008);
+ALTER TABLE ONLY public.ns_invoice_lines ALTER COLUMN product_id SET (pg_attver=166863008);
+ALTER TABLE ONLY public.ns_invoice_lines ALTER COLUMN name SET (pg_attver=166863008);
+ALTER TABLE ONLY public.ns_invoice_lines ALTER COLUMN qty SET (pg_attver=166863008);
+ALTER TABLE ONLY public.ns_invoice_lines ALTER COLUMN price SET (pg_attver=166863008);
+ALTER TABLE ONLY public.ns_invoice_lines ALTER COLUMN unit SET (pg_attver=166863008);
+ALTER TABLE ONLY public.ns_invoice_lines ALTER COLUMN factor SET (pg_attver=166863008);
+ALTER TABLE ONLY public.ns_invoice_lines ALTER COLUMN base_qty SET (pg_attver=166863008);
+ALTER TABLE ONLY public.ns_invoice_lines ALTER COLUMN cost SET (pg_attver=166863008);
+ALTER TABLE ONLY public.ns_invoice_lines ALTER COLUMN line_total SET (pg_attver=166863008);
+ALTER TABLE ONLY public.ns_invoice_lines ALTER COLUMN labor SET (pg_attver=173416512);
+
+ALTER TABLE ONLY public.ns_invoice_lines FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: ns_invoice_reminders; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_invoice_reminders (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    created_date timestamp with time zone DEFAULT now() NOT NULL,
+    updated_date timestamp with time zone DEFAULT now() NOT NULL,
+    created_by_user_id uuid,
+    org_id text NOT NULL,
+    invoice_id uuid NOT NULL,
+    to_phone text,
+    body text NOT NULL,
+    status text,
+    days_overdue numeric,
+    sent_by_user_id uuid,
+    sent_by_name text,
+    automatic boolean,
+    CONSTRAINT ns_invoice_reminders_status_enum CHECK (((status IS NULL) OR (status = ANY (ARRAY['sent'::text, 'queued'::text, 'failed'::text]))))
+);
+ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN id SET (pg_attver=63708280);
+ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN created_date SET (pg_attver=63708280);
+ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN updated_date SET (pg_attver=63708280);
+ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN created_by_user_id SET (pg_attver=63708280);
+ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN org_id SET (pg_attver=63708280);
+ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN invoice_id SET (pg_attver=63708280);
+ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN to_phone SET (pg_attver=63708280);
+ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN body SET (pg_attver=63708280);
+ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN status SET (pg_attver=63708280);
+ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN days_overdue SET (pg_attver=63708280);
+ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN sent_by_user_id SET (pg_attver=63708280);
+ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN sent_by_name SET (pg_attver=63708280);
+ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN automatic SET (pg_attver=63708280);
+
+ALTER TABLE ONLY public.ns_invoice_reminders FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: ns_invoice_series; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_invoice_series (
+    org_id text NOT NULL,
+    kind text NOT NULL,
+    year integer NOT NULL,
+    last integer DEFAULT 0 NOT NULL
+);
+ALTER TABLE ONLY public.ns_invoice_series ALTER COLUMN org_id SET (pg_attver=182157600);
+ALTER TABLE ONLY public.ns_invoice_series ALTER COLUMN kind SET (pg_attver=182157600);
+ALTER TABLE ONLY public.ns_invoice_series ALTER COLUMN year SET (pg_attver=182157600);
+ALTER TABLE ONLY public.ns_invoice_series ALTER COLUMN last SET (pg_attver=182157600);
+
+ALTER TABLE ONLY public.ns_invoice_series FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: ns_invoices; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_invoices (
+    id text NOT NULL,
+    user_id uuid DEFAULT auth.uid() NOT NULL,
+    org_id text,
+    data jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now(),
+    updated_at timestamp with time zone DEFAULT now()
+);
+ALTER TABLE ONLY public.ns_invoices ALTER COLUMN id SET (pg_attver=27618584);
+ALTER TABLE ONLY public.ns_invoices ALTER COLUMN user_id SET (pg_attver=27618584);
+ALTER TABLE ONLY public.ns_invoices ALTER COLUMN org_id SET (pg_attver=27618584);
+ALTER TABLE ONLY public.ns_invoices ALTER COLUMN data SET (pg_attver=27618584);
+ALTER TABLE ONLY public.ns_invoices ALTER COLUMN created_at SET (pg_attver=27618584);
+ALTER TABLE ONLY public.ns_invoices ALTER COLUMN updated_at SET (pg_attver=27618584);
+
+
+--
+-- Name: ns_journal_entries; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_journal_entries (
+    id text NOT NULL,
+    org_id text NOT NULL,
+    user_id uuid,
+    entry_date date,
+    note text,
+    source text,
+    ref text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+ALTER TABLE ONLY public.ns_journal_entries ALTER COLUMN id SET (pg_attver=201742376);
+ALTER TABLE ONLY public.ns_journal_entries ALTER COLUMN org_id SET (pg_attver=201742376);
+ALTER TABLE ONLY public.ns_journal_entries ALTER COLUMN user_id SET (pg_attver=201742376);
+ALTER TABLE ONLY public.ns_journal_entries ALTER COLUMN entry_date SET (pg_attver=201742376);
+ALTER TABLE ONLY public.ns_journal_entries ALTER COLUMN note SET (pg_attver=201742376);
+ALTER TABLE ONLY public.ns_journal_entries ALTER COLUMN source SET (pg_attver=201742376);
+ALTER TABLE ONLY public.ns_journal_entries ALTER COLUMN ref SET (pg_attver=201742376);
+ALTER TABLE ONLY public.ns_journal_entries ALTER COLUMN created_at SET (pg_attver=201742376);
+ALTER TABLE ONLY public.ns_journal_entries ALTER COLUMN updated_at SET (pg_attver=201742376);
+
+ALTER TABLE ONLY public.ns_journal_entries FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: ns_journal_lines; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_journal_lines (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    org_id text NOT NULL,
+    entry_id text NOT NULL,
+    "position" integer DEFAULT 0 NOT NULL,
+    code text NOT NULL,
+    debit numeric(14,2) DEFAULT 0 NOT NULL,
+    credit numeric(14,2) DEFAULT 0 NOT NULL
+);
+ALTER TABLE ONLY public.ns_journal_lines ALTER COLUMN id SET (pg_attver=201869784);
+ALTER TABLE ONLY public.ns_journal_lines ALTER COLUMN org_id SET (pg_attver=201869784);
+ALTER TABLE ONLY public.ns_journal_lines ALTER COLUMN entry_id SET (pg_attver=201869784);
+ALTER TABLE ONLY public.ns_journal_lines ALTER COLUMN "position" SET (pg_attver=201869784);
+ALTER TABLE ONLY public.ns_journal_lines ALTER COLUMN code SET (pg_attver=201869784);
+ALTER TABLE ONLY public.ns_journal_lines ALTER COLUMN debit SET (pg_attver=201869784);
+ALTER TABLE ONLY public.ns_journal_lines ALTER COLUMN credit SET (pg_attver=201869784);
+
+ALTER TABLE ONLY public.ns_journal_lines FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: ns_journals; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_journals (
+    id text NOT NULL,
+    user_id uuid DEFAULT auth.uid() NOT NULL,
+    org_id text,
+    data jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now(),
+    updated_at timestamp with time zone DEFAULT now()
+);
+ALTER TABLE ONLY public.ns_journals ALTER COLUMN id SET (pg_attver=27847392);
+ALTER TABLE ONLY public.ns_journals ALTER COLUMN user_id SET (pg_attver=27847392);
+ALTER TABLE ONLY public.ns_journals ALTER COLUMN org_id SET (pg_attver=27847392);
+ALTER TABLE ONLY public.ns_journals ALTER COLUMN data SET (pg_attver=27847392);
+ALTER TABLE ONLY public.ns_journals ALTER COLUMN created_at SET (pg_attver=27847392);
+ALTER TABLE ONLY public.ns_journals ALTER COLUMN updated_at SET (pg_attver=27847392);
+
+
+--
+-- Name: ns_leads; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_leads (
+    id text NOT NULL,
+    user_id uuid DEFAULT auth.uid() NOT NULL,
+    org_id text,
+    data jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now(),
+    updated_at timestamp with time zone DEFAULT now()
+);
+ALTER TABLE ONLY public.ns_leads ALTER COLUMN id SET (pg_attver=27635992);
+ALTER TABLE ONLY public.ns_leads ALTER COLUMN user_id SET (pg_attver=27635992);
+ALTER TABLE ONLY public.ns_leads ALTER COLUMN org_id SET (pg_attver=27635992);
+ALTER TABLE ONLY public.ns_leads ALTER COLUMN data SET (pg_attver=27635992);
+ALTER TABLE ONLY public.ns_leads ALTER COLUMN created_at SET (pg_attver=27635992);
+ALTER TABLE ONLY public.ns_leads ALTER COLUMN updated_at SET (pg_attver=27635992);
+
+
+--
+-- Name: ns_leaves; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_leaves (
+    id text NOT NULL,
+    user_id uuid DEFAULT auth.uid() NOT NULL,
+    org_id text,
+    data jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now(),
+    updated_at timestamp with time zone DEFAULT now()
+);
+ALTER TABLE ONLY public.ns_leaves ALTER COLUMN id SET (pg_attver=38356784);
+ALTER TABLE ONLY public.ns_leaves ALTER COLUMN user_id SET (pg_attver=38356784);
+ALTER TABLE ONLY public.ns_leaves ALTER COLUMN org_id SET (pg_attver=38356784);
+ALTER TABLE ONLY public.ns_leaves ALTER COLUMN data SET (pg_attver=38356784);
+ALTER TABLE ONLY public.ns_leaves ALTER COLUMN created_at SET (pg_attver=38356784);
+ALTER TABLE ONLY public.ns_leaves ALTER COLUMN updated_at SET (pg_attver=38356784);
+
+
+--
+-- Name: ns_led_accounts; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_led_accounts (
+    id text NOT NULL,
+    org_id text NOT NULL,
+    user_id uuid,
+    code text,
+    name text DEFAULT ''::text NOT NULL,
+    acct_type text,
+    parent text,
+    is_group boolean DEFAULT false NOT NULL,
+    opening numeric(16,2) DEFAULT 0 NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+ALTER TABLE ONLY public.ns_led_accounts ALTER COLUMN id SET (pg_attver=268805192);
+ALTER TABLE ONLY public.ns_led_accounts ALTER COLUMN org_id SET (pg_attver=268805192);
+ALTER TABLE ONLY public.ns_led_accounts ALTER COLUMN user_id SET (pg_attver=268805192);
+ALTER TABLE ONLY public.ns_led_accounts ALTER COLUMN code SET (pg_attver=268805192);
+ALTER TABLE ONLY public.ns_led_accounts ALTER COLUMN name SET (pg_attver=268805192);
+ALTER TABLE ONLY public.ns_led_accounts ALTER COLUMN acct_type SET (pg_attver=268805192);
+ALTER TABLE ONLY public.ns_led_accounts ALTER COLUMN parent SET (pg_attver=268805192);
+ALTER TABLE ONLY public.ns_led_accounts ALTER COLUMN is_group SET (pg_attver=268805192);
+ALTER TABLE ONLY public.ns_led_accounts ALTER COLUMN opening SET (pg_attver=268805192);
+ALTER TABLE ONLY public.ns_led_accounts ALTER COLUMN created_at SET (pg_attver=268805192);
+ALTER TABLE ONLY public.ns_led_accounts ALTER COLUMN updated_at SET (pg_attver=268805192);
+
+ALTER TABLE ONLY public.ns_led_accounts FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: ns_ledger; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_ledger (
+    id text NOT NULL,
+    user_id uuid DEFAULT auth.uid() NOT NULL,
+    org_id text,
+    data jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now(),
+    updated_at timestamp with time zone DEFAULT now()
+);
+ALTER TABLE ONLY public.ns_ledger ALTER COLUMN id SET (pg_attver=27716128);
+ALTER TABLE ONLY public.ns_ledger ALTER COLUMN user_id SET (pg_attver=27716128);
+ALTER TABLE ONLY public.ns_ledger ALTER COLUMN org_id SET (pg_attver=27716128);
+ALTER TABLE ONLY public.ns_ledger ALTER COLUMN data SET (pg_attver=27716128);
+ALTER TABLE ONLY public.ns_ledger ALTER COLUMN created_at SET (pg_attver=27716128);
+ALTER TABLE ONLY public.ns_ledger ALTER COLUMN updated_at SET (pg_attver=27716128);
+
+
+--
+-- Name: ns_members; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_members (
+    id text NOT NULL,
+    org_id text NOT NULL,
+    user_id uuid NOT NULL,
+    role text NOT NULL,
+    created_at timestamp with time zone DEFAULT now(),
+    updated_at timestamp with time zone DEFAULT now()
+);
+ALTER TABLE ONLY public.ns_members ALTER COLUMN id SET (pg_attver=27983208);
+ALTER TABLE ONLY public.ns_members ALTER COLUMN org_id SET (pg_attver=27983208);
+ALTER TABLE ONLY public.ns_members ALTER COLUMN user_id SET (pg_attver=27983208);
+ALTER TABLE ONLY public.ns_members ALTER COLUMN role SET (pg_attver=27983208);
+ALTER TABLE ONLY public.ns_members ALTER COLUMN created_at SET (pg_attver=27983208);
+ALTER TABLE ONLY public.ns_members ALTER COLUMN updated_at SET (pg_attver=27983208);
+
+
+--
+-- Name: ns_notifications; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_notifications (
+    id text NOT NULL,
+    user_id uuid DEFAULT auth.uid() NOT NULL,
+    org_id text,
+    data jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now(),
+    updated_at timestamp with time zone DEFAULT now()
+);
+ALTER TABLE ONLY public.ns_notifications ALTER COLUMN id SET (pg_attver=27748736);
+ALTER TABLE ONLY public.ns_notifications ALTER COLUMN user_id SET (pg_attver=27748736);
+ALTER TABLE ONLY public.ns_notifications ALTER COLUMN org_id SET (pg_attver=27748736);
+ALTER TABLE ONLY public.ns_notifications ALTER COLUMN data SET (pg_attver=27748736);
+ALTER TABLE ONLY public.ns_notifications ALTER COLUMN created_at SET (pg_attver=27748736);
+ALTER TABLE ONLY public.ns_notifications ALTER COLUMN updated_at SET (pg_attver=27748736);
+
+
+--
+-- Name: ns_op_branches; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_op_branches (
+    id text NOT NULL,
+    org_id text NOT NULL,
+    user_id uuid,
+    name text DEFAULT ''::text NOT NULL,
+    address text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+ALTER TABLE ONLY public.ns_op_branches ALTER COLUMN id SET (pg_attver=267115560);
+ALTER TABLE ONLY public.ns_op_branches ALTER COLUMN org_id SET (pg_attver=267115560);
+ALTER TABLE ONLY public.ns_op_branches ALTER COLUMN user_id SET (pg_attver=267115560);
+ALTER TABLE ONLY public.ns_op_branches ALTER COLUMN name SET (pg_attver=267115560);
+ALTER TABLE ONLY public.ns_op_branches ALTER COLUMN address SET (pg_attver=267115560);
+ALTER TABLE ONLY public.ns_op_branches ALTER COLUMN created_at SET (pg_attver=267115560);
+ALTER TABLE ONLY public.ns_op_branches ALTER COLUMN updated_at SET (pg_attver=267115560);
+
+ALTER TABLE ONLY public.ns_op_branches FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: ns_op_shifts; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_op_shifts (
+    id text NOT NULL,
+    org_id text NOT NULL,
+    user_id uuid,
+    opened_at timestamp with time zone,
+    closed_at timestamp with time zone,
+    opening_cash numeric(14,2) DEFAULT 0 NOT NULL,
+    counted_cash numeric(14,2),
+    expected_cash numeric(14,2),
+    cash_diff numeric(14,2),
+    sales_count integer,
+    sales_total numeric(14,2),
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+ALTER TABLE ONLY public.ns_op_shifts ALTER COLUMN id SET (pg_attver=266904904);
+ALTER TABLE ONLY public.ns_op_shifts ALTER COLUMN org_id SET (pg_attver=266904904);
+ALTER TABLE ONLY public.ns_op_shifts ALTER COLUMN user_id SET (pg_attver=266904904);
+ALTER TABLE ONLY public.ns_op_shifts ALTER COLUMN opened_at SET (pg_attver=266904904);
+ALTER TABLE ONLY public.ns_op_shifts ALTER COLUMN closed_at SET (pg_attver=266904904);
+ALTER TABLE ONLY public.ns_op_shifts ALTER COLUMN opening_cash SET (pg_attver=266904904);
+ALTER TABLE ONLY public.ns_op_shifts ALTER COLUMN counted_cash SET (pg_attver=266904904);
+ALTER TABLE ONLY public.ns_op_shifts ALTER COLUMN expected_cash SET (pg_attver=266904904);
+ALTER TABLE ONLY public.ns_op_shifts ALTER COLUMN cash_diff SET (pg_attver=266904904);
+ALTER TABLE ONLY public.ns_op_shifts ALTER COLUMN sales_count SET (pg_attver=266904904);
+ALTER TABLE ONLY public.ns_op_shifts ALTER COLUMN sales_total SET (pg_attver=266904904);
+ALTER TABLE ONLY public.ns_op_shifts ALTER COLUMN created_at SET (pg_attver=266904904);
+ALTER TABLE ONLY public.ns_op_shifts ALTER COLUMN updated_at SET (pg_attver=266904904);
+
+ALTER TABLE ONLY public.ns_op_shifts FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: ns_ops; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_ops (
+    id text NOT NULL,
+    org_id text,
+    user_id uuid,
+    created_at timestamp with time zone DEFAULT now()
+);
+ALTER TABLE ONLY public.ns_ops ALTER COLUMN id SET (pg_attver=27925224);
+ALTER TABLE ONLY public.ns_ops ALTER COLUMN org_id SET (pg_attver=27925224);
+ALTER TABLE ONLY public.ns_ops ALTER COLUMN user_id SET (pg_attver=27925224);
+ALTER TABLE ONLY public.ns_ops ALTER COLUMN created_at SET (pg_attver=27925224);
+
+
+--
+-- Name: ns_orgs; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_orgs (
+    id text NOT NULL,
+    name text NOT NULL,
+    owner_id uuid NOT NULL,
+    created_at timestamp with time zone DEFAULT now(),
+    updated_at timestamp with time zone DEFAULT now()
+);
+ALTER TABLE ONLY public.ns_orgs ALTER COLUMN id SET (pg_attver=27968152);
+ALTER TABLE ONLY public.ns_orgs ALTER COLUMN name SET (pg_attver=27968152);
+ALTER TABLE ONLY public.ns_orgs ALTER COLUMN owner_id SET (pg_attver=27968152);
+ALTER TABLE ONLY public.ns_orgs ALTER COLUMN created_at SET (pg_attver=27968152);
+ALTER TABLE ONLY public.ns_orgs ALTER COLUMN updated_at SET (pg_attver=27968152);
+
+
+--
+-- Name: ns_partners; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_partners (
+    id text NOT NULL,
+    user_id uuid DEFAULT auth.uid() NOT NULL,
+    org_id text,
+    data jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now(),
+    updated_at timestamp with time zone DEFAULT now()
+);
+ALTER TABLE ONLY public.ns_partners ALTER COLUMN id SET (pg_attver=27602352);
+ALTER TABLE ONLY public.ns_partners ALTER COLUMN user_id SET (pg_attver=27602352);
+ALTER TABLE ONLY public.ns_partners ALTER COLUMN org_id SET (pg_attver=27602352);
+ALTER TABLE ONLY public.ns_partners ALTER COLUMN data SET (pg_attver=27602352);
+ALTER TABLE ONLY public.ns_partners ALTER COLUMN created_at SET (pg_attver=27602352);
+ALTER TABLE ONLY public.ns_partners ALTER COLUMN updated_at SET (pg_attver=27602352);
+
+
+--
+-- Name: ns_payroll_runs; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_payroll_runs (
+    id text NOT NULL,
+    user_id uuid DEFAULT auth.uid() NOT NULL,
+    org_id text,
+    data jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now(),
+    updated_at timestamp with time zone DEFAULT now()
+);
+ALTER TABLE ONLY public.ns_payroll_runs ALTER COLUMN id SET (pg_attver=38167232);
+ALTER TABLE ONLY public.ns_payroll_runs ALTER COLUMN user_id SET (pg_attver=38167232);
+ALTER TABLE ONLY public.ns_payroll_runs ALTER COLUMN org_id SET (pg_attver=38167232);
+ALTER TABLE ONLY public.ns_payroll_runs ALTER COLUMN data SET (pg_attver=38167232);
+ALTER TABLE ONLY public.ns_payroll_runs ALTER COLUMN created_at SET (pg_attver=38167232);
+ALTER TABLE ONLY public.ns_payroll_runs ALTER COLUMN updated_at SET (pg_attver=38167232);
+
+
+--
+-- Name: ns_platform_settings; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_platform_settings (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    created_date timestamp with time zone DEFAULT now() NOT NULL,
+    updated_date timestamp with time zone DEFAULT now() NOT NULL,
+    created_by_user_id uuid,
+    key text NOT NULL,
+    value text,
+    label text
+);
+ALTER TABLE ONLY public.ns_platform_settings ALTER COLUMN id SET (pg_attver=63980216);
+ALTER TABLE ONLY public.ns_platform_settings ALTER COLUMN created_date SET (pg_attver=63980216);
+ALTER TABLE ONLY public.ns_platform_settings ALTER COLUMN updated_date SET (pg_attver=63980216);
+ALTER TABLE ONLY public.ns_platform_settings ALTER COLUMN created_by_user_id SET (pg_attver=63980216);
+ALTER TABLE ONLY public.ns_platform_settings ALTER COLUMN key SET (pg_attver=63980216);
+ALTER TABLE ONLY public.ns_platform_settings ALTER COLUMN value SET (pg_attver=63980216);
+ALTER TABLE ONLY public.ns_platform_settings ALTER COLUMN label SET (pg_attver=63980216);
+
+ALTER TABLE ONLY public.ns_platform_settings FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: ns_product_stock; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_product_stock (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    org_id text NOT NULL,
+    product_id text NOT NULL,
+    branch_id text NOT NULL,
+    qty numeric(14,3) DEFAULT 0 NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+ALTER TABLE ONLY public.ns_product_stock ALTER COLUMN id SET (pg_attver=235026704);
+ALTER TABLE ONLY public.ns_product_stock ALTER COLUMN org_id SET (pg_attver=235026704);
+ALTER TABLE ONLY public.ns_product_stock ALTER COLUMN product_id SET (pg_attver=235026704);
+ALTER TABLE ONLY public.ns_product_stock ALTER COLUMN branch_id SET (pg_attver=235026704);
+ALTER TABLE ONLY public.ns_product_stock ALTER COLUMN qty SET (pg_attver=235026704);
+ALTER TABLE ONLY public.ns_product_stock ALTER COLUMN updated_at SET (pg_attver=235026704);
+
+ALTER TABLE ONLY public.ns_product_stock FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: ns_products; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_products (
+    id text NOT NULL,
+    user_id uuid DEFAULT auth.uid() NOT NULL,
+    org_id text,
+    data jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now(),
+    updated_at timestamp with time zone DEFAULT now()
+);
+ALTER TABLE ONLY public.ns_products ALTER COLUMN id SET (pg_attver=27472664);
+ALTER TABLE ONLY public.ns_products ALTER COLUMN user_id SET (pg_attver=27472664);
+ALTER TABLE ONLY public.ns_products ALTER COLUMN org_id SET (pg_attver=27472664);
+ALTER TABLE ONLY public.ns_products ALTER COLUMN data SET (pg_attver=27472664);
+ALTER TABLE ONLY public.ns_products ALTER COLUMN created_at SET (pg_attver=27472664);
+ALTER TABLE ONLY public.ns_products ALTER COLUMN updated_at SET (pg_attver=27472664);
+
+
+--
+-- Name: ns_project_activitys; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_project_activitys (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    created_date timestamp with time zone DEFAULT now() NOT NULL,
+    updated_date timestamp with time zone DEFAULT now() NOT NULL,
+    created_by_user_id uuid,
+    org_id text NOT NULL,
+    project_id uuid NOT NULL,
+    owner_user_id uuid,
+    type text,
+    message text NOT NULL,
+    actor text,
+    actor_name text,
+    meta text
+);
+ALTER TABLE ONLY public.ns_project_activitys ALTER COLUMN id SET (pg_attver=63402936);
+ALTER TABLE ONLY public.ns_project_activitys ALTER COLUMN created_date SET (pg_attver=63402936);
+ALTER TABLE ONLY public.ns_project_activitys ALTER COLUMN updated_date SET (pg_attver=63402936);
+ALTER TABLE ONLY public.ns_project_activitys ALTER COLUMN created_by_user_id SET (pg_attver=63402936);
+ALTER TABLE ONLY public.ns_project_activitys ALTER COLUMN org_id SET (pg_attver=63402936);
+ALTER TABLE ONLY public.ns_project_activitys ALTER COLUMN project_id SET (pg_attver=63402936);
+ALTER TABLE ONLY public.ns_project_activitys ALTER COLUMN owner_user_id SET (pg_attver=63402936);
+ALTER TABLE ONLY public.ns_project_activitys ALTER COLUMN type SET (pg_attver=63402936);
+ALTER TABLE ONLY public.ns_project_activitys ALTER COLUMN message SET (pg_attver=63402936);
+ALTER TABLE ONLY public.ns_project_activitys ALTER COLUMN actor SET (pg_attver=63402936);
+ALTER TABLE ONLY public.ns_project_activitys ALTER COLUMN actor_name SET (pg_attver=63402936);
+ALTER TABLE ONLY public.ns_project_activitys ALTER COLUMN meta SET (pg_attver=63402936);
+
+ALTER TABLE ONLY public.ns_project_activitys FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: ns_projects; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_projects (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    created_date timestamp with time zone DEFAULT now() NOT NULL,
+    updated_date timestamp with time zone DEFAULT now() NOT NULL,
+    created_by_user_id uuid,
+    org_id text NOT NULL,
+    name text NOT NULL,
+    code text,
+    idea text,
+    industry text,
+    audience text,
+    market text,
+    objectives text,
+    stage text DEFAULT 'idea'::text,
+    organization_type text DEFAULT 'founder'::text,
+    budget numeric,
+    currency text DEFAULT 'EGP'::text,
+    website text,
+    brand_status text,
+    social_links text,
+    services_requested jsonb DEFAULT '[]'::jsonb,
+    notes text,
+    attachments jsonb DEFAULT '[]'::jsonb,
+    status text DEFAULT 'draft'::text,
+    language text DEFAULT 'ar'::text,
+    progress numeric DEFAULT 0,
+    submitted_date timestamp with time zone,
+    analysis_started_date timestamp with time zone,
+    completed_date timestamp with time zone,
+    CONSTRAINT ns_projects_language_enum CHECK (((language IS NULL) OR (language = ANY (ARRAY['ar'::text, 'en'::text])))),
+    CONSTRAINT ns_projects_organization_type_enum CHECK (((organization_type IS NULL) OR (organization_type = ANY (ARRAY['founder'::text, 'startup'::text, 'enterprise'::text])))),
+    CONSTRAINT ns_projects_stage_enum CHECK (((stage IS NULL) OR (stage = ANY (ARRAY['idea'::text, 'research'::text, 'prototype'::text, 'operating'::text])))),
+    CONSTRAINT ns_projects_status_enum CHECK (((status IS NULL) OR (status = ANY (ARRAY['draft'::text, 'submitted'::text, 'analyzing'::text, 'needs_input'::text, 'completed'::text, 'archived'::text]))))
+);
+ALTER TABLE ONLY public.ns_projects ALTER COLUMN id SET (pg_attver=63314968);
+ALTER TABLE ONLY public.ns_projects ALTER COLUMN created_date SET (pg_attver=63314968);
+ALTER TABLE ONLY public.ns_projects ALTER COLUMN updated_date SET (pg_attver=63314968);
+ALTER TABLE ONLY public.ns_projects ALTER COLUMN created_by_user_id SET (pg_attver=63314968);
+ALTER TABLE ONLY public.ns_projects ALTER COLUMN org_id SET (pg_attver=63314968);
+ALTER TABLE ONLY public.ns_projects ALTER COLUMN name SET (pg_attver=63314968);
+ALTER TABLE ONLY public.ns_projects ALTER COLUMN code SET (pg_attver=63314968);
+ALTER TABLE ONLY public.ns_projects ALTER COLUMN idea SET (pg_attver=63314968);
+ALTER TABLE ONLY public.ns_projects ALTER COLUMN industry SET (pg_attver=63314968);
+ALTER TABLE ONLY public.ns_projects ALTER COLUMN audience SET (pg_attver=63314968);
+ALTER TABLE ONLY public.ns_projects ALTER COLUMN market SET (pg_attver=63314968);
+ALTER TABLE ONLY public.ns_projects ALTER COLUMN objectives SET (pg_attver=63314968);
+ALTER TABLE ONLY public.ns_projects ALTER COLUMN stage SET (pg_attver=63314968);
+ALTER TABLE ONLY public.ns_projects ALTER COLUMN organization_type SET (pg_attver=63314968);
+ALTER TABLE ONLY public.ns_projects ALTER COLUMN budget SET (pg_attver=63314968);
+ALTER TABLE ONLY public.ns_projects ALTER COLUMN currency SET (pg_attver=63314968);
+ALTER TABLE ONLY public.ns_projects ALTER COLUMN website SET (pg_attver=63314968);
+ALTER TABLE ONLY public.ns_projects ALTER COLUMN brand_status SET (pg_attver=63314968);
+ALTER TABLE ONLY public.ns_projects ALTER COLUMN social_links SET (pg_attver=63314968);
+ALTER TABLE ONLY public.ns_projects ALTER COLUMN services_requested SET (pg_attver=63314968);
+ALTER TABLE ONLY public.ns_projects ALTER COLUMN notes SET (pg_attver=63314968);
+ALTER TABLE ONLY public.ns_projects ALTER COLUMN attachments SET (pg_attver=63314968);
+ALTER TABLE ONLY public.ns_projects ALTER COLUMN status SET (pg_attver=63314968);
+ALTER TABLE ONLY public.ns_projects ALTER COLUMN language SET (pg_attver=63314968);
+ALTER TABLE ONLY public.ns_projects ALTER COLUMN progress SET (pg_attver=63314968);
+ALTER TABLE ONLY public.ns_projects ALTER COLUMN submitted_date SET (pg_attver=63314968);
+ALTER TABLE ONLY public.ns_projects ALTER COLUMN analysis_started_date SET (pg_attver=63314968);
+ALTER TABLE ONLY public.ns_projects ALTER COLUMN completed_date SET (pg_attver=63314968);
+
+ALTER TABLE ONLY public.ns_projects FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: ns_purchase_order_docs; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_purchase_order_docs (
+    id text NOT NULL,
+    org_id text NOT NULL,
+    user_id uuid,
+    order_no text,
+    supplier_id text,
+    status text,
+    ordered_on date,
+    expected_on date,
+    total numeric(14,2) DEFAULT 0 NOT NULL,
+    notes text,
+    approved_by text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+ALTER TABLE ONLY public.ns_purchase_order_docs ALTER COLUMN id SET (pg_attver=256613464);
+ALTER TABLE ONLY public.ns_purchase_order_docs ALTER COLUMN org_id SET (pg_attver=256613464);
+ALTER TABLE ONLY public.ns_purchase_order_docs ALTER COLUMN user_id SET (pg_attver=256613464);
+ALTER TABLE ONLY public.ns_purchase_order_docs ALTER COLUMN order_no SET (pg_attver=256613464);
+ALTER TABLE ONLY public.ns_purchase_order_docs ALTER COLUMN supplier_id SET (pg_attver=256613464);
+ALTER TABLE ONLY public.ns_purchase_order_docs ALTER COLUMN status SET (pg_attver=256613464);
+ALTER TABLE ONLY public.ns_purchase_order_docs ALTER COLUMN ordered_on SET (pg_attver=256613464);
+ALTER TABLE ONLY public.ns_purchase_order_docs ALTER COLUMN expected_on SET (pg_attver=256613464);
+ALTER TABLE ONLY public.ns_purchase_order_docs ALTER COLUMN total SET (pg_attver=256613464);
+ALTER TABLE ONLY public.ns_purchase_order_docs ALTER COLUMN notes SET (pg_attver=256613464);
+ALTER TABLE ONLY public.ns_purchase_order_docs ALTER COLUMN approved_by SET (pg_attver=256613464);
+ALTER TABLE ONLY public.ns_purchase_order_docs ALTER COLUMN created_at SET (pg_attver=256613464);
+ALTER TABLE ONLY public.ns_purchase_order_docs ALTER COLUMN updated_at SET (pg_attver=256613464);
+
+ALTER TABLE ONLY public.ns_purchase_order_docs FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: ns_purchase_order_lines; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_purchase_order_lines (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    org_id text NOT NULL,
+    order_id text NOT NULL,
+    "position" integer DEFAULT 0 NOT NULL,
+    product_id text,
+    name text DEFAULT ''::text NOT NULL,
+    qty numeric(14,3) DEFAULT 0 NOT NULL,
+    cost numeric(14,2) DEFAULT 0 NOT NULL,
+    unit text,
+    factor numeric(14,3),
+    base_qty numeric(14,3),
+    line_total numeric(14,2) GENERATED ALWAYS AS (round((qty * cost), 2)) STORED
+);
+ALTER TABLE ONLY public.ns_purchase_order_lines ALTER COLUMN id SET (pg_attver=256646552);
+ALTER TABLE ONLY public.ns_purchase_order_lines ALTER COLUMN org_id SET (pg_attver=256646552);
+ALTER TABLE ONLY public.ns_purchase_order_lines ALTER COLUMN order_id SET (pg_attver=256646552);
+ALTER TABLE ONLY public.ns_purchase_order_lines ALTER COLUMN "position" SET (pg_attver=256646552);
+ALTER TABLE ONLY public.ns_purchase_order_lines ALTER COLUMN product_id SET (pg_attver=256646552);
+ALTER TABLE ONLY public.ns_purchase_order_lines ALTER COLUMN name SET (pg_attver=256646552);
+ALTER TABLE ONLY public.ns_purchase_order_lines ALTER COLUMN qty SET (pg_attver=256646552);
+ALTER TABLE ONLY public.ns_purchase_order_lines ALTER COLUMN cost SET (pg_attver=256646552);
+ALTER TABLE ONLY public.ns_purchase_order_lines ALTER COLUMN unit SET (pg_attver=256646552);
+ALTER TABLE ONLY public.ns_purchase_order_lines ALTER COLUMN factor SET (pg_attver=256646552);
+ALTER TABLE ONLY public.ns_purchase_order_lines ALTER COLUMN base_qty SET (pg_attver=256646552);
+ALTER TABLE ONLY public.ns_purchase_order_lines ALTER COLUMN line_total SET (pg_attver=256646552);
+
+ALTER TABLE ONLY public.ns_purchase_order_lines FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: ns_purchase_orders; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_purchase_orders (
+    id text NOT NULL,
+    user_id uuid DEFAULT auth.uid() NOT NULL,
+    org_id text,
+    data jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now(),
+    updated_at timestamp with time zone DEFAULT now()
+);
+ALTER TABLE ONLY public.ns_purchase_orders ALTER COLUMN id SET (pg_attver=27732472);
+ALTER TABLE ONLY public.ns_purchase_orders ALTER COLUMN user_id SET (pg_attver=27732472);
+ALTER TABLE ONLY public.ns_purchase_orders ALTER COLUMN org_id SET (pg_attver=27732472);
+ALTER TABLE ONLY public.ns_purchase_orders ALTER COLUMN data SET (pg_attver=27732472);
+ALTER TABLE ONLY public.ns_purchase_orders ALTER COLUMN created_at SET (pg_attver=27732472);
+ALTER TABLE ONLY public.ns_purchase_orders ALTER COLUMN updated_at SET (pg_attver=27732472);
+
+
+--
+-- Name: ns_quotations; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_quotations (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    created_date timestamp with time zone DEFAULT now() NOT NULL,
+    updated_date timestamp with time zone DEFAULT now() NOT NULL,
+    created_by_user_id uuid,
+    org_id text NOT NULL,
+    project_id uuid,
+    project_name text,
+    service_request_id uuid,
+    owner_user_id uuid,
+    owner_name text,
+    reference text,
+    items jsonb DEFAULT '[]'::jsonb,
+    total numeric,
+    monthly_total numeric,
+    installment_monthly numeric,
+    installment_total numeric,
+    currency text DEFAULT 'EGP'::text,
+    timeline_days numeric,
+    notes text,
+    status text DEFAULT 'draft'::text,
+    revision numeric DEFAULT 1,
+    decision_note text,
+    decided_date timestamp with time zone,
+    history jsonb DEFAULT '[]'::jsonb,
+    subtotal numeric,
+    tax_rate numeric,
+    tax_amount numeric,
+    approved_name text,
+    approved_at timestamp with time zone,
+    approved_revision numeric,
+    CONSTRAINT ns_quotations_status_enum CHECK (((status IS NULL) OR (status = ANY (ARRAY['draft'::text, 'sent'::text, 'changes_requested'::text, 'accepted'::text, 'rejected'::text, 'expired'::text]))))
+);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN id SET (pg_attver=63587648);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN created_date SET (pg_attver=63587648);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN updated_date SET (pg_attver=63587648);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN created_by_user_id SET (pg_attver=63587648);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN org_id SET (pg_attver=63587648);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN project_id SET (pg_attver=63587648);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN project_name SET (pg_attver=63587648);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN service_request_id SET (pg_attver=63587648);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN owner_user_id SET (pg_attver=63587648);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN owner_name SET (pg_attver=63587648);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN reference SET (pg_attver=63587648);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN items SET (pg_attver=63587648);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN total SET (pg_attver=63587648);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN monthly_total SET (pg_attver=63587648);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN installment_monthly SET (pg_attver=63587648);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN installment_total SET (pg_attver=63587648);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN currency SET (pg_attver=63587648);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN timeline_days SET (pg_attver=63587648);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN notes SET (pg_attver=63587648);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN status SET (pg_attver=63587648);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN revision SET (pg_attver=63587648);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN decision_note SET (pg_attver=63587648);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN decided_date SET (pg_attver=63587648);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN history SET (pg_attver=63587648);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN subtotal SET (pg_attver=63587648);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN tax_rate SET (pg_attver=63587648);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN tax_amount SET (pg_attver=63587648);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN approved_name SET (pg_attver=63587648);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN approved_at SET (pg_attver=63587648);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN approved_revision SET (pg_attver=63587648);
+
+ALTER TABLE ONLY public.ns_quotations FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: ns_reminders; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_reminders (
+    id text NOT NULL,
+    org_id text NOT NULL,
+    invoice_id text NOT NULL,
+    kind text NOT NULL,
+    due_date date,
+    run_for date NOT NULL,
+    created_at timestamp with time zone DEFAULT now(),
+    snoozed_until date,
+    done_at timestamp with time zone,
+    CONSTRAINT ns_reminders_kind_check CHECK ((kind = ANY (ARRAY['due_soon'::text, 'overdue'::text])))
+);
+ALTER TABLE ONLY public.ns_reminders ALTER COLUMN id SET (pg_attver=48224992);
+ALTER TABLE ONLY public.ns_reminders ALTER COLUMN org_id SET (pg_attver=48224992);
+ALTER TABLE ONLY public.ns_reminders ALTER COLUMN invoice_id SET (pg_attver=48224992);
+ALTER TABLE ONLY public.ns_reminders ALTER COLUMN kind SET (pg_attver=48224992);
+ALTER TABLE ONLY public.ns_reminders ALTER COLUMN due_date SET (pg_attver=48224992);
+ALTER TABLE ONLY public.ns_reminders ALTER COLUMN run_for SET (pg_attver=48224992);
+ALTER TABLE ONLY public.ns_reminders ALTER COLUMN created_at SET (pg_attver=48224992);
+ALTER TABLE ONLY public.ns_reminders ALTER COLUMN snoozed_until SET (pg_attver=95081664);
+ALTER TABLE ONLY public.ns_reminders ALTER COLUMN done_at SET (pg_attver=95102920);
+
+
+--
+-- Name: ns_service_requests; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_service_requests (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    created_date timestamp with time zone DEFAULT now() NOT NULL,
+    updated_date timestamp with time zone DEFAULT now() NOT NULL,
+    created_by_user_id uuid,
+    org_id text NOT NULL,
+    project_id uuid NOT NULL,
+    project_name text,
+    owner_user_id uuid,
+    owner_name text,
+    owner_email text,
+    service_keys jsonb DEFAULT '[]'::jsonb,
+    service_names jsonb DEFAULT '[]'::jsonb,
+    notes text,
+    status text DEFAULT 'submitted'::text,
+    CONSTRAINT ns_service_requests_status_enum CHECK (((status IS NULL) OR (status = ANY (ARRAY['submitted'::text, 'in_review'::text, 'quoted'::text, 'approved'::text, 'rejected'::text, 'cancelled'::text]))))
+);
+ALTER TABLE ONLY public.ns_service_requests ALTER COLUMN id SET (pg_attver=63525912);
+ALTER TABLE ONLY public.ns_service_requests ALTER COLUMN created_date SET (pg_attver=63525912);
+ALTER TABLE ONLY public.ns_service_requests ALTER COLUMN updated_date SET (pg_attver=63525912);
+ALTER TABLE ONLY public.ns_service_requests ALTER COLUMN created_by_user_id SET (pg_attver=63525912);
+ALTER TABLE ONLY public.ns_service_requests ALTER COLUMN org_id SET (pg_attver=63525912);
+ALTER TABLE ONLY public.ns_service_requests ALTER COLUMN project_id SET (pg_attver=63525912);
+ALTER TABLE ONLY public.ns_service_requests ALTER COLUMN project_name SET (pg_attver=63525912);
+ALTER TABLE ONLY public.ns_service_requests ALTER COLUMN owner_user_id SET (pg_attver=63525912);
+ALTER TABLE ONLY public.ns_service_requests ALTER COLUMN owner_name SET (pg_attver=63525912);
+ALTER TABLE ONLY public.ns_service_requests ALTER COLUMN owner_email SET (pg_attver=63525912);
+ALTER TABLE ONLY public.ns_service_requests ALTER COLUMN service_keys SET (pg_attver=63525912);
+ALTER TABLE ONLY public.ns_service_requests ALTER COLUMN service_names SET (pg_attver=63525912);
+ALTER TABLE ONLY public.ns_service_requests ALTER COLUMN notes SET (pg_attver=63525912);
+ALTER TABLE ONLY public.ns_service_requests ALTER COLUMN status SET (pg_attver=63525912);
+
+ALTER TABLE ONLY public.ns_service_requests FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: ns_services; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_services (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    created_date timestamp with time zone DEFAULT now() NOT NULL,
+    updated_date timestamp with time zone DEFAULT now() NOT NULL,
+    created_by_user_id uuid,
+    key text NOT NULL,
+    name_ar text NOT NULL,
+    name_en text NOT NULL,
+    description_ar text,
+    description_en text,
+    deliverables_ar text,
+    deliverables_en text,
+    category text,
+    billing text,
+    price_from numeric,
+    installment_months numeric,
+    installment_amount numeric,
+    active boolean DEFAULT true,
+    "order" numeric,
+    org_id text,
+    CONSTRAINT ns_services_billing_enum CHECK (((billing IS NULL) OR (billing = ANY (ARRAY['one_time'::text, 'monthly'::text])))),
+    CONSTRAINT ns_services_category_enum CHECK (((category IS NULL) OR (category = ANY (ARRAY['branding'::text, 'digital'::text, 'marketing'::text, 'technical'::text, 'support'::text]))))
+);
+ALTER TABLE ONLY public.ns_services ALTER COLUMN id SET (pg_attver=63558016);
+ALTER TABLE ONLY public.ns_services ALTER COLUMN created_date SET (pg_attver=63558016);
+ALTER TABLE ONLY public.ns_services ALTER COLUMN updated_date SET (pg_attver=63558016);
+ALTER TABLE ONLY public.ns_services ALTER COLUMN created_by_user_id SET (pg_attver=63558016);
+ALTER TABLE ONLY public.ns_services ALTER COLUMN key SET (pg_attver=63558016);
+ALTER TABLE ONLY public.ns_services ALTER COLUMN name_ar SET (pg_attver=63558016);
+ALTER TABLE ONLY public.ns_services ALTER COLUMN name_en SET (pg_attver=63558016);
+ALTER TABLE ONLY public.ns_services ALTER COLUMN description_ar SET (pg_attver=63558016);
+ALTER TABLE ONLY public.ns_services ALTER COLUMN description_en SET (pg_attver=63558016);
+ALTER TABLE ONLY public.ns_services ALTER COLUMN deliverables_ar SET (pg_attver=63558016);
+ALTER TABLE ONLY public.ns_services ALTER COLUMN deliverables_en SET (pg_attver=63558016);
+ALTER TABLE ONLY public.ns_services ALTER COLUMN category SET (pg_attver=63558016);
+ALTER TABLE ONLY public.ns_services ALTER COLUMN billing SET (pg_attver=63558016);
+ALTER TABLE ONLY public.ns_services ALTER COLUMN price_from SET (pg_attver=63558016);
+ALTER TABLE ONLY public.ns_services ALTER COLUMN installment_months SET (pg_attver=63558016);
+ALTER TABLE ONLY public.ns_services ALTER COLUMN installment_amount SET (pg_attver=63558016);
+ALTER TABLE ONLY public.ns_services ALTER COLUMN active SET (pg_attver=63558016);
+ALTER TABLE ONLY public.ns_services ALTER COLUMN "order" SET (pg_attver=63558016);
+ALTER TABLE ONLY public.ns_services ALTER COLUMN org_id SET (pg_attver=63558016);
+
+ALTER TABLE ONLY public.ns_services FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: ns_settings; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_settings (
+    id text NOT NULL,
+    user_id uuid DEFAULT auth.uid() NOT NULL,
+    data jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now(),
+    updated_at timestamp with time zone DEFAULT now()
+);
+ALTER TABLE ONLY public.ns_settings ALTER COLUMN id SET (pg_attver=27909312);
+ALTER TABLE ONLY public.ns_settings ALTER COLUMN user_id SET (pg_attver=27909312);
+ALTER TABLE ONLY public.ns_settings ALTER COLUMN data SET (pg_attver=27909312);
+ALTER TABLE ONLY public.ns_settings ALTER COLUMN created_at SET (pg_attver=27909312);
+ALTER TABLE ONLY public.ns_settings ALTER COLUMN updated_at SET (pg_attver=27909312);
+
+
+--
+-- Name: ns_share_approvals; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_share_approvals (
+    id text NOT NULL,
+    link_id text NOT NULL,
+    org_id text NOT NULL,
+    viewer_name text NOT NULL,
+    revision integer NOT NULL,
+    approved_at timestamp with time zone DEFAULT now()
+);
+ALTER TABLE ONLY public.ns_share_approvals ALTER COLUMN id SET (pg_attver=46252120);
+ALTER TABLE ONLY public.ns_share_approvals ALTER COLUMN link_id SET (pg_attver=46252120);
+ALTER TABLE ONLY public.ns_share_approvals ALTER COLUMN org_id SET (pg_attver=46252120);
+ALTER TABLE ONLY public.ns_share_approvals ALTER COLUMN viewer_name SET (pg_attver=46252120);
+ALTER TABLE ONLY public.ns_share_approvals ALTER COLUMN revision SET (pg_attver=46252120);
+ALTER TABLE ONLY public.ns_share_approvals ALTER COLUMN approved_at SET (pg_attver=46252120);
+
+
+--
+-- Name: ns_share_links; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_share_links (
+    id text NOT NULL,
+    org_id text NOT NULL,
+    doc_type text NOT NULL,
+    doc_id text NOT NULL,
+    token_hash text NOT NULL,
+    snapshot jsonb NOT NULL,
+    revision integer DEFAULT 1 NOT NULL,
+    created_by uuid,
+    created_at timestamp with time zone DEFAULT now(),
+    expires_at timestamp with time zone NOT NULL,
+    revoked_at timestamp with time zone,
+    CONSTRAINT ns_share_links_doc_type_check CHECK ((doc_type = ANY (ARRAY['invoice'::text, 'quotation'::text, 'project'::text])))
+);
+ALTER TABLE ONLY public.ns_share_links ALTER COLUMN id SET (pg_attver=46133304);
+ALTER TABLE ONLY public.ns_share_links ALTER COLUMN org_id SET (pg_attver=46133304);
+ALTER TABLE ONLY public.ns_share_links ALTER COLUMN doc_type SET (pg_attver=46133304);
+ALTER TABLE ONLY public.ns_share_links ALTER COLUMN doc_id SET (pg_attver=46133304);
+ALTER TABLE ONLY public.ns_share_links ALTER COLUMN token_hash SET (pg_attver=46133304);
+ALTER TABLE ONLY public.ns_share_links ALTER COLUMN snapshot SET (pg_attver=46133304);
+ALTER TABLE ONLY public.ns_share_links ALTER COLUMN revision SET (pg_attver=46133304);
+ALTER TABLE ONLY public.ns_share_links ALTER COLUMN created_by SET (pg_attver=46133304);
+ALTER TABLE ONLY public.ns_share_links ALTER COLUMN created_at SET (pg_attver=46133304);
+ALTER TABLE ONLY public.ns_share_links ALTER COLUMN expires_at SET (pg_attver=46133304);
+ALTER TABLE ONLY public.ns_share_links ALTER COLUMN revoked_at SET (pg_attver=46133304);
+
+
+--
+-- Name: ns_shifts; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_shifts (
+    id text NOT NULL,
+    user_id uuid DEFAULT auth.uid() NOT NULL,
+    org_id text,
+    data jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now(),
+    updated_at timestamp with time zone DEFAULT now()
+);
+ALTER TABLE ONLY public.ns_shifts ALTER COLUMN id SET (pg_attver=27794600);
+ALTER TABLE ONLY public.ns_shifts ALTER COLUMN user_id SET (pg_attver=27794600);
+ALTER TABLE ONLY public.ns_shifts ALTER COLUMN org_id SET (pg_attver=27794600);
+ALTER TABLE ONLY public.ns_shifts ALTER COLUMN data SET (pg_attver=27794600);
+ALTER TABLE ONLY public.ns_shifts ALTER COLUMN created_at SET (pg_attver=27794600);
+ALTER TABLE ONLY public.ns_shifts ALTER COLUMN updated_at SET (pg_attver=27794600);
+
+
+--
+-- Name: ns_stock_movements; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_stock_movements (
+    id text NOT NULL,
+    org_id text NOT NULL,
+    user_id uuid,
+    product_id text,
+    branch_id text,
+    qty numeric(14,3) DEFAULT 0 NOT NULL,
+    move_type text,
+    ref text,
+    moved_on date,
+    name text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+ALTER TABLE ONLY public.ns_stock_movements ALTER COLUMN id SET (pg_attver=246726008);
+ALTER TABLE ONLY public.ns_stock_movements ALTER COLUMN org_id SET (pg_attver=246726008);
+ALTER TABLE ONLY public.ns_stock_movements ALTER COLUMN user_id SET (pg_attver=246726008);
+ALTER TABLE ONLY public.ns_stock_movements ALTER COLUMN product_id SET (pg_attver=246726008);
+ALTER TABLE ONLY public.ns_stock_movements ALTER COLUMN branch_id SET (pg_attver=246726008);
+ALTER TABLE ONLY public.ns_stock_movements ALTER COLUMN qty SET (pg_attver=246726008);
+ALTER TABLE ONLY public.ns_stock_movements ALTER COLUMN move_type SET (pg_attver=246726008);
+ALTER TABLE ONLY public.ns_stock_movements ALTER COLUMN ref SET (pg_attver=246726008);
+ALTER TABLE ONLY public.ns_stock_movements ALTER COLUMN moved_on SET (pg_attver=246726008);
+ALTER TABLE ONLY public.ns_stock_movements ALTER COLUMN name SET (pg_attver=246726008);
+ALTER TABLE ONLY public.ns_stock_movements ALTER COLUMN created_at SET (pg_attver=246726008);
+
+ALTER TABLE ONLY public.ns_stock_movements FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: ns_stock_moves; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_stock_moves (
+    id text NOT NULL,
+    user_id uuid DEFAULT auth.uid() NOT NULL,
+    org_id text,
+    data jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now(),
+    updated_at timestamp with time zone DEFAULT now()
+);
+ALTER TABLE ONLY public.ns_stock_moves ALTER COLUMN id SET (pg_attver=27770576);
+ALTER TABLE ONLY public.ns_stock_moves ALTER COLUMN user_id SET (pg_attver=27770576);
+ALTER TABLE ONLY public.ns_stock_moves ALTER COLUMN org_id SET (pg_attver=27770576);
+ALTER TABLE ONLY public.ns_stock_moves ALTER COLUMN data SET (pg_attver=27770576);
+ALTER TABLE ONLY public.ns_stock_moves ALTER COLUMN created_at SET (pg_attver=27770576);
+ALTER TABLE ONLY public.ns_stock_moves ALTER COLUMN updated_at SET (pg_attver=27770576);
+
+
+--
+-- Name: ns_subscriptions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_subscriptions (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    created_date timestamp with time zone DEFAULT now() NOT NULL,
+    updated_date timestamp with time zone DEFAULT now() NOT NULL,
+    created_by_user_id uuid,
+    org_id text NOT NULL,
+    project_id uuid NOT NULL,
+    project_name text,
+    quotation_id uuid,
+    owner_user_id uuid,
+    owner_name text,
+    plan_name text NOT NULL,
+    services jsonb DEFAULT '[]'::jsonb,
+    monthly_amount numeric,
+    payment_plan text DEFAULT 'full'::text,
+    installment_months numeric,
+    installment_amount numeric,
+    installment_total numeric,
+    currency text DEFAULT 'EGP'::text,
+    status text DEFAULT 'active'::text,
+    start_date timestamp with time zone,
+    renewal_date timestamp with time zone,
+    notes text,
+    tax_rate numeric,
+    tax_amount numeric,
+    last_reminder_date date,
+    CONSTRAINT ns_subscriptions_payment_plan_enum CHECK (((payment_plan IS NULL) OR (payment_plan = ANY (ARRAY['full'::text, 'installment'::text])))),
+    CONSTRAINT ns_subscriptions_status_enum CHECK (((status IS NULL) OR (status = ANY (ARRAY['active'::text, 'paused'::text, 'cancelled'::text]))))
+);
+ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN id SET (pg_attver=63666352);
+ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN created_date SET (pg_attver=63666352);
+ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN updated_date SET (pg_attver=63666352);
+ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN created_by_user_id SET (pg_attver=63666352);
+ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN org_id SET (pg_attver=63666352);
+ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN project_id SET (pg_attver=63666352);
+ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN project_name SET (pg_attver=63666352);
+ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN quotation_id SET (pg_attver=63666352);
+ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN owner_user_id SET (pg_attver=63666352);
+ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN owner_name SET (pg_attver=63666352);
+ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN plan_name SET (pg_attver=63666352);
+ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN services SET (pg_attver=63666352);
+ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN monthly_amount SET (pg_attver=63666352);
+ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN payment_plan SET (pg_attver=63666352);
+ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN installment_months SET (pg_attver=63666352);
+ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN installment_amount SET (pg_attver=63666352);
+ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN installment_total SET (pg_attver=63666352);
+ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN currency SET (pg_attver=63666352);
+ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN status SET (pg_attver=63666352);
+ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN start_date SET (pg_attver=63666352);
+ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN renewal_date SET (pg_attver=63666352);
+ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN notes SET (pg_attver=63666352);
+ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN tax_rate SET (pg_attver=63666352);
+ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN tax_amount SET (pg_attver=63666352);
+ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN last_reminder_date SET (pg_attver=63666352);
+
+ALTER TABLE ONLY public.ns_subscriptions FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: ns_tasks; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_tasks (
+    id text NOT NULL,
+    user_id uuid DEFAULT auth.uid() NOT NULL,
+    org_id text,
+    data jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now(),
+    updated_at timestamp with time zone DEFAULT now()
+);
+ALTER TABLE ONLY public.ns_tasks ALTER COLUMN id SET (pg_attver=27694312);
+ALTER TABLE ONLY public.ns_tasks ALTER COLUMN user_id SET (pg_attver=27694312);
+ALTER TABLE ONLY public.ns_tasks ALTER COLUMN org_id SET (pg_attver=27694312);
+ALTER TABLE ONLY public.ns_tasks ALTER COLUMN data SET (pg_attver=27694312);
+ALTER TABLE ONLY public.ns_tasks ALTER COLUMN created_at SET (pg_attver=27694312);
+ALTER TABLE ONLY public.ns_tasks ALTER COLUMN updated_at SET (pg_attver=27694312);
+
+
+--
+-- Name: ns_wo_work_orders; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_wo_work_orders (
+    id text NOT NULL,
+    org_id text NOT NULL,
+    user_id uuid,
+    number text,
+    customer_id text,
+    technician text,
+    description text,
+    status text,
+    due_date date,
+    delivered_at timestamp with time zone,
+    parts jsonb DEFAULT '[]'::jsonb NOT NULL,
+    labor jsonb DEFAULT '[]'::jsonb NOT NULL,
+    subtotal numeric(14,2) DEFAULT 0 NOT NULL,
+    vat numeric(14,2) DEFAULT 0 NOT NULL,
+    total numeric(14,2) DEFAULT 0 NOT NULL,
+    invoice_id text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+ALTER TABLE ONLY public.ns_wo_work_orders ALTER COLUMN id SET (pg_attver=271633624);
+ALTER TABLE ONLY public.ns_wo_work_orders ALTER COLUMN org_id SET (pg_attver=271633624);
+ALTER TABLE ONLY public.ns_wo_work_orders ALTER COLUMN user_id SET (pg_attver=271633624);
+ALTER TABLE ONLY public.ns_wo_work_orders ALTER COLUMN number SET (pg_attver=271633624);
+ALTER TABLE ONLY public.ns_wo_work_orders ALTER COLUMN customer_id SET (pg_attver=271633624);
+ALTER TABLE ONLY public.ns_wo_work_orders ALTER COLUMN technician SET (pg_attver=271633624);
+ALTER TABLE ONLY public.ns_wo_work_orders ALTER COLUMN description SET (pg_attver=271633624);
+ALTER TABLE ONLY public.ns_wo_work_orders ALTER COLUMN status SET (pg_attver=271633624);
+ALTER TABLE ONLY public.ns_wo_work_orders ALTER COLUMN due_date SET (pg_attver=271633624);
+ALTER TABLE ONLY public.ns_wo_work_orders ALTER COLUMN delivered_at SET (pg_attver=271633624);
+ALTER TABLE ONLY public.ns_wo_work_orders ALTER COLUMN parts SET (pg_attver=271633624);
+ALTER TABLE ONLY public.ns_wo_work_orders ALTER COLUMN labor SET (pg_attver=271633624);
+ALTER TABLE ONLY public.ns_wo_work_orders ALTER COLUMN subtotal SET (pg_attver=271633624);
+ALTER TABLE ONLY public.ns_wo_work_orders ALTER COLUMN vat SET (pg_attver=271633624);
+ALTER TABLE ONLY public.ns_wo_work_orders ALTER COLUMN total SET (pg_attver=271633624);
+ALTER TABLE ONLY public.ns_wo_work_orders ALTER COLUMN invoice_id SET (pg_attver=271633624);
+ALTER TABLE ONLY public.ns_wo_work_orders ALTER COLUMN created_at SET (pg_attver=271633624);
+ALTER TABLE ONLY public.ns_wo_work_orders ALTER COLUMN updated_at SET (pg_attver=271633624);
+
+ALTER TABLE ONLY public.ns_wo_work_orders FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: ns_work_orders; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_work_orders (
+    id text NOT NULL,
+    user_id uuid DEFAULT auth.uid() NOT NULL,
+    org_id text,
+    data jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now(),
+    updated_at timestamp with time zone DEFAULT now()
+);
+ALTER TABLE ONLY public.ns_work_orders ALTER COLUMN id SET (pg_attver=43278064);
+ALTER TABLE ONLY public.ns_work_orders ALTER COLUMN user_id SET (pg_attver=43278064);
+ALTER TABLE ONLY public.ns_work_orders ALTER COLUMN org_id SET (pg_attver=43278064);
+ALTER TABLE ONLY public.ns_work_orders ALTER COLUMN data SET (pg_attver=43278064);
+ALTER TABLE ONLY public.ns_work_orders ALTER COLUMN created_at SET (pg_attver=43278064);
+ALTER TABLE ONLY public.ns_work_orders ALTER COLUMN updated_at SET (pg_attver=43278064);
+
+
+--
+-- Name: ns_workflow_runs; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_workflow_runs (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    created_date timestamp with time zone DEFAULT now() NOT NULL,
+    updated_date timestamp with time zone DEFAULT now() NOT NULL,
+    created_by_user_id uuid,
+    org_id text NOT NULL,
+    workflow_id uuid NOT NULL,
+    workflow_name text,
+    project_id uuid,
+    workflow_version numeric DEFAULT 1,
+    trigger text DEFAULT 'manual'::text,
+    status text DEFAULT 'running'::text,
+    idempotency_key text,
+    context text,
+    current_node_id text,
+    error text,
+    triggered_by_user_id uuid,
+    triggered_by_name text,
+    started_date timestamp with time zone,
+    finished_date timestamp with time zone,
+    CONSTRAINT ns_workflow_runs_status_enum CHECK (((status IS NULL) OR (status = ANY (ARRAY['running'::text, 'waiting_approval'::text, 'completed'::text, 'failed'::text, 'cancelled'::text])))),
+    CONSTRAINT ns_workflow_runs_trigger_enum CHECK (((trigger IS NULL) OR (trigger = ANY (ARRAY['manual'::text, 'schedule'::text, 'webhook'::text, 'new_order'::text, 'order_updated'::text, 'new_customer'::text, 'payment_status'::text, 'inventory_threshold'::text, 'new_support_request'::text]))))
+);
+ALTER TABLE ONLY public.ns_workflow_runs ALTER COLUMN id SET (pg_attver=63908784);
+ALTER TABLE ONLY public.ns_workflow_runs ALTER COLUMN created_date SET (pg_attver=63908784);
+ALTER TABLE ONLY public.ns_workflow_runs ALTER COLUMN updated_date SET (pg_attver=63908784);
+ALTER TABLE ONLY public.ns_workflow_runs ALTER COLUMN created_by_user_id SET (pg_attver=63908784);
+ALTER TABLE ONLY public.ns_workflow_runs ALTER COLUMN org_id SET (pg_attver=63908784);
+ALTER TABLE ONLY public.ns_workflow_runs ALTER COLUMN workflow_id SET (pg_attver=63908784);
+ALTER TABLE ONLY public.ns_workflow_runs ALTER COLUMN workflow_name SET (pg_attver=63908784);
+ALTER TABLE ONLY public.ns_workflow_runs ALTER COLUMN project_id SET (pg_attver=63908784);
+ALTER TABLE ONLY public.ns_workflow_runs ALTER COLUMN workflow_version SET (pg_attver=63908784);
+ALTER TABLE ONLY public.ns_workflow_runs ALTER COLUMN trigger SET (pg_attver=63908784);
+ALTER TABLE ONLY public.ns_workflow_runs ALTER COLUMN status SET (pg_attver=63908784);
+ALTER TABLE ONLY public.ns_workflow_runs ALTER COLUMN idempotency_key SET (pg_attver=63908784);
+ALTER TABLE ONLY public.ns_workflow_runs ALTER COLUMN context SET (pg_attver=63908784);
+ALTER TABLE ONLY public.ns_workflow_runs ALTER COLUMN current_node_id SET (pg_attver=63908784);
+ALTER TABLE ONLY public.ns_workflow_runs ALTER COLUMN error SET (pg_attver=63908784);
+ALTER TABLE ONLY public.ns_workflow_runs ALTER COLUMN triggered_by_user_id SET (pg_attver=63908784);
+ALTER TABLE ONLY public.ns_workflow_runs ALTER COLUMN triggered_by_name SET (pg_attver=63908784);
+ALTER TABLE ONLY public.ns_workflow_runs ALTER COLUMN started_date SET (pg_attver=63908784);
+ALTER TABLE ONLY public.ns_workflow_runs ALTER COLUMN finished_date SET (pg_attver=63908784);
+
+ALTER TABLE ONLY public.ns_workflow_runs FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: ns_workflow_steps; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_workflow_steps (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    created_date timestamp with time zone DEFAULT now() NOT NULL,
+    updated_date timestamp with time zone DEFAULT now() NOT NULL,
+    created_by_user_id uuid,
+    org_id text NOT NULL,
+    run_id uuid NOT NULL,
+    workflow_id uuid,
+    node_id text NOT NULL,
+    node_title text,
+    node_type text,
+    action text,
+    "order" numeric,
+    status text DEFAULT 'pending'::text,
+    attempt numeric DEFAULT 1,
+    input text,
+    output text,
+    error text,
+    started_date timestamp with time zone,
+    completed_date timestamp with time zone,
+    CONSTRAINT ns_workflow_steps_status_enum CHECK (((status IS NULL) OR (status = ANY (ARRAY['pending'::text, 'running'::text, 'completed'::text, 'failed'::text, 'skipped'::text, 'waiting_approval'::text]))))
+);
+ALTER TABLE ONLY public.ns_workflow_steps ALTER COLUMN id SET (pg_attver=63945936);
+ALTER TABLE ONLY public.ns_workflow_steps ALTER COLUMN created_date SET (pg_attver=63945936);
+ALTER TABLE ONLY public.ns_workflow_steps ALTER COLUMN updated_date SET (pg_attver=63945936);
+ALTER TABLE ONLY public.ns_workflow_steps ALTER COLUMN created_by_user_id SET (pg_attver=63945936);
+ALTER TABLE ONLY public.ns_workflow_steps ALTER COLUMN org_id SET (pg_attver=63945936);
+ALTER TABLE ONLY public.ns_workflow_steps ALTER COLUMN run_id SET (pg_attver=63945936);
+ALTER TABLE ONLY public.ns_workflow_steps ALTER COLUMN workflow_id SET (pg_attver=63945936);
+ALTER TABLE ONLY public.ns_workflow_steps ALTER COLUMN node_id SET (pg_attver=63945936);
+ALTER TABLE ONLY public.ns_workflow_steps ALTER COLUMN node_title SET (pg_attver=63945936);
+ALTER TABLE ONLY public.ns_workflow_steps ALTER COLUMN node_type SET (pg_attver=63945936);
+ALTER TABLE ONLY public.ns_workflow_steps ALTER COLUMN action SET (pg_attver=63945936);
+ALTER TABLE ONLY public.ns_workflow_steps ALTER COLUMN "order" SET (pg_attver=63945936);
+ALTER TABLE ONLY public.ns_workflow_steps ALTER COLUMN status SET (pg_attver=63945936);
+ALTER TABLE ONLY public.ns_workflow_steps ALTER COLUMN attempt SET (pg_attver=63945936);
+ALTER TABLE ONLY public.ns_workflow_steps ALTER COLUMN input SET (pg_attver=63945936);
+ALTER TABLE ONLY public.ns_workflow_steps ALTER COLUMN output SET (pg_attver=63945936);
+ALTER TABLE ONLY public.ns_workflow_steps ALTER COLUMN error SET (pg_attver=63945936);
+ALTER TABLE ONLY public.ns_workflow_steps ALTER COLUMN started_date SET (pg_attver=63945936);
+ALTER TABLE ONLY public.ns_workflow_steps ALTER COLUMN completed_date SET (pg_attver=63945936);
+
+ALTER TABLE ONLY public.ns_workflow_steps FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: ns_workflows; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ns_workflows (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    created_date timestamp with time zone DEFAULT now() NOT NULL,
+    updated_date timestamp with time zone DEFAULT now() NOT NULL,
+    created_by_user_id uuid,
+    org_id text NOT NULL,
+    project_id uuid NOT NULL,
+    owner_user_id uuid,
+    name text NOT NULL,
+    description text,
+    category text DEFAULT 'other'::text,
+    trigger jsonb DEFAULT '{}'::jsonb,
+    status text DEFAULT 'draft'::text,
+    nodes jsonb DEFAULT '[]'::jsonb,
+    edges jsonb DEFAULT '[]'::jsonb,
+    version numeric DEFAULT 1,
+    published_date timestamp with time zone,
+    CONSTRAINT ns_workflows_category_enum CHECK (((category IS NULL) OR (category = ANY (ARRAY['order_processing'::text, 'customer'::text, 'inventory'::text, 'support'::text, 'reporting'::text, 'other'::text])))),
+    CONSTRAINT ns_workflows_status_enum CHECK (((status IS NULL) OR (status = ANY (ARRAY['draft'::text, 'published'::text, 'active'::text, 'paused'::text, 'archived'::text]))))
+);
+ALTER TABLE ONLY public.ns_workflows ALTER COLUMN id SET (pg_attver=63871408);
+ALTER TABLE ONLY public.ns_workflows ALTER COLUMN created_date SET (pg_attver=63871408);
+ALTER TABLE ONLY public.ns_workflows ALTER COLUMN updated_date SET (pg_attver=63871408);
+ALTER TABLE ONLY public.ns_workflows ALTER COLUMN created_by_user_id SET (pg_attver=63871408);
+ALTER TABLE ONLY public.ns_workflows ALTER COLUMN org_id SET (pg_attver=63871408);
+ALTER TABLE ONLY public.ns_workflows ALTER COLUMN project_id SET (pg_attver=63871408);
+ALTER TABLE ONLY public.ns_workflows ALTER COLUMN owner_user_id SET (pg_attver=63871408);
+ALTER TABLE ONLY public.ns_workflows ALTER COLUMN name SET (pg_attver=63871408);
+ALTER TABLE ONLY public.ns_workflows ALTER COLUMN description SET (pg_attver=63871408);
+ALTER TABLE ONLY public.ns_workflows ALTER COLUMN category SET (pg_attver=63871408);
+ALTER TABLE ONLY public.ns_workflows ALTER COLUMN trigger SET (pg_attver=63871408);
+ALTER TABLE ONLY public.ns_workflows ALTER COLUMN status SET (pg_attver=63871408);
+ALTER TABLE ONLY public.ns_workflows ALTER COLUMN nodes SET (pg_attver=63871408);
+ALTER TABLE ONLY public.ns_workflows ALTER COLUMN edges SET (pg_attver=63871408);
+ALTER TABLE ONLY public.ns_workflows ALTER COLUMN version SET (pg_attver=63871408);
+ALTER TABLE ONLY public.ns_workflows ALTER COLUMN published_date SET (pg_attver=63871408);
+
+ALTER TABLE ONLY public.ns_workflows FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: ns_accounts ns_accounts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_accounts
+    ADD CONSTRAINT ns_accounts_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_activity ns_activity_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_activity
+    ADD CONSTRAINT ns_activity_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_advances ns_advances_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_advances
+    ADD CONSTRAINT ns_advances_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_agent_runs ns_agent_runs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_agent_runs
+    ADD CONSTRAINT ns_agent_runs_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_approval_requests ns_approval_requests_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_approval_requests
+    ADD CONSTRAINT ns_approval_requests_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_attendance ns_attendance_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_attendance
+    ADD CONSTRAINT ns_attendance_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_aud_activity ns_aud_activity_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_aud_activity
+    ADD CONSTRAINT ns_aud_activity_pkey PRIMARY KEY (org_id, id);
+
+
+--
+-- Name: ns_audit_logs ns_audit_logs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_audit_logs
+    ADD CONSTRAINT ns_audit_logs_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_backups ns_backups_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_backups
+    ADD CONSTRAINT ns_backups_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_billing_invoices ns_biz_invoices_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_billing_invoices
+    ADD CONSTRAINT ns_biz_invoices_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_biz_notifications ns_biz_notifications_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_biz_notifications
+    ADD CONSTRAINT ns_biz_notifications_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_biz_tasks ns_biz_tasks_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_biz_tasks
+    ADD CONSTRAINT ns_biz_tasks_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_blueprints ns_blueprints_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_blueprints
+    ADD CONSTRAINT ns_blueprints_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_branches ns_branches_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_branches
+    ADD CONSTRAINT ns_branches_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_business_goals ns_business_goals_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_business_goals
+    ADD CONSTRAINT ns_business_goals_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_business_partners ns_business_partners_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_business_partners
+    ADD CONSTRAINT ns_business_partners_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_business_profiles ns_business_profiles_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_business_profiles
+    ADD CONSTRAINT ns_business_profiles_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_catalog_products ns_catalog_products_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_catalog_products
+    ADD CONSTRAINT ns_catalog_products_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_co_company_settings ns_co_company_settings_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_co_company_settings
+    ADD CONSTRAINT ns_co_company_settings_pkey PRIMARY KEY (org_id, id);
+
+
+--
+-- Name: ns_company_settings ns_company_settings_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_company_settings
+    ADD CONSTRAINT ns_company_settings_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_crm_leads ns_crm_leads_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_crm_leads
+    ADD CONSTRAINT ns_crm_leads_pkey PRIMARY KEY (org_id, id);
+
+
+--
+-- Name: ns_employees ns_employees_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_employees
+    ADD CONSTRAINT ns_employees_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_files ns_files_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_files
+    ADD CONSTRAINT ns_files_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_hr_advances ns_hr_advances_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_hr_advances
+    ADD CONSTRAINT ns_hr_advances_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_hr_employees ns_hr_employees_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_hr_employees
+    ADD CONSTRAINT ns_hr_employees_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_hr_leaves ns_hr_leaves_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_hr_leaves
+    ADD CONSTRAINT ns_hr_leaves_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_hr_payroll_lines ns_hr_payroll_lines_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_hr_payroll_lines
+    ADD CONSTRAINT ns_hr_payroll_lines_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_hr_payroll_runs ns_hr_payroll_runs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_hr_payroll_runs
+    ADD CONSTRAINT ns_hr_payroll_runs_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_integrations ns_integrations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_integrations
+    ADD CONSTRAINT ns_integrations_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_invites ns_invites_code_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_invites
+    ADD CONSTRAINT ns_invites_code_key UNIQUE (code);
+
+
+--
+-- Name: ns_invites ns_invites_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_invites
+    ADD CONSTRAINT ns_invites_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_invoice_docs ns_invoice_docs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_invoice_docs
+    ADD CONSTRAINT ns_invoice_docs_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_invoice_lines ns_invoice_lines_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_invoice_lines
+    ADD CONSTRAINT ns_invoice_lines_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_invoice_reminders ns_invoice_reminders_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_invoice_reminders
+    ADD CONSTRAINT ns_invoice_reminders_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_invoice_series ns_invoice_series_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_invoice_series
+    ADD CONSTRAINT ns_invoice_series_pkey PRIMARY KEY (org_id, kind, year);
+
+
+--
+-- Name: ns_invoices ns_invoices_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_invoices
+    ADD CONSTRAINT ns_invoices_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_journal_entries ns_journal_entries_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_journal_entries
+    ADD CONSTRAINT ns_journal_entries_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_journal_lines ns_journal_lines_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_journal_lines
+    ADD CONSTRAINT ns_journal_lines_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_journals ns_journals_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_journals
+    ADD CONSTRAINT ns_journals_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_leads ns_leads_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_leads
+    ADD CONSTRAINT ns_leads_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_leaves ns_leaves_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_leaves
+    ADD CONSTRAINT ns_leaves_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_led_accounts ns_led_accounts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_led_accounts
+    ADD CONSTRAINT ns_led_accounts_pkey PRIMARY KEY (org_id, id);
+
+
+--
+-- Name: ns_ledger ns_ledger_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_ledger
+    ADD CONSTRAINT ns_ledger_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_members ns_members_org_id_user_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_members
+    ADD CONSTRAINT ns_members_org_id_user_id_key UNIQUE (org_id, user_id);
+
+
+--
+-- Name: ns_members ns_members_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_members
+    ADD CONSTRAINT ns_members_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_notifications ns_notifications_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_notifications
+    ADD CONSTRAINT ns_notifications_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_op_branches ns_op_branches_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_op_branches
+    ADD CONSTRAINT ns_op_branches_pkey PRIMARY KEY (org_id, id);
+
+
+--
+-- Name: ns_op_shifts ns_op_shifts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_op_shifts
+    ADD CONSTRAINT ns_op_shifts_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_ops ns_ops_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_ops
+    ADD CONSTRAINT ns_ops_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_orgs ns_orgs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_orgs
+    ADD CONSTRAINT ns_orgs_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_partners ns_partners_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_partners
+    ADD CONSTRAINT ns_partners_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_payroll_runs ns_payroll_runs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_payroll_runs
+    ADD CONSTRAINT ns_payroll_runs_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_platform_settings ns_platform_settings_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_platform_settings
+    ADD CONSTRAINT ns_platform_settings_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_product_stock ns_product_stock_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_product_stock
+    ADD CONSTRAINT ns_product_stock_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_product_stock ns_product_stock_product_id_branch_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_product_stock
+    ADD CONSTRAINT ns_product_stock_product_id_branch_id_key UNIQUE (product_id, branch_id);
+
+
+--
+-- Name: ns_products ns_products_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_products
+    ADD CONSTRAINT ns_products_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_project_activitys ns_project_activitys_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_project_activitys
+    ADD CONSTRAINT ns_project_activitys_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_projects ns_projects_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_projects
+    ADD CONSTRAINT ns_projects_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_purchase_order_docs ns_purchase_order_docs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_purchase_order_docs
+    ADD CONSTRAINT ns_purchase_order_docs_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_purchase_order_lines ns_purchase_order_lines_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_purchase_order_lines
+    ADD CONSTRAINT ns_purchase_order_lines_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_purchase_orders ns_purchase_orders_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_purchase_orders
+    ADD CONSTRAINT ns_purchase_orders_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_quotations ns_quotations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_quotations
+    ADD CONSTRAINT ns_quotations_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_reminders ns_reminders_org_id_invoice_id_kind_run_for_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_reminders
+    ADD CONSTRAINT ns_reminders_org_id_invoice_id_kind_run_for_key UNIQUE (org_id, invoice_id, kind, run_for);
+
+
+--
+-- Name: ns_reminders ns_reminders_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_reminders
+    ADD CONSTRAINT ns_reminders_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_service_requests ns_service_requests_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_service_requests
+    ADD CONSTRAINT ns_service_requests_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_services ns_services_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_services
+    ADD CONSTRAINT ns_services_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_settings ns_settings_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_settings
+    ADD CONSTRAINT ns_settings_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_share_approvals ns_share_approvals_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_share_approvals
+    ADD CONSTRAINT ns_share_approvals_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_share_links ns_share_links_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_share_links
+    ADD CONSTRAINT ns_share_links_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_share_links ns_share_links_token_hash_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_share_links
+    ADD CONSTRAINT ns_share_links_token_hash_key UNIQUE (token_hash);
+
+
+--
+-- Name: ns_shifts ns_shifts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_shifts
+    ADD CONSTRAINT ns_shifts_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_stock_movements ns_stock_movements_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_stock_movements
+    ADD CONSTRAINT ns_stock_movements_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_stock_moves ns_stock_moves_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_stock_moves
+    ADD CONSTRAINT ns_stock_moves_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_subscriptions ns_subscriptions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_subscriptions
+    ADD CONSTRAINT ns_subscriptions_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_tasks ns_tasks_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_tasks
+    ADD CONSTRAINT ns_tasks_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_wo_work_orders ns_wo_work_orders_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_wo_work_orders
+    ADD CONSTRAINT ns_wo_work_orders_pkey PRIMARY KEY (org_id, id);
+
+
+--
+-- Name: ns_work_orders ns_work_orders_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_work_orders
+    ADD CONSTRAINT ns_work_orders_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_workflow_runs ns_workflow_runs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_workflow_runs
+    ADD CONSTRAINT ns_workflow_runs_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_workflow_steps ns_workflow_steps_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_workflow_steps
+    ADD CONSTRAINT ns_workflow_steps_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_workflows ns_workflows_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_workflows
+    ADD CONSTRAINT ns_workflows_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ns_agent_runs_created_by_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_agent_runs_created_by_idx ON public.ns_agent_runs USING btree (created_by_user_id);
+
+
+--
+-- Name: ns_agent_runs_org_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_agent_runs_org_id_idx ON public.ns_agent_runs USING btree (org_id);
+
+
+--
+-- Name: ns_agent_runs_owner_user_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_agent_runs_owner_user_id_idx ON public.ns_agent_runs USING btree (owner_user_id);
+
+
+--
+-- Name: ns_agent_runs_project_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_agent_runs_project_id_idx ON public.ns_agent_runs USING btree (project_id);
+
+
+--
+-- Name: ns_agent_runs_status_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_agent_runs_status_idx ON public.ns_agent_runs USING btree (status);
+
+
+--
+-- Name: ns_approval_requests_created_by_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_approval_requests_created_by_idx ON public.ns_approval_requests USING btree (created_by_user_id);
+
+
+--
+-- Name: ns_approval_requests_org_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_approval_requests_org_id_idx ON public.ns_approval_requests USING btree (org_id);
+
+
+--
+-- Name: ns_approval_requests_project_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_approval_requests_project_id_idx ON public.ns_approval_requests USING btree (project_id);
+
+
+--
+-- Name: ns_approval_requests_status_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_approval_requests_status_idx ON public.ns_approval_requests USING btree (status);
+
+
+--
+-- Name: ns_approval_requests_workflow_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_approval_requests_workflow_id_idx ON public.ns_approval_requests USING btree (workflow_id);
+
+
+--
+-- Name: ns_approval_requests_workflow_run_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_approval_requests_workflow_run_id_idx ON public.ns_approval_requests USING btree (workflow_run_id);
+
+
+--
+-- Name: ns_aud_activity_at_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_aud_activity_at_idx ON public.ns_aud_activity USING btree (org_id, at DESC);
+
+
+--
+-- Name: ns_audit_logs_created_by_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_audit_logs_created_by_idx ON public.ns_audit_logs USING btree (created_by_user_id);
+
+
+--
+-- Name: ns_audit_logs_entity_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_audit_logs_entity_id_idx ON public.ns_audit_logs USING btree (entity_id);
+
+
+--
+-- Name: ns_audit_logs_org_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_audit_logs_org_id_idx ON public.ns_audit_logs USING btree (org_id);
+
+
+--
+-- Name: ns_blueprints_created_by_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_blueprints_created_by_idx ON public.ns_blueprints USING btree (created_by_user_id);
+
+
+--
+-- Name: ns_blueprints_org_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_blueprints_org_id_idx ON public.ns_blueprints USING btree (org_id);
+
+
+--
+-- Name: ns_blueprints_owner_user_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_blueprints_owner_user_id_idx ON public.ns_blueprints USING btree (owner_user_id);
+
+
+--
+-- Name: ns_blueprints_project_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_blueprints_project_id_idx ON public.ns_blueprints USING btree (project_id);
+
+
+--
+-- Name: ns_blueprints_status_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_blueprints_status_idx ON public.ns_blueprints USING btree (status);
+
+
+--
+-- Name: ns_business_goals_created_by_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_business_goals_created_by_idx ON public.ns_business_goals USING btree (created_by_user_id);
+
+
+--
+-- Name: ns_business_goals_org_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_business_goals_org_id_idx ON public.ns_business_goals USING btree (org_id);
+
+
+--
+-- Name: ns_business_goals_status_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_business_goals_status_idx ON public.ns_business_goals USING btree (status);
+
+
+--
+-- Name: ns_business_partners_org_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_business_partners_org_idx ON public.ns_business_partners USING btree (org_id, name);
+
+
+--
+-- Name: ns_business_partners_type_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_business_partners_type_idx ON public.ns_business_partners USING btree (org_id, type);
+
+
+--
+-- Name: ns_business_profiles_created_by_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_business_profiles_created_by_idx ON public.ns_business_profiles USING btree (created_by_user_id);
+
+
+--
+-- Name: ns_business_profiles_org_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_business_profiles_org_id_idx ON public.ns_business_profiles USING btree (org_id);
+
+
+--
+-- Name: ns_catalog_products_org_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_catalog_products_org_idx ON public.ns_catalog_products USING btree (org_id, name);
+
+
+--
+-- Name: ns_catalog_products_sku_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_catalog_products_sku_idx ON public.ns_catalog_products USING btree (org_id, sku);
+
+
+--
+-- Name: ns_crm_leads_stage_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_crm_leads_stage_idx ON public.ns_crm_leads USING btree (org_id, stage);
+
+
+--
+-- Name: ns_files_org; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_files_org ON public.ns_files USING btree (org_id, created_at DESC);
+
+
+--
+-- Name: ns_hr_advances_org_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_hr_advances_org_idx ON public.ns_hr_advances USING btree (org_id, employee_id);
+
+
+--
+-- Name: ns_hr_employees_org_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_hr_employees_org_idx ON public.ns_hr_employees USING btree (org_id, name);
+
+
+--
+-- Name: ns_hr_leaves_org_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_hr_leaves_org_idx ON public.ns_hr_leaves USING btree (org_id, employee_id);
+
+
+--
+-- Name: ns_hr_payroll_lines_run_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_hr_payroll_lines_run_idx ON public.ns_hr_payroll_lines USING btree (run_id, "position");
+
+
+--
+-- Name: ns_hr_payroll_runs_org_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_hr_payroll_runs_org_idx ON public.ns_hr_payroll_runs USING btree (org_id, run_date);
+
+
+--
+-- Name: ns_integrations_created_by_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_integrations_created_by_idx ON public.ns_integrations USING btree (created_by_user_id);
+
+
+--
+-- Name: ns_integrations_org_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_integrations_org_id_idx ON public.ns_integrations USING btree (org_id);
+
+
+--
+-- Name: ns_integrations_status_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_integrations_status_idx ON public.ns_integrations USING btree (status);
+
+
+--
+-- Name: ns_invoice_docs_branch_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_invoice_docs_branch_idx ON public.ns_invoice_docs USING btree (org_id, branch_id);
+
+
+--
+-- Name: ns_invoice_docs_no_uq; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ns_invoice_docs_no_uq ON public.ns_invoice_docs USING btree (org_id, doc_no) WHERE (doc_no IS NOT NULL);
+
+
+--
+-- Name: ns_invoice_docs_org_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_invoice_docs_org_date_idx ON public.ns_invoice_docs USING btree (org_id, doc_date DESC);
+
+
+--
+-- Name: ns_invoice_docs_org_kind_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_invoice_docs_org_kind_idx ON public.ns_invoice_docs USING btree (org_id, kind, status, due_date);
+
+
+--
+-- Name: ns_invoice_docs_partner_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_invoice_docs_partner_idx ON public.ns_invoice_docs USING btree (org_id, partner_id);
+
+
+--
+-- Name: ns_invoice_lines_invoice_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_invoice_lines_invoice_idx ON public.ns_invoice_lines USING btree (invoice_id, "position");
+
+
+--
+-- Name: ns_invoice_lines_org_prod_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_invoice_lines_org_prod_idx ON public.ns_invoice_lines USING btree (org_id, product_id);
+
+
+--
+-- Name: ns_invoice_reminders_created_by_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_invoice_reminders_created_by_idx ON public.ns_invoice_reminders USING btree (created_by_user_id);
+
+
+--
+-- Name: ns_invoice_reminders_invoice_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_invoice_reminders_invoice_id_idx ON public.ns_invoice_reminders USING btree (invoice_id);
+
+
+--
+-- Name: ns_invoice_reminders_org_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_invoice_reminders_org_id_idx ON public.ns_invoice_reminders USING btree (org_id);
+
+
+--
+-- Name: ns_invoice_reminders_status_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_invoice_reminders_status_idx ON public.ns_invoice_reminders USING btree (status);
+
+
+--
+-- Name: ns_invoices_created_by_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_invoices_created_by_idx ON public.ns_billing_invoices USING btree (created_by_user_id);
+
+
+--
+-- Name: ns_invoices_org_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_invoices_org_id_idx ON public.ns_billing_invoices USING btree (org_id);
+
+
+--
+-- Name: ns_invoices_owner_user_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_invoices_owner_user_id_idx ON public.ns_billing_invoices USING btree (owner_user_id);
+
+
+--
+-- Name: ns_invoices_project_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_invoices_project_id_idx ON public.ns_billing_invoices USING btree (project_id);
+
+
+--
+-- Name: ns_invoices_quotation_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_invoices_quotation_id_idx ON public.ns_billing_invoices USING btree (quotation_id);
+
+
+--
+-- Name: ns_invoices_status_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_invoices_status_idx ON public.ns_billing_invoices USING btree (status);
+
+
+--
+-- Name: ns_journal_entries_org_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_journal_entries_org_date_idx ON public.ns_journal_entries USING btree (org_id, entry_date DESC);
+
+
+--
+-- Name: ns_journal_entries_ref_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_journal_entries_ref_idx ON public.ns_journal_entries USING btree (org_id, ref);
+
+
+--
+-- Name: ns_journal_lines_entry_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_journal_lines_entry_idx ON public.ns_journal_lines USING btree (entry_id, "position");
+
+
+--
+-- Name: ns_journal_lines_org_code_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_journal_lines_org_code_idx ON public.ns_journal_lines USING btree (org_id, code);
+
+
+--
+-- Name: ns_led_accounts_code_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_led_accounts_code_idx ON public.ns_led_accounts USING btree (org_id, code);
+
+
+--
+-- Name: ns_notifications_created_by_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_notifications_created_by_idx ON public.ns_biz_notifications USING btree (created_by_user_id);
+
+
+--
+-- Name: ns_notifications_owner_user_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_notifications_owner_user_id_idx ON public.ns_biz_notifications USING btree (owner_user_id);
+
+
+--
+-- Name: ns_op_branches_org_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_op_branches_org_idx ON public.ns_op_branches USING btree (org_id, name);
+
+
+--
+-- Name: ns_op_shifts_org_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_op_shifts_org_idx ON public.ns_op_shifts USING btree (org_id, opened_at DESC);
+
+
+--
+-- Name: ns_platform_settings_created_by_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_platform_settings_created_by_idx ON public.ns_platform_settings USING btree (created_by_user_id);
+
+
+--
+-- Name: ns_product_stock_branch_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_product_stock_branch_idx ON public.ns_product_stock USING btree (org_id, branch_id);
+
+
+--
+-- Name: ns_product_stock_org_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_product_stock_org_idx ON public.ns_product_stock USING btree (org_id, product_id);
+
+
+--
+-- Name: ns_project_activitys_created_by_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_project_activitys_created_by_idx ON public.ns_project_activitys USING btree (created_by_user_id);
+
+
+--
+-- Name: ns_project_activitys_org_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_project_activitys_org_id_idx ON public.ns_project_activitys USING btree (org_id);
+
+
+--
+-- Name: ns_project_activitys_owner_user_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_project_activitys_owner_user_id_idx ON public.ns_project_activitys USING btree (owner_user_id);
+
+
+--
+-- Name: ns_project_activitys_project_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_project_activitys_project_id_idx ON public.ns_project_activitys USING btree (project_id);
+
+
+--
+-- Name: ns_projects_created_by_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_projects_created_by_idx ON public.ns_projects USING btree (created_by_user_id);
+
+
+--
+-- Name: ns_projects_org_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_projects_org_id_idx ON public.ns_projects USING btree (org_id);
+
+
+--
+-- Name: ns_projects_status_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_projects_status_idx ON public.ns_projects USING btree (status);
+
+
+--
+-- Name: ns_purchase_order_docs_org_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_purchase_order_docs_org_idx ON public.ns_purchase_order_docs USING btree (org_id, ordered_on DESC);
+
+
+--
+-- Name: ns_purchase_order_docs_status_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_purchase_order_docs_status_idx ON public.ns_purchase_order_docs USING btree (org_id, status);
+
+
+--
+-- Name: ns_purchase_order_lines_order_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_purchase_order_lines_order_idx ON public.ns_purchase_order_lines USING btree (order_id, "position");
+
+
+--
+-- Name: ns_quotations_created_by_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_quotations_created_by_idx ON public.ns_quotations USING btree (created_by_user_id);
+
+
+--
+-- Name: ns_quotations_org_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_quotations_org_id_idx ON public.ns_quotations USING btree (org_id);
+
+
+--
+-- Name: ns_quotations_owner_user_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_quotations_owner_user_id_idx ON public.ns_quotations USING btree (owner_user_id);
+
+
+--
+-- Name: ns_quotations_project_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_quotations_project_id_idx ON public.ns_quotations USING btree (project_id);
+
+
+--
+-- Name: ns_quotations_service_request_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_quotations_service_request_id_idx ON public.ns_quotations USING btree (service_request_id);
+
+
+--
+-- Name: ns_quotations_status_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_quotations_status_idx ON public.ns_quotations USING btree (status);
+
+
+--
+-- Name: ns_service_requests_created_by_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_service_requests_created_by_idx ON public.ns_service_requests USING btree (created_by_user_id);
+
+
+--
+-- Name: ns_service_requests_org_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_service_requests_org_id_idx ON public.ns_service_requests USING btree (org_id);
+
+
+--
+-- Name: ns_service_requests_owner_user_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_service_requests_owner_user_id_idx ON public.ns_service_requests USING btree (owner_user_id);
+
+
+--
+-- Name: ns_service_requests_project_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_service_requests_project_id_idx ON public.ns_service_requests USING btree (project_id);
+
+
+--
+-- Name: ns_service_requests_status_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_service_requests_status_idx ON public.ns_service_requests USING btree (status);
+
+
+--
+-- Name: ns_services_created_by_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_services_created_by_idx ON public.ns_services USING btree (created_by_user_id);
+
+
+--
+-- Name: ns_services_org_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_services_org_id_idx ON public.ns_services USING btree (org_id);
+
+
+--
+-- Name: ns_stock_movements_org_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_stock_movements_org_date_idx ON public.ns_stock_movements USING btree (org_id, moved_on DESC);
+
+
+--
+-- Name: ns_stock_movements_product_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_stock_movements_product_idx ON public.ns_stock_movements USING btree (org_id, product_id);
+
+
+--
+-- Name: ns_subscriptions_created_by_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_subscriptions_created_by_idx ON public.ns_subscriptions USING btree (created_by_user_id);
+
+
+--
+-- Name: ns_subscriptions_org_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_subscriptions_org_id_idx ON public.ns_subscriptions USING btree (org_id);
+
+
+--
+-- Name: ns_subscriptions_owner_user_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_subscriptions_owner_user_id_idx ON public.ns_subscriptions USING btree (owner_user_id);
+
+
+--
+-- Name: ns_subscriptions_project_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_subscriptions_project_id_idx ON public.ns_subscriptions USING btree (project_id);
+
+
+--
+-- Name: ns_subscriptions_quotation_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_subscriptions_quotation_id_idx ON public.ns_subscriptions USING btree (quotation_id);
+
+
+--
+-- Name: ns_subscriptions_status_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_subscriptions_status_idx ON public.ns_subscriptions USING btree (status);
+
+
+--
+-- Name: ns_tasks_created_by_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_tasks_created_by_idx ON public.ns_biz_tasks USING btree (created_by_user_id);
+
+
+--
+-- Name: ns_tasks_org_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_tasks_org_id_idx ON public.ns_biz_tasks USING btree (org_id);
+
+
+--
+-- Name: ns_tasks_project_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_tasks_project_id_idx ON public.ns_biz_tasks USING btree (project_id);
+
+
+--
+-- Name: ns_tasks_status_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_tasks_status_idx ON public.ns_biz_tasks USING btree (status);
+
+
+--
+-- Name: ns_tasks_workflow_run_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_tasks_workflow_run_id_idx ON public.ns_biz_tasks USING btree (workflow_run_id);
+
+
+--
+-- Name: ns_wo_work_orders_status_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_wo_work_orders_status_idx ON public.ns_wo_work_orders USING btree (org_id, status);
+
+
+--
+-- Name: ns_workflow_runs_created_by_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_workflow_runs_created_by_idx ON public.ns_workflow_runs USING btree (created_by_user_id);
+
+
+--
+-- Name: ns_workflow_runs_org_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_workflow_runs_org_id_idx ON public.ns_workflow_runs USING btree (org_id);
+
+
+--
+-- Name: ns_workflow_runs_project_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_workflow_runs_project_id_idx ON public.ns_workflow_runs USING btree (project_id);
+
+
+--
+-- Name: ns_workflow_runs_status_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_workflow_runs_status_idx ON public.ns_workflow_runs USING btree (status);
+
+
+--
+-- Name: ns_workflow_runs_workflow_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_workflow_runs_workflow_id_idx ON public.ns_workflow_runs USING btree (workflow_id);
+
+
+--
+-- Name: ns_workflow_steps_created_by_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_workflow_steps_created_by_idx ON public.ns_workflow_steps USING btree (created_by_user_id);
+
+
+--
+-- Name: ns_workflow_steps_org_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_workflow_steps_org_id_idx ON public.ns_workflow_steps USING btree (org_id);
+
+
+--
+-- Name: ns_workflow_steps_run_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_workflow_steps_run_id_idx ON public.ns_workflow_steps USING btree (run_id);
+
+
+--
+-- Name: ns_workflow_steps_status_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_workflow_steps_status_idx ON public.ns_workflow_steps USING btree (status);
+
+
+--
+-- Name: ns_workflow_steps_workflow_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_workflow_steps_workflow_id_idx ON public.ns_workflow_steps USING btree (workflow_id);
+
+
+--
+-- Name: ns_workflows_created_by_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_workflows_created_by_idx ON public.ns_workflows USING btree (created_by_user_id);
+
+
+--
+-- Name: ns_workflows_org_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_workflows_org_id_idx ON public.ns_workflows USING btree (org_id);
+
+
+--
+-- Name: ns_workflows_owner_user_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_workflows_owner_user_id_idx ON public.ns_workflows USING btree (owner_user_id);
+
+
+--
+-- Name: ns_workflows_project_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_workflows_project_id_idx ON public.ns_workflows USING btree (project_id);
+
+
+--
+-- Name: ns_workflows_status_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ns_workflows_status_idx ON public.ns_workflows USING btree (status);
+
+
+--
+-- Name: ns_accounts ns_accounts_led_sync_trg; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_accounts_led_sync_trg AFTER INSERT OR UPDATE OF data ON public.ns_accounts FOR EACH ROW EXECUTE FUNCTION public.ns_accounts_led_sync();
+
+
+--
+-- Name: ns_accounts ns_accounts_led_unsync_trg; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_accounts_led_unsync_trg AFTER DELETE ON public.ns_accounts FOR EACH ROW EXECUTE FUNCTION public.ns_accounts_led_unsync();
+
+
+--
+-- Name: ns_activity ns_activity_misc_sync_trg; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_activity_misc_sync_trg AFTER INSERT OR UPDATE OF data ON public.ns_activity FOR EACH ROW EXECUTE FUNCTION public.ns_misc_row_sync('activity');
+
+
+--
+-- Name: ns_activity ns_activity_misc_unsync_trg; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_activity_misc_unsync_trg AFTER DELETE ON public.ns_activity FOR EACH ROW EXECUTE FUNCTION public.ns_misc_row_unsync('activity');
+
+
+--
+-- Name: ns_advances ns_advances_sync_trg; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_advances_sync_trg AFTER INSERT OR UPDATE OF data ON public.ns_advances FOR EACH ROW EXECUTE FUNCTION public.ns_advances_sync();
+
+
+--
+-- Name: ns_advances ns_advances_unsync_trg; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_advances_unsync_trg AFTER DELETE ON public.ns_advances FOR EACH ROW EXECUTE FUNCTION public.ns_hr_unsync();
+
+
+--
+-- Name: ns_branches ns_branches_op_sync_trg; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_branches_op_sync_trg AFTER INSERT OR UPDATE OF data ON public.ns_branches FOR EACH ROW EXECUTE FUNCTION public.ns_op_row_sync('branches');
+
+
+--
+-- Name: ns_branches ns_branches_op_unsync_trg; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_branches_op_unsync_trg AFTER DELETE ON public.ns_branches FOR EACH ROW EXECUTE FUNCTION public.ns_op_row_unsync('branches');
+
+
+--
+-- Name: ns_company_settings ns_company_settings_misc_sync_trg; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_company_settings_misc_sync_trg AFTER INSERT OR UPDATE OF data ON public.ns_company_settings FOR EACH ROW EXECUTE FUNCTION public.ns_misc_row_sync('companySettings');
+
+
+--
+-- Name: ns_company_settings ns_company_settings_misc_unsync_trg; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_company_settings_misc_unsync_trg AFTER DELETE ON public.ns_company_settings FOR EACH ROW EXECUTE FUNCTION public.ns_misc_row_unsync('companySettings');
+
+
+--
+-- Name: ns_employees ns_employees_sync_trg; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_employees_sync_trg AFTER INSERT OR UPDATE OF data ON public.ns_employees FOR EACH ROW EXECUTE FUNCTION public.ns_employees_sync();
+
+
+--
+-- Name: ns_employees ns_employees_unsync_trg; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_employees_unsync_trg AFTER DELETE ON public.ns_employees FOR EACH ROW EXECUTE FUNCTION public.ns_hr_unsync();
+
+
+--
+-- Name: ns_invoice_docs ns_invoice_docs_no_delete_trg; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_invoice_docs_no_delete_trg BEFORE DELETE ON public.ns_invoice_docs FOR EACH ROW EXECUTE FUNCTION public.ns_invoice_docs_no_delete();
+
+
+--
+-- Name: ns_invoice_docs ns_invoice_docs_number_trg; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_invoice_docs_number_trg BEFORE INSERT ON public.ns_invoice_docs FOR EACH ROW EXECUTE FUNCTION public.ns_invoice_docs_number();
+
+
+--
+-- Name: ns_invoice_docs ns_invoice_docs_shift_open_trg; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_invoice_docs_shift_open_trg BEFORE INSERT OR UPDATE OF shift_id ON public.ns_invoice_docs FOR EACH ROW EXECUTE FUNCTION public.ns_invoice_docs_shift_open();
+
+
+--
+-- Name: ns_leads ns_leads_crm_sync_trg; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_leads_crm_sync_trg AFTER INSERT OR UPDATE OF data ON public.ns_leads FOR EACH ROW EXECUTE FUNCTION public.ns_leads_crm_sync();
+
+
+--
+-- Name: ns_leads ns_leads_crm_unsync_trg; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_leads_crm_unsync_trg AFTER DELETE ON public.ns_leads FOR EACH ROW EXECUTE FUNCTION public.ns_leads_crm_unsync();
+
+
+--
+-- Name: ns_leaves ns_leaves_sync_trg; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_leaves_sync_trg AFTER INSERT OR UPDATE OF data ON public.ns_leaves FOR EACH ROW EXECUTE FUNCTION public.ns_leaves_sync();
+
+
+--
+-- Name: ns_leaves ns_leaves_unsync_trg; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_leaves_unsync_trg AFTER DELETE ON public.ns_leaves FOR EACH ROW EXECUTE FUNCTION public.ns_hr_unsync();
+
+
+--
+-- Name: ns_partners ns_partners_sync_trg; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_partners_sync_trg AFTER INSERT OR UPDATE OF data ON public.ns_partners FOR EACH ROW EXECUTE FUNCTION public.ns_partners_sync();
+
+
+--
+-- Name: ns_payroll_runs ns_payroll_runs_sync_trg; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_payroll_runs_sync_trg AFTER INSERT OR UPDATE OF data ON public.ns_payroll_runs FOR EACH ROW EXECUTE FUNCTION public.ns_payroll_runs_sync();
+
+
+--
+-- Name: ns_payroll_runs ns_payroll_runs_unsync_trg; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_payroll_runs_unsync_trg AFTER DELETE ON public.ns_payroll_runs FOR EACH ROW EXECUTE FUNCTION public.ns_payroll_runs_unsync();
+
+
+--
+-- Name: ns_products ns_products_sync_catalog_trg; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_products_sync_catalog_trg AFTER INSERT OR UPDATE OF data ON public.ns_products FOR EACH ROW EXECUTE FUNCTION public.ns_products_sync_catalog();
+
+
+--
+-- Name: ns_products ns_products_sync_stock_trg; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_products_sync_stock_trg AFTER INSERT OR UPDATE OF data ON public.ns_products FOR EACH ROW EXECUTE FUNCTION public.ns_products_sync_stock();
+
+
+--
+-- Name: ns_purchase_orders ns_purchase_orders_sync_trg; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_purchase_orders_sync_trg AFTER INSERT OR UPDATE OF data ON public.ns_purchase_orders FOR EACH ROW EXECUTE FUNCTION public.ns_purchase_orders_sync();
+
+
+--
+-- Name: ns_shifts ns_shifts_op_sync_trg; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_shifts_op_sync_trg AFTER INSERT OR UPDATE OF data ON public.ns_shifts FOR EACH ROW EXECUTE FUNCTION public.ns_op_row_sync('shifts');
+
+
+--
+-- Name: ns_shifts ns_shifts_op_unsync_trg; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_shifts_op_unsync_trg AFTER DELETE ON public.ns_shifts FOR EACH ROW EXECUTE FUNCTION public.ns_op_row_unsync('shifts');
+
+
+--
+-- Name: ns_stock_moves ns_stock_moves_sync_trg; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_stock_moves_sync_trg AFTER INSERT ON public.ns_stock_moves FOR EACH ROW EXECUTE FUNCTION public.ns_stock_moves_sync();
+
+
+--
+-- Name: ns_accounts ns_touch; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_touch BEFORE UPDATE ON public.ns_accounts FOR EACH ROW EXECUTE FUNCTION public.ns_touch();
+
+
+--
+-- Name: ns_activity ns_touch; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_touch BEFORE UPDATE ON public.ns_activity FOR EACH ROW EXECUTE FUNCTION public.ns_touch();
+
+
+--
+-- Name: ns_advances ns_touch; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_touch BEFORE UPDATE ON public.ns_advances FOR EACH ROW EXECUTE FUNCTION public.ns_touch();
+
+
+--
+-- Name: ns_attendance ns_touch; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_touch BEFORE UPDATE ON public.ns_attendance FOR EACH ROW EXECUTE FUNCTION public.ns_touch();
+
+
+--
+-- Name: ns_backups ns_touch; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_touch BEFORE UPDATE ON public.ns_backups FOR EACH ROW EXECUTE FUNCTION public.ns_touch();
+
+
+--
+-- Name: ns_branches ns_touch; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_touch BEFORE UPDATE ON public.ns_branches FOR EACH ROW EXECUTE FUNCTION public.ns_touch();
+
+
+--
+-- Name: ns_company_settings ns_touch; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_touch BEFORE UPDATE ON public.ns_company_settings FOR EACH ROW EXECUTE FUNCTION public.ns_touch();
+
+
+--
+-- Name: ns_employees ns_touch; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_touch BEFORE UPDATE ON public.ns_employees FOR EACH ROW EXECUTE FUNCTION public.ns_touch();
+
+
+--
+-- Name: ns_invites ns_touch; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_touch BEFORE UPDATE ON public.ns_invites FOR EACH ROW EXECUTE FUNCTION public.ns_touch();
+
+
+--
+-- Name: ns_invoices ns_touch; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_touch BEFORE UPDATE ON public.ns_invoices FOR EACH ROW EXECUTE FUNCTION public.ns_touch();
+
+
+--
+-- Name: ns_journals ns_touch; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_touch BEFORE UPDATE ON public.ns_journals FOR EACH ROW EXECUTE FUNCTION public.ns_touch();
+
+
+--
+-- Name: ns_leads ns_touch; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_touch BEFORE UPDATE ON public.ns_leads FOR EACH ROW EXECUTE FUNCTION public.ns_touch();
+
+
+--
+-- Name: ns_leaves ns_touch; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_touch BEFORE UPDATE ON public.ns_leaves FOR EACH ROW EXECUTE FUNCTION public.ns_touch();
+
+
+--
+-- Name: ns_ledger ns_touch; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_touch BEFORE UPDATE ON public.ns_ledger FOR EACH ROW EXECUTE FUNCTION public.ns_touch();
+
+
+--
+-- Name: ns_members ns_touch; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_touch BEFORE UPDATE ON public.ns_members FOR EACH ROW EXECUTE FUNCTION public.ns_touch();
+
+
+--
+-- Name: ns_notifications ns_touch; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_touch BEFORE UPDATE ON public.ns_notifications FOR EACH ROW EXECUTE FUNCTION public.ns_touch();
+
+
+--
+-- Name: ns_orgs ns_touch; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_touch BEFORE UPDATE ON public.ns_orgs FOR EACH ROW EXECUTE FUNCTION public.ns_touch();
+
+
+--
+-- Name: ns_partners ns_touch; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_touch BEFORE UPDATE ON public.ns_partners FOR EACH ROW EXECUTE FUNCTION public.ns_touch();
+
+
+--
+-- Name: ns_payroll_runs ns_touch; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_touch BEFORE UPDATE ON public.ns_payroll_runs FOR EACH ROW EXECUTE FUNCTION public.ns_touch();
+
+
+--
+-- Name: ns_products ns_touch; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_touch BEFORE UPDATE ON public.ns_products FOR EACH ROW EXECUTE FUNCTION public.ns_touch();
+
+
+--
+-- Name: ns_purchase_orders ns_touch; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_touch BEFORE UPDATE ON public.ns_purchase_orders FOR EACH ROW EXECUTE FUNCTION public.ns_touch();
+
+
+--
+-- Name: ns_settings ns_touch; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_touch BEFORE UPDATE ON public.ns_settings FOR EACH ROW EXECUTE FUNCTION public.ns_touch();
+
+
+--
+-- Name: ns_shifts ns_touch; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_touch BEFORE UPDATE ON public.ns_shifts FOR EACH ROW EXECUTE FUNCTION public.ns_touch();
+
+
+--
+-- Name: ns_stock_moves ns_touch; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_touch BEFORE UPDATE ON public.ns_stock_moves FOR EACH ROW EXECUTE FUNCTION public.ns_touch();
+
+
+--
+-- Name: ns_tasks ns_touch; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_touch BEFORE UPDATE ON public.ns_tasks FOR EACH ROW EXECUTE FUNCTION public.ns_touch();
+
+
+--
+-- Name: ns_work_orders ns_touch; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_touch BEFORE UPDATE ON public.ns_work_orders FOR EACH ROW EXECUTE FUNCTION public.ns_touch();
+
+
+--
+-- Name: ns_work_orders ns_work_orders_misc_sync_trg; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_work_orders_misc_sync_trg AFTER INSERT OR UPDATE OF data ON public.ns_work_orders FOR EACH ROW EXECUTE FUNCTION public.ns_misc_row_sync('workOrders');
+
+
+--
+-- Name: ns_work_orders ns_work_orders_misc_unsync_trg; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ns_work_orders_misc_unsync_trg AFTER DELETE ON public.ns_work_orders FOR EACH ROW EXECUTE FUNCTION public.ns_misc_row_unsync('workOrders');
+
+
+--
+-- Name: ns_hr_payroll_lines ns_hr_payroll_lines_run_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_hr_payroll_lines
+    ADD CONSTRAINT ns_hr_payroll_lines_run_id_fkey FOREIGN KEY (run_id) REFERENCES public.ns_hr_payroll_runs(id) ON DELETE CASCADE;
+
+
+--
+-- Name: ns_invoice_lines ns_invoice_lines_invoice_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_invoice_lines
+    ADD CONSTRAINT ns_invoice_lines_invoice_id_fkey FOREIGN KEY (invoice_id) REFERENCES public.ns_invoice_docs(id) ON DELETE CASCADE;
+
+
+--
+-- Name: ns_journal_lines ns_journal_lines_entry_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_journal_lines
+    ADD CONSTRAINT ns_journal_lines_entry_id_fkey FOREIGN KEY (entry_id) REFERENCES public.ns_journal_entries(id) ON DELETE CASCADE;
+
+
+--
+-- Name: ns_members ns_members_org_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_members
+    ADD CONSTRAINT ns_members_org_id_fkey FOREIGN KEY (org_id) REFERENCES public.ns_orgs(id) ON DELETE CASCADE;
+
+
+--
+-- Name: ns_purchase_order_lines ns_purchase_order_lines_order_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_purchase_order_lines
+    ADD CONSTRAINT ns_purchase_order_lines_order_id_fkey FOREIGN KEY (order_id) REFERENCES public.ns_purchase_order_docs(id) ON DELETE CASCADE;
+
+
+--
+-- Name: ns_share_approvals ns_share_approvals_link_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ns_share_approvals
+    ADD CONSTRAINT ns_share_approvals_link_id_fkey FOREIGN KEY (link_id) REFERENCES public.ns_share_links(id) ON DELETE CASCADE;
+
+
+--
+-- Name: ns_invites inv_delete; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY inv_delete ON public.ns_invites FOR DELETE USING ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text]) AS ns_orgs_with_roles)));
+
+
+--
+-- Name: ns_invites inv_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY inv_insert ON public.ns_invites FOR INSERT WITH CHECK ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text]) AS ns_orgs_with_roles)));
+
+
+--
+-- Name: ns_invites inv_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY inv_select ON public.ns_invites FOR SELECT USING ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text]) AS ns_orgs_with_roles)));
+
+
+--
+-- Name: ns_invites inv_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY inv_update ON public.ns_invites FOR UPDATE USING ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text]) AS ns_orgs_with_roles)));
+
+
+--
+-- Name: ns_members mem_delete; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY mem_delete ON public.ns_members FOR DELETE USING ((org_id IN ( SELECT ns_orgs.id
+   FROM public.ns_orgs
+  WHERE (ns_orgs.owner_id = auth.uid()))));
+
+
+--
+-- Name: ns_members mem_insert_owner; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY mem_insert_owner ON public.ns_members FOR INSERT WITH CHECK (((role = 'owner'::text) AND (org_id IN ( SELECT ns_orgs.id
+   FROM public.ns_orgs
+  WHERE (ns_orgs.owner_id = auth.uid())))));
+
+
+--
+-- Name: ns_members mem_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY mem_select ON public.ns_members FOR SELECT USING (((user_id = auth.uid()) OR (org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs))));
+
+
+--
+-- Name: ns_members mem_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY mem_update ON public.ns_members FOR UPDATE USING ((org_id IN ( SELECT ns_orgs.id
+   FROM public.ns_orgs
+  WHERE (ns_orgs.owner_id = auth.uid()))));
+
+
+--
+-- Name: ns_accounts; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_accounts ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_activity; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_activity ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_advances; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_advances ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_agent_runs; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_agent_runs ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_agent_runs ns_agent_runs_read; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_agent_runs_read ON public.ns_agent_runs FOR SELECT USING ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+
+
+--
+-- Name: ns_agent_runs ns_agent_runs_write; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_agent_runs_write ON public.ns_agent_runs USING (false) WITH CHECK (false);
+
+
+--
+-- Name: ns_approval_requests; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_approval_requests ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_approval_requests ns_approval_requests_read; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_approval_requests_read ON public.ns_approval_requests FOR SELECT USING ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+
+
+--
+-- Name: ns_approval_requests ns_approval_requests_write; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_approval_requests_write ON public.ns_approval_requests FOR UPDATE USING ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'admin'::text]) AS ns_orgs_with_roles))) WITH CHECK ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'admin'::text]) AS ns_orgs_with_roles)));
+
+
+--
+-- Name: ns_attendance; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_attendance ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_aud_activity; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_aud_activity ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_aud_activity ns_aud_activity_read; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_aud_activity_read ON public.ns_aud_activity FOR SELECT USING ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+
+
+--
+-- Name: ns_aud_activity ns_aud_activity_write; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_aud_activity_write ON public.ns_aud_activity USING ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text, 'accountant'::text]) AS ns_orgs_with_roles))) WITH CHECK ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text, 'accountant'::text]) AS ns_orgs_with_roles)));
+
+
+--
+-- Name: ns_audit_logs; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_audit_logs ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_audit_logs ns_audit_logs_read; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_audit_logs_read ON public.ns_audit_logs FOR SELECT USING ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+
+
+--
+-- Name: ns_audit_logs ns_audit_logs_write; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_audit_logs_write ON public.ns_audit_logs USING (false) WITH CHECK (false);
+
+
+--
+-- Name: ns_backups; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_backups ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_billing_invoices; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_billing_invoices ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_biz_notifications; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_biz_notifications ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_biz_tasks; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_biz_tasks ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_blueprints; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_blueprints ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_blueprints ns_blueprints_read; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_blueprints_read ON public.ns_blueprints FOR SELECT USING ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+
+
+--
+-- Name: ns_blueprints ns_blueprints_write; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_blueprints_write ON public.ns_blueprints USING (false) WITH CHECK (false);
+
+
+--
+-- Name: ns_branches; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_branches ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_business_goals; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_business_goals ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_business_goals ns_business_goals_read; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_business_goals_read ON public.ns_business_goals FOR SELECT USING ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+
+
+--
+-- Name: ns_business_goals ns_business_goals_write; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_business_goals_write ON public.ns_business_goals USING ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'admin'::text, 'manager'::text]) AS ns_orgs_with_roles))) WITH CHECK ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'admin'::text, 'manager'::text]) AS ns_orgs_with_roles)));
+
+
+--
+-- Name: ns_business_partners; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_business_partners ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_business_partners ns_business_partners_read; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_business_partners_read ON public.ns_business_partners FOR SELECT USING ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+
+
+--
+-- Name: ns_business_partners ns_business_partners_write; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_business_partners_write ON public.ns_business_partners USING ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text, 'accountant'::text, 'cashier'::text, 'sales'::text]) AS ns_orgs_with_roles))) WITH CHECK ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text, 'accountant'::text, 'cashier'::text, 'sales'::text]) AS ns_orgs_with_roles)));
+
+
+--
+-- Name: ns_business_profiles; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_business_profiles ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_business_profiles ns_business_profiles_read; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_business_profiles_read ON public.ns_business_profiles FOR SELECT USING ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+
+
+--
+-- Name: ns_business_profiles ns_business_profiles_write; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_business_profiles_write ON public.ns_business_profiles USING ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'admin'::text, 'manager'::text]) AS ns_orgs_with_roles))) WITH CHECK ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'admin'::text, 'manager'::text]) AS ns_orgs_with_roles)));
+
+
+--
+-- Name: ns_catalog_products; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_catalog_products ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_catalog_products ns_catalog_products_read; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_catalog_products_read ON public.ns_catalog_products FOR SELECT USING ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+
+
+--
+-- Name: ns_catalog_products ns_catalog_products_write; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_catalog_products_write ON public.ns_catalog_products USING ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text, 'warehouse'::text]) AS ns_orgs_with_roles))) WITH CHECK ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text, 'warehouse'::text]) AS ns_orgs_with_roles)));
+
+
+--
+-- Name: ns_co_company_settings; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_co_company_settings ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_co_company_settings ns_co_company_settings_read; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_co_company_settings_read ON public.ns_co_company_settings FOR SELECT USING ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+
+
+--
+-- Name: ns_co_company_settings ns_co_company_settings_write; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_co_company_settings_write ON public.ns_co_company_settings USING ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text, 'accountant'::text]) AS ns_orgs_with_roles))) WITH CHECK ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text, 'accountant'::text]) AS ns_orgs_with_roles)));
+
+
+--
+-- Name: ns_company_settings; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_company_settings ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_crm_leads; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_crm_leads ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_crm_leads ns_crm_leads_read; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_crm_leads_read ON public.ns_crm_leads FOR SELECT USING ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+
+
+--
+-- Name: ns_crm_leads ns_crm_leads_write; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_crm_leads_write ON public.ns_crm_leads USING ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text, 'sales'::text]) AS ns_orgs_with_roles))) WITH CHECK ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text, 'sales'::text]) AS ns_orgs_with_roles)));
+
+
+--
+-- Name: ns_accounts ns_delete; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_delete ON public.ns_accounts FOR DELETE USING (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_advances ns_delete; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_delete ON public.ns_advances FOR DELETE USING (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_attendance ns_delete; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_delete ON public.ns_attendance FOR DELETE USING (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_backups ns_delete; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_delete ON public.ns_backups FOR DELETE USING (((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_branches ns_delete; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_delete ON public.ns_branches FOR DELETE USING (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_company_settings ns_delete; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_delete ON public.ns_company_settings FOR DELETE USING (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_employees ns_delete; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_delete ON public.ns_employees FOR DELETE USING (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_files ns_delete; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_delete ON public.ns_files FOR DELETE USING ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+
+
+--
+-- Name: ns_invoices ns_delete; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_delete ON public.ns_invoices FOR DELETE USING (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_journals ns_delete; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_delete ON public.ns_journals FOR DELETE USING (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_leads ns_delete; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_delete ON public.ns_leads FOR DELETE USING (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_leaves ns_delete; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_delete ON public.ns_leaves FOR DELETE USING (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_ledger ns_delete; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_delete ON public.ns_ledger FOR DELETE USING (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_notifications ns_delete; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_delete ON public.ns_notifications FOR DELETE USING (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_partners ns_delete; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_delete ON public.ns_partners FOR DELETE USING (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_payroll_runs ns_delete; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_delete ON public.ns_payroll_runs FOR DELETE USING (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_products ns_delete; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_delete ON public.ns_products FOR DELETE USING (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager,warehouse}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_purchase_orders ns_delete; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_delete ON public.ns_purchase_orders FOR DELETE USING (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_share_links ns_delete; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_delete ON public.ns_share_links FOR DELETE USING ((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager}'::text[]) AS ns_orgs_with_roles)));
+
+
+--
+-- Name: ns_shifts ns_delete; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_delete ON public.ns_shifts FOR DELETE USING (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_stock_moves ns_delete; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_delete ON public.ns_stock_moves FOR DELETE USING (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_tasks ns_delete; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_delete ON public.ns_tasks FOR DELETE USING (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_work_orders ns_delete; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_delete ON public.ns_work_orders FOR DELETE USING (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_employees; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_employees ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_files; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_files ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_hr_advances; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_hr_advances ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_hr_advances ns_hr_advances_read; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_hr_advances_read ON public.ns_hr_advances FOR SELECT USING ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+
+
+--
+-- Name: ns_hr_advances ns_hr_advances_write; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_hr_advances_write ON public.ns_hr_advances USING ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text, 'accountant'::text]) AS ns_orgs_with_roles))) WITH CHECK ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text, 'accountant'::text]) AS ns_orgs_with_roles)));
+
+
+--
+-- Name: ns_hr_employees; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_hr_employees ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_hr_employees ns_hr_employees_read; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_hr_employees_read ON public.ns_hr_employees FOR SELECT USING ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+
+
+--
+-- Name: ns_hr_employees ns_hr_employees_write; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_hr_employees_write ON public.ns_hr_employees USING ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text, 'accountant'::text]) AS ns_orgs_with_roles))) WITH CHECK ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text, 'accountant'::text]) AS ns_orgs_with_roles)));
+
+
+--
+-- Name: ns_hr_leaves; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_hr_leaves ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_hr_leaves ns_hr_leaves_read; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_hr_leaves_read ON public.ns_hr_leaves FOR SELECT USING ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+
+
+--
+-- Name: ns_hr_leaves ns_hr_leaves_write; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_hr_leaves_write ON public.ns_hr_leaves USING ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text, 'accountant'::text]) AS ns_orgs_with_roles))) WITH CHECK ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text, 'accountant'::text]) AS ns_orgs_with_roles)));
+
+
+--
+-- Name: ns_hr_payroll_lines; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_hr_payroll_lines ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_hr_payroll_lines ns_hr_payroll_lines_read; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_hr_payroll_lines_read ON public.ns_hr_payroll_lines FOR SELECT USING ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+
+
+--
+-- Name: ns_hr_payroll_lines ns_hr_payroll_lines_write; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_hr_payroll_lines_write ON public.ns_hr_payroll_lines USING ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text, 'accountant'::text]) AS ns_orgs_with_roles))) WITH CHECK ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text, 'accountant'::text]) AS ns_orgs_with_roles)));
+
+
+--
+-- Name: ns_hr_payroll_runs; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_hr_payroll_runs ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_hr_payroll_runs ns_hr_payroll_runs_read; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_hr_payroll_runs_read ON public.ns_hr_payroll_runs FOR SELECT USING ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+
+
+--
+-- Name: ns_hr_payroll_runs ns_hr_payroll_runs_write; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_hr_payroll_runs_write ON public.ns_hr_payroll_runs USING ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text, 'accountant'::text]) AS ns_orgs_with_roles))) WITH CHECK ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text, 'accountant'::text]) AS ns_orgs_with_roles)));
+
+
+--
+-- Name: ns_accounts ns_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_insert ON public.ns_accounts FOR INSERT WITH CHECK (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager,accountant}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_activity ns_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_insert ON public.ns_activity FOR INSERT WITH CHECK (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_advances ns_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_insert ON public.ns_advances FOR INSERT WITH CHECK (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_attendance ns_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_insert ON public.ns_attendance FOR INSERT WITH CHECK (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_backups ns_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_insert ON public.ns_backups FOR INSERT WITH CHECK (((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_branches ns_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_insert ON public.ns_branches FOR INSERT WITH CHECK (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager,warehouse}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_company_settings ns_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_insert ON public.ns_company_settings FOR INSERT WITH CHECK (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_employees ns_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_insert ON public.ns_employees FOR INSERT WITH CHECK (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_files ns_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_insert ON public.ns_files FOR INSERT WITH CHECK ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+
+
+--
+-- Name: ns_invoices ns_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_insert ON public.ns_invoices FOR INSERT WITH CHECK (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager,accountant,cashier,sales}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_journals ns_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_insert ON public.ns_journals FOR INSERT WITH CHECK (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager,accountant}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_leads ns_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_insert ON public.ns_leads FOR INSERT WITH CHECK (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager,sales}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_leaves ns_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_insert ON public.ns_leaves FOR INSERT WITH CHECK (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_ledger ns_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_insert ON public.ns_ledger FOR INSERT WITH CHECK (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager,accountant}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_notifications ns_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_insert ON public.ns_notifications FOR INSERT WITH CHECK (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager,cashier,warehouse,sales}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_partners ns_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_insert ON public.ns_partners FOR INSERT WITH CHECK (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager,accountant,cashier,sales}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_payroll_runs ns_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_insert ON public.ns_payroll_runs FOR INSERT WITH CHECK (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_products ns_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_insert ON public.ns_products FOR INSERT WITH CHECK (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager,warehouse}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_purchase_orders ns_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_insert ON public.ns_purchase_orders FOR INSERT WITH CHECK (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager,warehouse,accountant}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_share_links ns_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_insert ON public.ns_share_links FOR INSERT WITH CHECK ((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager,sales,accountant}'::text[]) AS ns_orgs_with_roles)));
+
+
+--
+-- Name: ns_shifts ns_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_insert ON public.ns_shifts FOR INSERT WITH CHECK (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager,cashier}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_stock_moves ns_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_insert ON public.ns_stock_moves FOR INSERT WITH CHECK (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager,cashier,warehouse,sales}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_tasks ns_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_insert ON public.ns_tasks FOR INSERT WITH CHECK (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_work_orders ns_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_insert ON public.ns_work_orders FOR INSERT WITH CHECK (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager,sales,warehouse}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_integrations; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_integrations ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_integrations ns_integrations_read; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_integrations_read ON public.ns_integrations FOR SELECT USING ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'admin'::text, 'manager'::text]) AS ns_orgs_with_roles)));
+
+
+--
+-- Name: ns_integrations ns_integrations_write; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_integrations_write ON public.ns_integrations USING ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'admin'::text, 'manager'::text]) AS ns_orgs_with_roles))) WITH CHECK ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'admin'::text, 'manager'::text]) AS ns_orgs_with_roles)));
+
+
+--
+-- Name: ns_invites; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_invites ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_invoice_docs; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_invoice_docs ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_invoice_docs ns_invoice_docs_delete; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_invoice_docs_delete ON public.ns_invoice_docs FOR DELETE USING ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text]) AS ns_orgs_with_roles)));
+
+
+--
+-- Name: ns_invoice_docs ns_invoice_docs_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_invoice_docs_insert ON public.ns_invoice_docs FOR INSERT WITH CHECK ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text, 'accountant'::text, 'cashier'::text, 'sales'::text]) AS ns_orgs_with_roles)));
+
+
+--
+-- Name: ns_invoice_docs ns_invoice_docs_read; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_invoice_docs_read ON public.ns_invoice_docs FOR SELECT USING ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+
+
+--
+-- Name: ns_invoice_docs ns_invoice_docs_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_invoice_docs_update ON public.ns_invoice_docs FOR UPDATE USING ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text, 'accountant'::text, 'cashier'::text, 'sales'::text]) AS ns_orgs_with_roles))) WITH CHECK ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text, 'accountant'::text, 'cashier'::text, 'sales'::text]) AS ns_orgs_with_roles)));
+
+
+--
+-- Name: ns_invoice_lines; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_invoice_lines ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_invoice_lines ns_invoice_lines_delete; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_invoice_lines_delete ON public.ns_invoice_lines FOR DELETE USING ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text]) AS ns_orgs_with_roles)));
+
+
+--
+-- Name: ns_invoice_lines ns_invoice_lines_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_invoice_lines_insert ON public.ns_invoice_lines FOR INSERT WITH CHECK ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text, 'accountant'::text, 'cashier'::text, 'sales'::text]) AS ns_orgs_with_roles)));
+
+
+--
+-- Name: ns_invoice_lines ns_invoice_lines_read; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_invoice_lines_read ON public.ns_invoice_lines FOR SELECT USING ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+
+
+--
+-- Name: ns_invoice_lines ns_invoice_lines_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_invoice_lines_update ON public.ns_invoice_lines FOR UPDATE USING ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text, 'accountant'::text, 'cashier'::text, 'sales'::text]) AS ns_orgs_with_roles))) WITH CHECK ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text, 'accountant'::text, 'cashier'::text, 'sales'::text]) AS ns_orgs_with_roles)));
+
+
+--
+-- Name: ns_invoice_reminders; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_invoice_reminders ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_invoice_reminders ns_invoice_reminders_read; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_invoice_reminders_read ON public.ns_invoice_reminders FOR SELECT USING ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+
+
+--
+-- Name: ns_invoice_reminders ns_invoice_reminders_write; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_invoice_reminders_write ON public.ns_invoice_reminders USING (false) WITH CHECK (false);
+
+
+--
+-- Name: ns_invoice_series; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_invoice_series ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_invoice_series ns_invoice_series_read; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_invoice_series_read ON public.ns_invoice_series FOR SELECT USING ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+
+
+--
+-- Name: ns_invoice_series ns_invoice_series_write; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_invoice_series_write ON public.ns_invoice_series USING (false) WITH CHECK (false);
+
+
+--
+-- Name: ns_invoices; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_invoices ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_billing_invoices ns_invoices_read; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_invoices_read ON public.ns_billing_invoices FOR SELECT USING ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+
+
+--
+-- Name: ns_billing_invoices ns_invoices_write; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_invoices_write ON public.ns_billing_invoices USING (false) WITH CHECK (false);
+
+
+--
+-- Name: ns_journal_entries; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_journal_entries ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_journal_entries ns_journal_entries_read; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_journal_entries_read ON public.ns_journal_entries FOR SELECT USING ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+
+
+--
+-- Name: ns_journal_entries ns_journal_entries_write; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_journal_entries_write ON public.ns_journal_entries USING ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text, 'accountant'::text]) AS ns_orgs_with_roles))) WITH CHECK ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text, 'accountant'::text]) AS ns_orgs_with_roles)));
+
+
+--
+-- Name: ns_journal_lines; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_journal_lines ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_journal_lines ns_journal_lines_read; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_journal_lines_read ON public.ns_journal_lines FOR SELECT USING ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+
+
+--
+-- Name: ns_journal_lines ns_journal_lines_write; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_journal_lines_write ON public.ns_journal_lines USING ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text, 'accountant'::text]) AS ns_orgs_with_roles))) WITH CHECK ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text, 'accountant'::text]) AS ns_orgs_with_roles)));
+
+
+--
+-- Name: ns_journals; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_journals ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_leads; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_leads ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_leaves; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_leaves ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_led_accounts; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_led_accounts ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_led_accounts ns_led_accounts_read; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_led_accounts_read ON public.ns_led_accounts FOR SELECT USING ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+
+
+--
+-- Name: ns_led_accounts ns_led_accounts_write; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_led_accounts_write ON public.ns_led_accounts USING ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text, 'accountant'::text]) AS ns_orgs_with_roles))) WITH CHECK ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text, 'accountant'::text]) AS ns_orgs_with_roles)));
+
+
+--
+-- Name: ns_ledger; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_ledger ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_members; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_members ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_notifications; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_notifications ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_biz_notifications ns_notifications_read; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_notifications_read ON public.ns_biz_notifications FOR SELECT USING ((owner_user_id = auth.uid()));
+
+
+--
+-- Name: ns_biz_notifications ns_notifications_write; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_notifications_write ON public.ns_biz_notifications FOR UPDATE USING ((owner_user_id = auth.uid())) WITH CHECK ((owner_user_id = auth.uid()));
+
+
+--
+-- Name: ns_op_branches; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_op_branches ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_op_branches ns_op_branches_read; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_op_branches_read ON public.ns_op_branches FOR SELECT USING ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+
+
+--
+-- Name: ns_op_branches ns_op_branches_write; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_op_branches_write ON public.ns_op_branches USING ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text, 'accountant'::text]) AS ns_orgs_with_roles))) WITH CHECK ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text, 'accountant'::text]) AS ns_orgs_with_roles)));
+
+
+--
+-- Name: ns_op_shifts; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_op_shifts ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_op_shifts ns_op_shifts_read; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_op_shifts_read ON public.ns_op_shifts FOR SELECT USING ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+
+
+--
+-- Name: ns_op_shifts ns_op_shifts_write; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_op_shifts_write ON public.ns_op_shifts USING ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text, 'accountant'::text]) AS ns_orgs_with_roles))) WITH CHECK ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text, 'accountant'::text]) AS ns_orgs_with_roles)));
+
+
+--
+-- Name: ns_ops; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_ops ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_orgs; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_orgs ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_settings ns_own; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_own ON public.ns_settings USING ((auth.uid() = user_id)) WITH CHECK ((auth.uid() = user_id));
+
+
+--
+-- Name: ns_partners; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_partners ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_payroll_runs; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_payroll_runs ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_platform_settings; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_platform_settings ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_platform_settings ns_platform_settings_read; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_platform_settings_read ON public.ns_platform_settings FOR SELECT USING (false);
+
+
+--
+-- Name: ns_platform_settings ns_platform_settings_write; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_platform_settings_write ON public.ns_platform_settings USING (false) WITH CHECK (false);
+
+
+--
+-- Name: ns_product_stock; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_product_stock ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_product_stock ns_product_stock_read; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_product_stock_read ON public.ns_product_stock FOR SELECT USING ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+
+
+--
+-- Name: ns_product_stock ns_product_stock_write; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_product_stock_write ON public.ns_product_stock USING ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text, 'cashier'::text, 'warehouse'::text, 'sales'::text]) AS ns_orgs_with_roles))) WITH CHECK ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text, 'cashier'::text, 'warehouse'::text, 'sales'::text]) AS ns_orgs_with_roles)));
+
+
+--
+-- Name: ns_products; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_products ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_project_activitys; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_project_activitys ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_project_activitys ns_project_activitys_append; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_project_activitys_append ON public.ns_project_activitys FOR INSERT WITH CHECK ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+
+
+--
+-- Name: ns_project_activitys ns_project_activitys_read; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_project_activitys_read ON public.ns_project_activitys FOR SELECT USING ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+
+
+--
+-- Name: ns_projects; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_projects ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_projects ns_projects_read; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_projects_read ON public.ns_projects FOR SELECT USING ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+
+
+--
+-- Name: ns_projects ns_projects_write; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_projects_write ON public.ns_projects USING ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs))) WITH CHECK (((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)) AND (created_by_user_id = auth.uid())));
+
+
+--
+-- Name: ns_purchase_order_docs; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_purchase_order_docs ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_purchase_order_docs ns_purchase_order_docs_read; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_purchase_order_docs_read ON public.ns_purchase_order_docs FOR SELECT USING ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+
+
+--
+-- Name: ns_purchase_order_docs ns_purchase_order_docs_write; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_purchase_order_docs_write ON public.ns_purchase_order_docs USING ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text, 'warehouse'::text, 'accountant'::text]) AS ns_orgs_with_roles))) WITH CHECK ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text, 'warehouse'::text, 'accountant'::text]) AS ns_orgs_with_roles)));
+
+
+--
+-- Name: ns_purchase_order_lines; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_purchase_order_lines ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_purchase_order_lines ns_purchase_order_lines_read; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_purchase_order_lines_read ON public.ns_purchase_order_lines FOR SELECT USING ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+
+
+--
+-- Name: ns_purchase_order_lines ns_purchase_order_lines_write; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_purchase_order_lines_write ON public.ns_purchase_order_lines USING ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text, 'warehouse'::text, 'accountant'::text]) AS ns_orgs_with_roles))) WITH CHECK ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text, 'warehouse'::text, 'accountant'::text]) AS ns_orgs_with_roles)));
+
+
+--
+-- Name: ns_purchase_orders; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_purchase_orders ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_quotations; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_quotations ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_quotations ns_quotations_read; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_quotations_read ON public.ns_quotations FOR SELECT USING ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+
+
+--
+-- Name: ns_quotations ns_quotations_write; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_quotations_write ON public.ns_quotations USING (false) WITH CHECK (false);
+
+
+--
+-- Name: ns_reminders; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_reminders ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_accounts ns_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_select ON public.ns_accounts FOR SELECT USING ((((org_id IS NULL) AND (user_id = auth.uid())) OR (org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs))));
+
+
+--
+-- Name: ns_activity ns_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_select ON public.ns_activity FOR SELECT USING ((((org_id IS NULL) AND (user_id = auth.uid())) OR (org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs))));
+
+
+--
+-- Name: ns_advances ns_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_select ON public.ns_advances FOR SELECT USING (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_attendance ns_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_select ON public.ns_attendance FOR SELECT USING ((((org_id IS NULL) AND (user_id = auth.uid())) OR (org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs))));
+
+
+--
+-- Name: ns_backups ns_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_select ON public.ns_backups FOR SELECT USING ((((org_id IS NULL) AND (user_id = auth.uid())) OR (org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs))));
+
+
+--
+-- Name: ns_biz_notifications ns_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_select ON public.ns_biz_notifications FOR SELECT USING ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+
+
+--
+-- Name: ns_branches ns_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_select ON public.ns_branches FOR SELECT USING ((((org_id IS NULL) AND (user_id = auth.uid())) OR (org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs))));
+
+
+--
+-- Name: ns_company_settings ns_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_select ON public.ns_company_settings FOR SELECT USING ((((org_id IS NULL) AND (user_id = auth.uid())) OR (org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs))));
+
+
+--
+-- Name: ns_employees ns_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_select ON public.ns_employees FOR SELECT USING ((((org_id IS NULL) AND (user_id = auth.uid())) OR (org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs))));
+
+
+--
+-- Name: ns_files ns_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_select ON public.ns_files FOR SELECT USING ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+
+
+--
+-- Name: ns_invoices ns_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_select ON public.ns_invoices FOR SELECT USING ((((org_id IS NULL) AND (user_id = auth.uid())) OR (org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs))));
+
+
+--
+-- Name: ns_journals ns_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_select ON public.ns_journals FOR SELECT USING ((((org_id IS NULL) AND (user_id = auth.uid())) OR (org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs))));
+
+
+--
+-- Name: ns_leads ns_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_select ON public.ns_leads FOR SELECT USING ((((org_id IS NULL) AND (user_id = auth.uid())) OR (org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs))));
+
+
+--
+-- Name: ns_leaves ns_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_select ON public.ns_leaves FOR SELECT USING (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_ledger ns_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_select ON public.ns_ledger FOR SELECT USING ((((org_id IS NULL) AND (user_id = auth.uid())) OR (org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs))));
+
+
+--
+-- Name: ns_notifications ns_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_select ON public.ns_notifications FOR SELECT USING ((((org_id IS NULL) AND (user_id = auth.uid())) OR (org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs))));
+
+
+--
+-- Name: ns_partners ns_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_select ON public.ns_partners FOR SELECT USING ((((org_id IS NULL) AND (user_id = auth.uid())) OR (org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs))));
+
+
+--
+-- Name: ns_payroll_runs ns_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_select ON public.ns_payroll_runs FOR SELECT USING (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_products ns_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_select ON public.ns_products FOR SELECT USING ((((org_id IS NULL) AND (user_id = auth.uid())) OR (org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs))));
+
+
+--
+-- Name: ns_purchase_orders ns_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_select ON public.ns_purchase_orders FOR SELECT USING ((((org_id IS NULL) AND (user_id = auth.uid())) OR (org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs))));
+
+
+--
+-- Name: ns_reminders ns_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_select ON public.ns_reminders FOR SELECT USING ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+
+
+--
+-- Name: ns_share_approvals ns_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_select ON public.ns_share_approvals FOR SELECT USING ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+
+
+--
+-- Name: ns_share_links ns_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_select ON public.ns_share_links FOR SELECT USING ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+
+
+--
+-- Name: ns_shifts ns_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_select ON public.ns_shifts FOR SELECT USING ((((org_id IS NULL) AND (user_id = auth.uid())) OR (org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs))));
+
+
+--
+-- Name: ns_stock_moves ns_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_select ON public.ns_stock_moves FOR SELECT USING ((((org_id IS NULL) AND (user_id = auth.uid())) OR (org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs))));
+
+
+--
+-- Name: ns_tasks ns_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_select ON public.ns_tasks FOR SELECT USING ((((org_id IS NULL) AND (user_id = auth.uid())) OR (org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs))));
+
+
+--
+-- Name: ns_work_orders ns_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_select ON public.ns_work_orders FOR SELECT USING ((((org_id IS NULL) AND (user_id = auth.uid())) OR (org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs))));
+
+
+--
+-- Name: ns_service_requests; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_service_requests ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_service_requests ns_service_requests_read; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_service_requests_read ON public.ns_service_requests FOR SELECT USING ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+
+
+--
+-- Name: ns_service_requests ns_service_requests_write; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_service_requests_write ON public.ns_service_requests FOR INSERT WITH CHECK (((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)) AND (created_by_user_id = auth.uid())));
+
+
+--
+-- Name: ns_services; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_services ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_services ns_services_read; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_services_read ON public.ns_services FOR SELECT USING (((org_id IS NULL) OR (org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs))));
+
+
+--
+-- Name: ns_services ns_services_write; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_services_write ON public.ns_services USING (((org_id IS NOT NULL) AND (org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'admin'::text]) AS ns_orgs_with_roles)))) WITH CHECK (((org_id IS NOT NULL) AND (org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'admin'::text]) AS ns_orgs_with_roles))));
+
+
+--
+-- Name: ns_settings; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_settings ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_share_approvals; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_share_approvals ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_share_links; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_share_links ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_shifts; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_shifts ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_stock_movements; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_stock_movements ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_stock_movements ns_stock_movements_read; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_stock_movements_read ON public.ns_stock_movements FOR SELECT USING ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+
+
+--
+-- Name: ns_stock_movements ns_stock_movements_write; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_stock_movements_write ON public.ns_stock_movements USING ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text, 'cashier'::text, 'warehouse'::text, 'sales'::text]) AS ns_orgs_with_roles))) WITH CHECK ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text, 'cashier'::text, 'warehouse'::text, 'sales'::text]) AS ns_orgs_with_roles)));
+
+
+--
+-- Name: ns_stock_moves; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_stock_moves ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_subscriptions; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_subscriptions ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_subscriptions ns_subscriptions_read; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_subscriptions_read ON public.ns_subscriptions FOR SELECT USING ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+
+
+--
+-- Name: ns_subscriptions ns_subscriptions_write; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_subscriptions_write ON public.ns_subscriptions FOR UPDATE USING ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'admin'::text]) AS ns_orgs_with_roles))) WITH CHECK ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'admin'::text]) AS ns_orgs_with_roles)));
+
+
+--
+-- Name: ns_tasks; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_tasks ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_biz_tasks ns_tasks_read; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_tasks_read ON public.ns_biz_tasks FOR SELECT USING ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+
+
+--
+-- Name: ns_biz_tasks ns_tasks_write; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_tasks_write ON public.ns_biz_tasks USING ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs))) WITH CHECK ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+
+
+--
+-- Name: ns_accounts ns_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_update ON public.ns_accounts FOR UPDATE USING (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager,accountant}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_advances ns_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_update ON public.ns_advances FOR UPDATE USING (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_attendance ns_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_update ON public.ns_attendance FOR UPDATE USING (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_branches ns_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_update ON public.ns_branches FOR UPDATE USING (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager,warehouse}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_company_settings ns_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_update ON public.ns_company_settings FOR UPDATE USING (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_employees ns_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_update ON public.ns_employees FOR UPDATE USING (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_invoices ns_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_update ON public.ns_invoices FOR UPDATE USING (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager,accountant,cashier,sales}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_journals ns_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_update ON public.ns_journals FOR UPDATE USING (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager,accountant}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_leads ns_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_update ON public.ns_leads FOR UPDATE USING (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager,sales}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_leaves ns_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_update ON public.ns_leaves FOR UPDATE USING (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_ledger ns_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_update ON public.ns_ledger FOR UPDATE USING (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager,accountant}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_notifications ns_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_update ON public.ns_notifications FOR UPDATE USING (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager,cashier,warehouse,sales}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_partners ns_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_update ON public.ns_partners FOR UPDATE USING (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager,accountant,cashier,sales}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_payroll_runs ns_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_update ON public.ns_payroll_runs FOR UPDATE USING (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_products ns_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_update ON public.ns_products FOR UPDATE USING (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager,warehouse}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_purchase_orders ns_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_update ON public.ns_purchase_orders FOR UPDATE USING (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager,warehouse,accountant}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_reminders ns_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_update ON public.ns_reminders FOR UPDATE USING ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs))) WITH CHECK ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+
+
+--
+-- Name: ns_share_links ns_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_update ON public.ns_share_links FOR UPDATE USING ((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager,sales,accountant}'::text[]) AS ns_orgs_with_roles)));
+
+
+--
+-- Name: ns_shifts ns_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_update ON public.ns_shifts FOR UPDATE USING (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager,cashier}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_stock_moves ns_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_update ON public.ns_stock_moves FOR UPDATE USING (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager,cashier,warehouse,sales}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_tasks ns_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_update ON public.ns_tasks FOR UPDATE USING (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_work_orders ns_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_update ON public.ns_work_orders FOR UPDATE USING (((org_id IN ( SELECT public.ns_orgs_with_roles('{owner,manager,sales,warehouse}'::text[]) AS ns_orgs_with_roles)) OR ((org_id IS NULL) AND (user_id = auth.uid()))));
+
+
+--
+-- Name: ns_wo_work_orders; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_wo_work_orders ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_wo_work_orders ns_wo_work_orders_read; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_wo_work_orders_read ON public.ns_wo_work_orders FOR SELECT USING ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+
+
+--
+-- Name: ns_wo_work_orders ns_wo_work_orders_write; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_wo_work_orders_write ON public.ns_wo_work_orders USING ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text, 'accountant'::text]) AS ns_orgs_with_roles))) WITH CHECK ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'manager'::text, 'accountant'::text]) AS ns_orgs_with_roles)));
+
+
+--
+-- Name: ns_work_orders; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_work_orders ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_workflow_runs; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_workflow_runs ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_workflow_runs ns_workflow_runs_read; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_workflow_runs_read ON public.ns_workflow_runs FOR SELECT USING ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+
+
+--
+-- Name: ns_workflow_runs ns_workflow_runs_write; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_workflow_runs_write ON public.ns_workflow_runs FOR UPDATE USING ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'admin'::text, 'manager'::text]) AS ns_orgs_with_roles))) WITH CHECK ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'admin'::text, 'manager'::text]) AS ns_orgs_with_roles)));
+
+
+--
+-- Name: ns_workflow_steps; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_workflow_steps ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_workflow_steps ns_workflow_steps_read; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_workflow_steps_read ON public.ns_workflow_steps FOR SELECT USING ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+
+
+--
+-- Name: ns_workflow_steps ns_workflow_steps_write; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_workflow_steps_write ON public.ns_workflow_steps USING (false) WITH CHECK (false);
+
+
+--
+-- Name: ns_workflows; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ns_workflows ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ns_workflows ns_workflows_read; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_workflows_read ON public.ns_workflows FOR SELECT USING ((org_id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs)));
+
+
+--
+-- Name: ns_workflows ns_workflows_write; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ns_workflows_write ON public.ns_workflows USING ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'admin'::text, 'manager'::text]) AS ns_orgs_with_roles))) WITH CHECK ((org_id IN ( SELECT public.ns_orgs_with_roles(ARRAY['owner'::text, 'admin'::text, 'manager'::text]) AS ns_orgs_with_roles)));
+
+
+--
+-- Name: ns_orgs org_insert; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY org_insert ON public.ns_orgs FOR INSERT WITH CHECK ((owner_id = auth.uid()));
+
+
+--
+-- Name: ns_orgs org_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY org_select ON public.ns_orgs FOR SELECT USING (((owner_id = auth.uid()) OR (id IN ( SELECT public.ns_my_orgs() AS ns_my_orgs))));
+
+
+--
+-- Name: ns_orgs org_update; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY org_update ON public.ns_orgs FOR UPDATE USING ((owner_id = auth.uid()));
+
+
+--
+-- Name: SCHEMA public; Type: ACL; Schema: -; Owner: -
+--
+
+GRANT USAGE ON SCHEMA public TO anon;
+GRANT USAGE ON SCHEMA public TO authenticated;
+
+
+--
+-- Name: FUNCTION ns_aging_report(p_as_of date); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.ns_aging_report(p_as_of date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.ns_aging_report(p_as_of date) TO authenticated;
+
+
+--
+-- Name: FUNCTION ns_apply_op(p_op jsonb); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.ns_apply_op(p_op jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.ns_apply_op(p_op jsonb) TO authenticated;
+
+
+--
+-- Name: FUNCTION ns_catalog(p_search text, p_limit integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.ns_catalog(p_search text, p_limit integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.ns_catalog(p_search text, p_limit integer) TO authenticated;
+
+
+--
+-- Name: FUNCTION ns_dashboard_figures(p_months integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.ns_dashboard_figures(p_months integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.ns_dashboard_figures(p_months integer) TO authenticated;
+
+
+--
+-- Name: FUNCTION ns_invoice_cancel(p_id text, p_reason text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.ns_invoice_cancel(p_id text, p_reason text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.ns_invoice_cancel(p_id text, p_reason text) TO authenticated;
+
+
+--
+-- Name: FUNCTION ns_invoice_next_no(p_org text, p_kind text, p_year integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.ns_invoice_next_no(p_org text, p_kind text, p_year integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.ns_invoice_next_no(p_org text, p_kind text, p_year integer) TO authenticated;
+
+
+--
+-- Name: FUNCTION ns_invoice_save(p_e jsonb, p_user uuid, p_org text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.ns_invoice_save(p_e jsonb, p_user uuid, p_org text) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION ns_invoice_upsert(p_e jsonb, p_org text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.ns_invoice_upsert(p_e jsonb, p_org text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.ns_invoice_upsert(p_e jsonb, p_org text) TO authenticated;
+
+
+--
+-- Name: FUNCTION ns_join_org(p_code text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.ns_join_org(p_code text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.ns_join_org(p_code text) TO authenticated;
+
+
+--
+-- Name: FUNCTION ns_journal_page(p_offset integer, p_limit integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.ns_journal_page(p_offset integer, p_limit integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.ns_journal_page(p_offset integer, p_limit integer) TO authenticated;
+
+
+--
+-- Name: FUNCTION ns_journal_save(p_e jsonb, p_user uuid, p_org text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.ns_journal_save(p_e jsonb, p_user uuid, p_org text) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION ns_journal_upsert(p_e jsonb, p_org text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.ns_journal_upsert(p_e jsonb, p_org text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.ns_journal_upsert(p_e jsonb, p_org text) TO authenticated;
+
+
+--
+-- Name: FUNCTION ns_my_orgs(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.ns_my_orgs() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.ns_my_orgs() TO authenticated;
+
+
+--
+-- Name: FUNCTION ns_notifications_unread(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.ns_notifications_unread() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.ns_notifications_unread() TO authenticated;
+
+
+--
+-- Name: FUNCTION ns_orgs_with_roles(p_roles text[]); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.ns_orgs_with_roles(p_roles text[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.ns_orgs_with_roles(p_roles text[]) TO authenticated;
+
+
+--
+-- Name: FUNCTION ns_partner_list(p_search text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.ns_partner_list(p_search text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.ns_partner_list(p_search text) TO authenticated;
+
+
+--
+-- Name: FUNCTION ns_partner_totals(p_partner_id text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.ns_partner_totals(p_partner_id text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.ns_partner_totals(p_partner_id text) TO authenticated;
+
+
+--
+-- Name: FUNCTION ns_pre_request(); Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON FUNCTION public.ns_pre_request() TO anon;
+GRANT ALL ON FUNCTION public.ns_pre_request() TO authenticated;
+
+
+--
+-- Name: FUNCTION ns_product_stock_apply(p_org text, p_product text, p_branch text, p_qty numeric); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.ns_product_stock_apply(p_org text, p_product text, p_branch text, p_qty numeric) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION ns_quotation_create(p_org text, p_customer text, p_items jsonb, p_service_request text, p_vat numeric); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.ns_quotation_create(p_org text, p_customer text, p_items jsonb, p_service_request text, p_vat numeric) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.ns_quotation_create(p_org text, p_customer text, p_items jsonb, p_service_request text, p_vat numeric) TO authenticated;
+
+
+--
+-- Name: FUNCTION ns_run_reminders(p_today date); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.ns_run_reminders(p_today date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.ns_run_reminders(p_today date) TO authenticated;
+
+
+--
+-- Name: FUNCTION ns_schema_version(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.ns_schema_version() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.ns_schema_version() TO anon;
+GRANT ALL ON FUNCTION public.ns_schema_version() TO authenticated;
+
+
+--
+-- Name: FUNCTION ns_share_approve(p_token text, p_name text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.ns_share_approve(p_token text, p_name text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.ns_share_approve(p_token text, p_name text) TO anon;
+GRANT ALL ON FUNCTION public.ns_share_approve(p_token text, p_name text) TO authenticated;
+
+
+--
+-- Name: FUNCTION ns_share_create(p_doc_type text, p_doc_id text, p_days integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.ns_share_create(p_doc_type text, p_doc_id text, p_days integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.ns_share_create(p_doc_type text, p_doc_id text, p_days integer) TO authenticated;
+
+
+--
+-- Name: FUNCTION ns_share_get(p_token text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.ns_share_get(p_token text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.ns_share_get(p_token text) TO anon;
+GRANT ALL ON FUNCTION public.ns_share_get(p_token text) TO authenticated;
+
+
+--
+-- Name: FUNCTION ns_share_peek(p_token text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.ns_share_peek(p_token text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.ns_share_peek(p_token text) TO anon;
+GRANT ALL ON FUNCTION public.ns_share_peek(p_token text) TO authenticated;
+
+
+--
+-- Name: FUNCTION ns_share_revoke(p_link_id text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.ns_share_revoke(p_link_id text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.ns_share_revoke(p_link_id text) TO authenticated;
+
+
+--
+-- Name: FUNCTION ns_shift_close(p_shift_id text, p_counted_cash numeric); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.ns_shift_close(p_shift_id text, p_counted_cash numeric) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.ns_shift_close(p_shift_id text, p_counted_cash numeric) TO authenticated;
+
+
+--
+-- Name: FUNCTION ns_shift_totals(p_shift_id text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.ns_shift_totals(p_shift_id text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.ns_shift_totals(p_shift_id text) TO authenticated;
+
+
+--
+-- Name: FUNCTION ns_stock_history(p_product_id text, p_limit integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.ns_stock_history(p_product_id text, p_limit integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.ns_stock_history(p_product_id text, p_limit integer) TO authenticated;
+
+
+--
+-- Name: FUNCTION ns_stock_totals(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.ns_stock_totals() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.ns_stock_totals() TO authenticated;
+
+
+--
+-- Name: FUNCTION ns_trial_balance(p_from date, p_to date); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.ns_trial_balance(p_from date, p_to date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.ns_trial_balance(p_from date, p_to date) TO authenticated;
+
+
+--
+-- Name: FUNCTION ns_whoami(); Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON FUNCTION public.ns_whoami() TO authenticated;
+
+
+--
+-- Name: TABLE ns_accounts; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_accounts TO authenticated;
+GRANT SELECT ON TABLE public.ns_accounts TO anon;
+
+
+--
+-- Name: TABLE ns_activity; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_activity TO authenticated;
+GRANT SELECT ON TABLE public.ns_activity TO anon;
+
+
+--
+-- Name: TABLE ns_advances; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_advances TO authenticated;
+GRANT SELECT ON TABLE public.ns_advances TO anon;
+
+
+--
+-- Name: TABLE ns_agent_runs; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_agent_runs TO authenticated;
+
+
+--
+-- Name: TABLE ns_approval_requests; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_approval_requests TO authenticated;
+
+
+--
+-- Name: TABLE ns_attendance; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_attendance TO authenticated;
+GRANT SELECT ON TABLE public.ns_attendance TO anon;
+
+
+--
+-- Name: TABLE ns_aud_activity; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_aud_activity TO authenticated;
+
+
+--
+-- Name: TABLE ns_audit_logs; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_audit_logs TO authenticated;
+
+
+--
+-- Name: TABLE ns_backups; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_backups TO authenticated;
+GRANT SELECT ON TABLE public.ns_backups TO anon;
+
+
+--
+-- Name: TABLE ns_billing_invoices; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_billing_invoices TO authenticated;
+
+
+--
+-- Name: TABLE ns_biz_notifications; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_biz_notifications TO authenticated;
+
+
+--
+-- Name: TABLE ns_biz_tasks; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_biz_tasks TO authenticated;
+
+
+--
+-- Name: TABLE ns_blueprints; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_blueprints TO authenticated;
+
+
+--
+-- Name: TABLE ns_branches; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_branches TO authenticated;
+GRANT SELECT ON TABLE public.ns_branches TO anon;
+
+
+--
+-- Name: TABLE ns_business_goals; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_business_goals TO authenticated;
+
+
+--
+-- Name: TABLE ns_business_partners; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_business_partners TO authenticated;
+GRANT SELECT ON TABLE public.ns_business_partners TO anon;
+
+
+--
+-- Name: TABLE ns_business_profiles; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_business_profiles TO authenticated;
+
+
+--
+-- Name: TABLE ns_catalog_products; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_catalog_products TO authenticated;
+GRANT SELECT ON TABLE public.ns_catalog_products TO anon;
+
+
+--
+-- Name: TABLE ns_co_company_settings; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_co_company_settings TO authenticated;
+
+
+--
+-- Name: TABLE ns_company_settings; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_company_settings TO authenticated;
+GRANT SELECT ON TABLE public.ns_company_settings TO anon;
+
+
+--
+-- Name: TABLE ns_crm_leads; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_crm_leads TO authenticated;
+
+
+--
+-- Name: TABLE ns_employees; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_employees TO authenticated;
+GRANT SELECT ON TABLE public.ns_employees TO anon;
+
+
+--
+-- Name: TABLE ns_files; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_files TO authenticated;
+GRANT SELECT ON TABLE public.ns_files TO anon;
+
+
+--
+-- Name: TABLE ns_hr_advances; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_hr_advances TO authenticated;
+
+
+--
+-- Name: TABLE ns_hr_employees; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_hr_employees TO authenticated;
+
+
+--
+-- Name: TABLE ns_hr_leaves; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_hr_leaves TO authenticated;
+
+
+--
+-- Name: TABLE ns_hr_payroll_lines; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_hr_payroll_lines TO authenticated;
+
+
+--
+-- Name: TABLE ns_hr_payroll_runs; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_hr_payroll_runs TO authenticated;
+
+
+--
+-- Name: TABLE ns_integrations; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_integrations TO authenticated;
+
+
+--
+-- Name: TABLE ns_invites; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_invites TO authenticated;
+GRANT SELECT ON TABLE public.ns_invites TO anon;
+
+
+--
+-- Name: TABLE ns_invoice_docs; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_invoice_docs TO authenticated;
+GRANT SELECT ON TABLE public.ns_invoice_docs TO anon;
+
+
+--
+-- Name: TABLE ns_invoice_lines; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_invoice_lines TO authenticated;
+GRANT SELECT ON TABLE public.ns_invoice_lines TO anon;
+
+
+--
+-- Name: TABLE ns_invoice_reminders; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_invoice_reminders TO authenticated;
+
+
+--
+-- Name: TABLE ns_invoice_series; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_invoice_series TO authenticated;
+GRANT SELECT ON TABLE public.ns_invoice_series TO anon;
+
+
+--
+-- Name: TABLE ns_invoices; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_invoices TO authenticated;
+GRANT SELECT ON TABLE public.ns_invoices TO anon;
+
+
+--
+-- Name: TABLE ns_journal_entries; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_journal_entries TO authenticated;
+GRANT SELECT ON TABLE public.ns_journal_entries TO anon;
+
+
+--
+-- Name: TABLE ns_journal_lines; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_journal_lines TO authenticated;
+GRANT SELECT ON TABLE public.ns_journal_lines TO anon;
+
+
+--
+-- Name: TABLE ns_journals; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_journals TO authenticated;
+GRANT SELECT ON TABLE public.ns_journals TO anon;
+
+
+--
+-- Name: TABLE ns_leads; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_leads TO authenticated;
+GRANT SELECT ON TABLE public.ns_leads TO anon;
+
+
+--
+-- Name: TABLE ns_leaves; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_leaves TO authenticated;
+GRANT SELECT ON TABLE public.ns_leaves TO anon;
+
+
+--
+-- Name: TABLE ns_led_accounts; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_led_accounts TO authenticated;
+
+
+--
+-- Name: TABLE ns_ledger; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_ledger TO authenticated;
+GRANT SELECT ON TABLE public.ns_ledger TO anon;
+
+
+--
+-- Name: TABLE ns_members; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_members TO authenticated;
+GRANT SELECT ON TABLE public.ns_members TO anon;
+
+
+--
+-- Name: TABLE ns_notifications; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_notifications TO authenticated;
+GRANT SELECT ON TABLE public.ns_notifications TO anon;
+
+
+--
+-- Name: TABLE ns_op_branches; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_op_branches TO authenticated;
+
+
+--
+-- Name: TABLE ns_op_shifts; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_op_shifts TO authenticated;
+
+
+--
+-- Name: TABLE ns_ops; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_ops TO authenticated;
+GRANT SELECT ON TABLE public.ns_ops TO anon;
+
+
+--
+-- Name: TABLE ns_orgs; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_orgs TO authenticated;
+GRANT SELECT ON TABLE public.ns_orgs TO anon;
+
+
+--
+-- Name: TABLE ns_partners; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_partners TO authenticated;
+GRANT SELECT ON TABLE public.ns_partners TO anon;
+
+
+--
+-- Name: TABLE ns_payroll_runs; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_payroll_runs TO authenticated;
+GRANT SELECT ON TABLE public.ns_payroll_runs TO anon;
+
+
+--
+-- Name: TABLE ns_platform_settings; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_platform_settings TO authenticated;
+
+
+--
+-- Name: TABLE ns_product_stock; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_product_stock TO authenticated;
+GRANT SELECT ON TABLE public.ns_product_stock TO anon;
+
+
+--
+-- Name: TABLE ns_products; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_products TO authenticated;
+GRANT SELECT ON TABLE public.ns_products TO anon;
+
+
+--
+-- Name: TABLE ns_project_activitys; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_project_activitys TO authenticated;
+
+
+--
+-- Name: TABLE ns_projects; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_projects TO authenticated;
+
+
+--
+-- Name: TABLE ns_purchase_order_docs; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_purchase_order_docs TO authenticated;
+
+
+--
+-- Name: TABLE ns_purchase_order_lines; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_purchase_order_lines TO authenticated;
+
+
+--
+-- Name: TABLE ns_purchase_orders; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_purchase_orders TO authenticated;
+GRANT SELECT ON TABLE public.ns_purchase_orders TO anon;
+
+
+--
+-- Name: TABLE ns_quotations; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_quotations TO authenticated;
+
+
+--
+-- Name: TABLE ns_reminders; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_reminders TO authenticated;
+GRANT SELECT ON TABLE public.ns_reminders TO anon;
+
+
+--
+-- Name: TABLE ns_service_requests; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_service_requests TO authenticated;
+
+
+--
+-- Name: TABLE ns_services; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_services TO authenticated;
+
+
+--
+-- Name: TABLE ns_settings; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_settings TO authenticated;
+GRANT SELECT ON TABLE public.ns_settings TO anon;
+
+
+--
+-- Name: TABLE ns_share_approvals; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_share_approvals TO authenticated;
+GRANT SELECT ON TABLE public.ns_share_approvals TO anon;
+
+
+--
+-- Name: TABLE ns_share_links; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_share_links TO authenticated;
+GRANT SELECT ON TABLE public.ns_share_links TO anon;
+
+
+--
+-- Name: TABLE ns_shifts; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_shifts TO authenticated;
+GRANT SELECT ON TABLE public.ns_shifts TO anon;
+
+
+--
+-- Name: TABLE ns_stock_movements; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_stock_movements TO authenticated;
+
+
+--
+-- Name: TABLE ns_stock_moves; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_stock_moves TO authenticated;
+GRANT SELECT ON TABLE public.ns_stock_moves TO anon;
+
+
+--
+-- Name: TABLE ns_subscriptions; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_subscriptions TO authenticated;
+
+
+--
+-- Name: TABLE ns_tasks; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_tasks TO authenticated;
+GRANT SELECT ON TABLE public.ns_tasks TO anon;
+
+
+--
+-- Name: TABLE ns_wo_work_orders; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_wo_work_orders TO authenticated;
+
+
+--
+-- Name: TABLE ns_work_orders; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_work_orders TO authenticated;
+GRANT SELECT ON TABLE public.ns_work_orders TO anon;
+
+
+--
+-- Name: TABLE ns_workflow_runs; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_workflow_runs TO authenticated;
+
+
+--
+-- Name: TABLE ns_workflow_steps; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_workflow_steps TO authenticated;
+
+
+--
+-- Name: TABLE ns_workflows; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_workflows TO authenticated;
+
+
+--
+-- PostgreSQL database dump complete
+--
+
+
