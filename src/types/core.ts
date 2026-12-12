@@ -35,7 +35,8 @@ export type Collection =
   | 'files'
   | 'reminders'
   | 'analysisRuns'
-  | 'blueprints';
+  | 'blueprints'
+  | 'services';
 
 export interface Settings {
   companyName: string;

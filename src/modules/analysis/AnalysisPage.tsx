@@ -17,6 +17,14 @@ import * as backend from '../../lib/backend';
 import { AGENTS, agentById } from './engine/agents';
 import { initialRuns, retryFrom, parseStoredOutput, stateOf } from './engine/run';
 import { applyReview, canReviewBlueprint, type ReviewDecision } from './engine/blueprint';
+import {
+  allowedServiceKeys,
+  linesFromRecommendation,
+  quoteReference,
+  quoteTotals,
+  resolveRecommended,
+  type ServiceRow,
+} from '../catalogue/catalogue';
 import { runAnalysis } from './engine/orchestrator';
 import { createProvider, providerKind } from './providers';
 import type { AnalysisProject, AnalysisRun, Blueprint } from './engine/types';
@@ -52,11 +60,12 @@ function asAnalysisProject(project: any): AnalysisProject {
 }
 
 export function AnalysisPage() {
-  const { data, add, update, patchMany, toast } = useStore();
+  const { data, add, update, patchMany, append, toast } = useStore();
   const { org } = useOrg();
   const projects: any[] = (data as any).projects ?? [];
   const allRuns: AnalysisRun[] = (data as any).analysisRuns ?? [];
   const allBlueprints: Blueprint[] = (data as any).blueprints ?? [];
+  const catalogue: ServiceRow[] = (data as any).services ?? [];
 
   const [projectId, setProjectId] = useState<string>(projects[0]?.id ?? '');
   const [busy, setBusy] = useState(false);
@@ -123,7 +132,7 @@ export function AnalysisPage() {
         project: asAnalysisProject(project),
         runs: current,
         provider,
-        allowedServiceKeys: [],
+        allowedServiceKeys: allowedServiceKeys(catalogue),
         onRuns: (next) => patchMany('analysisRuns' as any, next),
         onProject: (patch) => update('projects' as any, project.id, patch),
         onEvent: logEvent,
@@ -164,6 +173,52 @@ export function AnalysisPage() {
     });
     setNote('');
     toast('تم تسجيل القرار');
+  }
+
+  async function buildQuotation() {
+    if (!blueprint || !project) return;
+    const keys = blueprint.recommended_services.map((r) => r.service_key);
+    const lines = linesFromRecommendation(catalogue, keys);
+    if (!lines.length) {
+      toast('لا توجد توصية قابلة للتسعير — أضف الخدمات إلى الكتالوج أولًا', 'err');
+      return;
+    }
+    const vat = Number((data.settings as any)?.vatRate ?? 14);
+    const totals = quoteTotals(lines, vat);
+    const customer = project.name;
+    // In the cloud the Suite's own quotation function writes the row, so the
+    // numbering and the tax line stay in one place. Without a server (visitor
+    // mode) the row is local, like every other record on this device.
+    if (backend.getMode() === 'cloud' && org?.id) {
+      const row = await backend.createQuotation({ orgId: org.id, customer, items: lines, vat });
+      if (row) {
+        append('quotations' as any, row);
+        logEvent({ type: 'blueprint_reviewed', message: `تم بناء عرض سعر من توصيات المخطط (${lines.length} خدمة)` });
+        toast('تم إنشاء عرض السعر من التوصيات');
+        return;
+      }
+      toast('تعذر إنشاء عرض السعر على الخادم — حاول مرة أخرى', 'err');
+      return;
+    }
+    const id = uid('qtn');
+    add('quotations' as any, {
+      id,
+      owner_name: customer,
+      reference: quoteReference(id),
+      project_id: project.id,
+      project_name: project.name,
+      items: lines,
+      subtotal: totals.subtotal,
+      tax_rate: totals.taxRate,
+      tax_amount: totals.taxAmount,
+      total: totals.total,
+      currency: (data.settings as any)?.currency || 'ج.م',
+      status: 'draft',
+      revision: 1,
+      history: [],
+    });
+    logEvent({ type: 'blueprint_reviewed', message: `تم بناء عرض سعر من توصيات المخطط (${lines.length} خدمة)` });
+    toast('تم بناء عرض سعر من توصيات المخطط');
   }
 
   return (
@@ -262,8 +317,18 @@ export function AnalysisPage() {
             <div style={{ marginTop: 10 }}>
               <b style={{ fontSize: 13 }}>الخدمات المقترحة</b>
               <ul style={{ fontSize: 12.5 }}>
-                {blueprint.recommended_services.map((s) => <li key={s.service_key}>{s.service_key} — {s.reason}</li>)}
+                {resolveRecommended(catalogue, blueprint.recommended_services.map((s) => s.service_key)).map((service) => {
+                  const rec = blueprint.recommended_services.find((r) => r.service_key === service.key);
+                  return (
+                    <li key={service.key}>
+                      {service.name_ar} — {service.key}
+                      {service.unit ? ` (${service.unit})` : ''}
+                      {rec?.reason ? ` — ${rec.reason}` : ''}
+                    </li>
+                  );
+                })}
               </ul>
+              <Button onClick={buildQuotation}>بناء عرض سعر من التوصيات</Button>
             </div>
           )}
 

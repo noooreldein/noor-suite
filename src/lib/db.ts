@@ -35,6 +35,8 @@ export interface DBData {
   /** The analysis engine: one row per specialist per project, and the reports. */
   analysisRuns: any[];
   blueprints: any[];
+  /** The service catalogue: what this company sells, by key, unit and price. */
+  services: any[];
   settings: any;
   meta: { version: number; seededAt?: string; legacyMigrated?: boolean };
 }
@@ -86,6 +88,7 @@ export function empty(): DBData {
     reminders: [],
     analysisRuns: [],
     blueprints: [],
+    services: [],
     settings: null,
     meta: { version: 2 },
   };

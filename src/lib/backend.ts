@@ -17,8 +17,8 @@ let mode: Mode = 'local';
 export const getMode = () => mode;
 export const setMode = (m: Mode) => { mode = m; };
 
-export type Coll = 'products' | 'partners' | 'invoices' | 'leads' | 'employees' | 'attendance' | 'tasks' | 'ledger' | 'purchaseOrders' | 'notifications' | 'stockMoves' | 'shifts' | 'accounts' | 'journals' | 'branches' | 'companySettings' | 'payrollRuns' | 'advances' | 'leaves' | 'activity' | 'workOrders' | 'quotations' | 'projects' | 'files' | 'reminders' | 'analysisRuns' | 'blueprints';
-const COLLS: Coll[] = ['products', 'partners', 'invoices', 'leads', 'employees', 'attendance', 'tasks', 'ledger', 'purchaseOrders', 'notifications', 'stockMoves', 'shifts', 'accounts', 'journals', 'branches', 'companySettings', 'payrollRuns', 'advances', 'leaves', 'activity', 'workOrders', 'quotations', 'projects', 'files', 'reminders', 'analysisRuns', 'blueprints'];
+export type Coll = 'products' | 'partners' | 'invoices' | 'leads' | 'employees' | 'attendance' | 'tasks' | 'ledger' | 'purchaseOrders' | 'notifications' | 'stockMoves' | 'shifts' | 'accounts' | 'journals' | 'branches' | 'companySettings' | 'payrollRuns' | 'advances' | 'leaves' | 'activity' | 'workOrders' | 'quotations' | 'projects' | 'files' | 'reminders' | 'analysisRuns' | 'blueprints' | 'services';
+const COLLS: Coll[] = ['products', 'partners', 'invoices', 'leads', 'employees', 'attendance', 'tasks', 'ledger', 'purchaseOrders', 'notifications', 'stockMoves', 'shifts', 'accounts', 'journals', 'branches', 'companySettings', 'payrollRuns', 'advances', 'leaves', 'activity', 'workOrders', 'quotations', 'projects', 'files', 'reminders', 'analysisRuns', 'blueprints', 'services'];
 
 export type Role = 'owner' | 'manager' | 'accountant' | 'cashier' | 'warehouse' | 'sales';
 export interface OrgInfo { id: string; name: string; role: Role; }
@@ -52,7 +52,7 @@ export const FAILURE_LABELS: Partial<Record<Coll, string>> = {
   notifications: 'التنبيهات', stockMoves: 'حركات المخزون', shifts: 'الورديات', accounts: 'الحسابات',
   journals: 'القيود', branches: 'الفروع', companySettings: 'إعدادات الشركة', activity: 'سجل النشاط',
   workOrders: 'أوامر التشغيل', quotations: 'عروض الأسعار', projects: 'المشاريع', files: 'الملفات',
-  reminders: 'التذكيرات', analysisRuns: 'تشغيل الوكلاء', blueprints: 'مخططات الأعمال',
+  reminders: 'التذكيرات', analysisRuns: 'تشغيل الوكلاء', blueprints: 'مخططات الأعمال', services: 'كتالوج الخدمات',
 };
 
 export async function loadAll(): Promise<DBData | null> {
@@ -162,6 +162,23 @@ const LOAD_LIMITS: Partial<Record<Coll, number>> = {
 type PortedShape = { table: string; orderCol?: string; keepId?: boolean; toRow: (e: any, uid: string) => any; fromRow: (r: any) => any };
 const isUuid = (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v || '');
 export const PORTED: Partial<Record<Coll, PortedShape>> = {
+  services: {
+    table: 'ns_services',
+    orderCol: 'order',
+    toRow: (e, uid) => ({
+      id: e.id, org_id: activeOrg, created_by_user_id: uid,
+      key: e.key, name_ar: e.name_ar ?? e.key, name_en: e.name_en ?? e.name_ar ?? e.key,
+      description_ar: e.description_ar ?? null, description_en: e.description_en ?? null,
+      category: e.category ?? null, billing: e.billing ?? 'one_time',
+      unit: e.unit ?? null, price: e.price ?? null, price_from: e.price_from ?? null,
+      currency: e.currency ?? 'ج.م', active: e.active !== false, order: e.order ?? 0,
+    }),
+    fromRow: r => ({ id: r.id, key: r.key, name_ar: r.name_ar, name_en: r.name_en,
+      description_ar: r.description_ar, description_en: r.description_en, category: r.category,
+      billing: r.billing, unit: r.unit, price: r.price == null ? null : Number(r.price),
+      price_from: r.price_from == null ? null : Number(r.price_from), currency: r.currency,
+      active: r.active !== false, order: Number(r.order || 0), created_date: r.created_date }),
+  },
   tasks: {
     table: 'ns_biz_tasks',
     toRow: (e, uid) => ({
@@ -312,14 +329,14 @@ export const PORTED: Partial<Record<Coll, PortedShape>> = {
     toRow: (e, uid) => ({
       id: e.id, org_id: activeOrg, created_by_user_id: uid, owner_user_id: uid,
       owner_name: e.owner_name ?? '', reference: e.reference ?? null,
-      service_request_id: e.service_request_id || null, project_name: e.project_name ?? null,
+      service_request_id: e.service_request_id || null, project_id: e.project_id || null, project_name: e.project_name ?? null,
       items: e.items ?? [], subtotal: e.subtotal ?? 0, tax_rate: e.tax_rate ?? 14,
       tax_amount: e.tax_amount ?? 0, total: e.total ?? 0, currency: e.currency ?? 'ج.م',
       status: e.status ?? 'draft', revision: e.revision ?? 1, history: e.history ?? [],
       notes: e.notes ?? null,
     }),
     fromRow: r => ({ id: r.id, owner_name: r.owner_name, reference: r.reference,
-      service_request_id: r.service_request_id, project_name: r.project_name, items: r.items ?? [],
+      service_request_id: r.service_request_id, project_id: r.project_id, project_name: r.project_name, items: r.items ?? [],
       subtotal: Number(r.subtotal || 0), tax_rate: Number(r.tax_rate || 0), tax_amount: Number(r.tax_amount || 0),
       total: Number(r.total || 0), currency: r.currency, status: r.status, revision: r.revision,
       history: r.history ?? [], notes: r.notes, created_date: r.created_date }),
