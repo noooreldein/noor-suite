@@ -153,3 +153,21 @@ DROP TRIGGER IF EXISTS ns_advances_sync_trg ON public.ns_advances;
 CREATE TRIGGER ns_advances_sync_trg AFTER INSERT OR UPDATE OF data ON public.ns_advances FOR EACH ROW EXECUTE FUNCTION public.ns_advances_sync();
 DROP TRIGGER IF EXISTS ns_leaves_sync_trg ON public.ns_leaves;
 CREATE TRIGGER ns_leaves_sync_trg AFTER INSERT OR UPDATE OF data ON public.ns_leaves FOR EACH ROW EXECUTE FUNCTION public.ns_leaves_sync();
+
+-- A row deleted in the JSONB must disappear from the ported table too, or the
+-- read switch resurrects every employee anyone ever removed.
+CREATE OR REPLACE FUNCTION public.ns_hr_unsync() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  IF TG_TABLE_NAME = 'ns_employees' THEN DELETE FROM public.ns_hr_employees WHERE id = COALESCE(OLD.data->>'id', OLD.id);
+  ELSIF TG_TABLE_NAME = 'ns_advances' THEN DELETE FROM public.ns_hr_advances WHERE id = COALESCE(OLD.data->>'id', OLD.id);
+  ELSIF TG_TABLE_NAME = 'ns_leaves' THEN DELETE FROM public.ns_hr_leaves WHERE id = COALESCE(OLD.data->>'id', OLD.id);
+  END IF;
+  RETURN OLD;
+END; $$;
+
+DROP TRIGGER IF EXISTS ns_employees_unsync_trg ON public.ns_employees;
+CREATE TRIGGER ns_employees_unsync_trg AFTER DELETE ON public.ns_employees FOR EACH ROW EXECUTE FUNCTION public.ns_hr_unsync();
+DROP TRIGGER IF EXISTS ns_advances_unsync_trg ON public.ns_advances;
+CREATE TRIGGER ns_advances_unsync_trg AFTER DELETE ON public.ns_advances FOR EACH ROW EXECUTE FUNCTION public.ns_hr_unsync();
+DROP TRIGGER IF EXISTS ns_leaves_unsync_trg ON public.ns_leaves;
+CREATE TRIGGER ns_leaves_unsync_trg AFTER DELETE ON public.ns_leaves FOR EACH ROW EXECUTE FUNCTION public.ns_hr_unsync();

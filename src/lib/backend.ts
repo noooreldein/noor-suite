@@ -70,6 +70,9 @@ export async function loadAll(): Promise<DBData | null> {
       out[c] = await loadJournalsWindow(cap ?? 400);
       continue;
     }
+    if (c === 'employees') { out[c] = await loadEmployees(); continue; }
+    if (c === 'advances') { out[c] = await loadAdvances(); continue; }
+    if (c === 'leaves') { out[c] = await loadLeaves(); continue; }
     if (ported) {
       // a ported collection can be capped too: notifications are a feed, and a
       // feed of every alert the company ever raised is not what a bell needs.
@@ -380,6 +383,46 @@ export async function loadStockMoves(cap: number): Promise<any[]> {
     name: m.name ?? undefined,
     rowId: m.id,
     orgId: m.org_id ?? null,
+  }));
+}
+
+/** Staff, advances and leave requests as the app knows them, read from the
+ *  ported tables instead of the JSONB blob. Writes still go through the JSONB
+ *  path; its triggers mirror every insert, update and delete into these tables,
+ *  so the two cannot drift while the read side is new. */
+const hrScope = (q: any) => (activeOrg ? q.eq('org_id', activeOrg) : q);
+
+export async function loadEmployees(): Promise<any[]> {
+  const { data, error } = await hrScope(sb.from('ns_hr_employees').select('*'));
+  if (error || !data) return [];
+  return data.map((r: any) => ({
+    id: r.id, name: r.name ?? '', role: r.role ?? '', department: r.department ?? '',
+    phone: r.phone ?? '', salary: Number(r.salary ?? 0), allowances: Number(r.allowances ?? 0),
+    deductions: Number(r.deductions ?? 0),
+    leaveBalance: r.leave_balance == null ? undefined : Number(r.leave_balance),
+    hiredAt: r.hired_at ?? undefined, salaryHistory: r.salary_history ?? [],
+    createdAt: r.created_at, rowId: r.id, orgId: r.org_id ?? null,
+  }));
+}
+
+export async function loadAdvances(): Promise<any[]> {
+  const { data, error } = await hrScope(sb.from('ns_hr_advances').select('*'));
+  if (error || !data) return [];
+  return data.map((r: any) => ({
+    id: r.id, employeeId: r.employee_id ?? undefined, amount: Number(r.amount ?? 0),
+    remaining: Number(r.remaining ?? 0), date: r.issued_on ?? '', createdAt: r.created_at,
+    rowId: r.id, orgId: r.org_id ?? null,
+  }));
+}
+
+export async function loadLeaves(): Promise<any[]> {
+  const { data, error } = await hrScope(sb.from('ns_hr_leaves').select('*'));
+  if (error || !data) return [];
+  return data.map((r: any) => ({
+    id: r.id, employeeId: r.employee_id ?? undefined, type: r.leave_type ?? '',
+    from: r.from_date ?? '', to: r.to_date ?? '', days: Number(r.days ?? 0),
+    status: r.status ?? '', requestedAt: r.requested_at ?? undefined,
+    approvedAt: r.approved_at ?? undefined, createdAt: r.created_at, rowId: r.id, orgId: r.org_id ?? null,
   }));
 }
 
