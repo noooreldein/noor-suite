@@ -46,6 +46,10 @@ export async function loadAll(): Promise<DBData | null> {
   for (const c of COLLS) {
     const ported = PORTED[c];
     const cap = LOAD_LIMITS[c];
+    if (c === 'stockMoves') {
+      out[c] = await loadStockMoves(cap ?? 300);
+      continue;
+    }
     if (c === 'partners') {
       out[c] = await loadPartners();
       continue;
@@ -311,6 +315,29 @@ export async function loadInvoicesWindow(cap: number, offset = 0): Promise<any[]
  *  keeps a window in memory; the list asks for the next page when it needs it. */
 export async function invoicesPage(offset: number, limit = 100): Promise<any[]> {
   return loadInvoicesWindow(limit, offset);
+}
+
+/** The movement history as the app knows it: newest first, bounded, from the
+ *  append-only table rather than the whole collection. */
+export async function loadStockMoves(cap: number): Promise<any[]> {
+  const { data, error } = await sb.from('ns_stock_movements')
+    .select('*')
+    .order('moved_on', { ascending: false })
+    .order('created_at', { ascending: false })
+    .limit(cap);
+  if (error || !data) return [];
+  return data.map((m: any) => ({
+    id: m.id,
+    date: m.moved_on ?? '',
+    productId: m.product_id ?? undefined,
+    branchId: m.branch_id ?? undefined,
+    qty: Number(m.qty ?? 0),
+    type: m.move_type ?? undefined,
+    ref: m.ref ?? undefined,
+    name: m.name ?? undefined,
+    rowId: m.id,
+    orgId: m.org_id ?? null,
+  }));
 }
 
 /** Customers and suppliers as the app knows them, with their totals taken from
