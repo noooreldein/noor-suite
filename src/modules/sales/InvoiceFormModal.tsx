@@ -42,6 +42,14 @@ export function InvoiceFormModal({ kind, onClose }: { kind: 'sale' | 'purchase';
   const submit = () => {
     if (!resolved.length) return toast('أضف صنفاً واحداً على الأقل', 'err');
     if (!partnerId) return toast('اختر الجهة', 'err');
+    // A sale cannot go past what the branch holds. The quantity used to be typed
+    // freely: the stock was clamped to zero silently while the invoice kept the
+    // number, so an invoice for 999 units went out against 35 in stock and the
+    // movement log recorded -999 units that were never there.
+    if (kind === 'sale') {
+      const short = resolved.find(r => r.qty <= 0 || r.qty > r.stock);
+      if (short) return toast(`الكمية أكبر من المتاح: ${short.name} — المتاح ${num(short.stock)}`, 'err');
+    }
     const cogs = kind === 'sale'
       ? resolved.reduce((sum, r) => {
           const prod = data.products.find((x: any) => x.id === r.productId);
@@ -113,7 +121,7 @@ export function InvoiceFormModal({ kind, onClose }: { kind: 'sale' | 'purchase';
             </select>
           )}
           <input style={{ width: 80 }} type="number" min={1} max={l.stock} value={l.qty}
-            onChange={e => setLine(i, { qty: Number(e.target.value) || 0 })} />
+            onChange={e => setLine(i, { qty: kind === 'sale' ? Math.min(Number(e.target.value) || 0, l.stock) : (Number(e.target.value) || 0) })} />
           <span className="mono" style={{ width: 90, textAlign: 'end' }}>{num(l.qty * l.price)}</span>
           <Button size="sm" variant="danger" onClick={() => setLines(ls => ls.filter((_, li) => li !== i))}>✕</Button>
         </div>
