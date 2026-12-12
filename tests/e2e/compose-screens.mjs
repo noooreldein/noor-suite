@@ -37,6 +37,8 @@ await ins[0].type(EMAIL);
 await ins[1].type(PASS);
 await page.click('button.onb-cta');
 console.log(`signed up as ${EMAIL}`);
+// leave the login for the next step (the cross-company audit signs in as this user)
+try { (await import('node:fs')).writeFileSync('/tmp/screens-user.txt', `${EMAIL}\n${PASS}\n`); } catch { /* not fatal */ }
 
 // first-run setup with the demo seed, so the screens have rows to show
 await page.waitForFunction(() => document.body.innerText.includes('إعداد نظام إدارة الأعمال') || document.body.innerText.includes('Business Suite Setup'), { timeout: 90000, polling: 500 });

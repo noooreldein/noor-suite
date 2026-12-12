@@ -68,6 +68,13 @@ jobs:
           npm i --no-save --silent puppeteer-core@23
           node tests/e2e/compose-screens.mjs http://localhost:8080
 
+      - name: One company cannot touch another's rows
+        # Every table that carries an org_id, read and written from the wrong
+        # company: a leak here ends the product, so it is checked on every run.
+        run: |
+          set -eu
+          node tests/e2e/cross-company.mjs http://localhost:8080
+
       - name: The file door — upload, read back, and the refusals
         working-directory: deploy
         run: |
