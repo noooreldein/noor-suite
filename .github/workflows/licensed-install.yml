@@ -19,7 +19,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: licensed-install
+  # per branch: two branches pushing at once used to cancel each other's runs,
+  # so a branch could never get a full result while another was active
+  group: licensed-install-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

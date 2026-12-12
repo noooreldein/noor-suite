@@ -19,7 +19,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: compose-smoke
+  # per branch: two branches pushing at once used to cancel each other's runs,
+  # so a branch could never get a full result while another was active
+  group: compose-smoke-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
