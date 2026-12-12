@@ -46,6 +46,9 @@ export async function loadAll(): Promise<DBData | null> {
   for (const c of COLLS) {
     const ported = PORTED[c];
     const cap = LOAD_LIMITS[c];
+    // purchase orders: the table and the trigger are in place, but the read
+    // switch stays off until the page is proven to render from it — the probe
+    // order did not appear, and an unproven switch is not a slice
     if (c === 'stockMoves') {
       out[c] = await loadStockMoves(cap ?? 300);
       continue;
@@ -315,6 +318,45 @@ export async function loadInvoicesWindow(cap: number, offset = 0): Promise<any[]
  *  keeps a window in memory; the list asks for the next page when it needs it. */
 export async function invoicesPage(offset: number, limit = 100): Promise<any[]> {
   return loadInvoicesWindow(limit, offset);
+}
+
+/** Purchase orders as the app knows them: header plus lines, two queries. */
+export async function loadPurchaseOrders(): Promise<any[]> {
+  const { data: docs, error } = await sb.from('ns_purchase_order_docs')
+    .select('*')
+    .order('ordered_on', { ascending: false })
+    .limit(1000);
+  if (error || !docs || !docs.length) return [];
+  const ids = docs.map((d: any) => d.id);
+  const { data: lines } = await sb.from('ns_purchase_order_lines').select('*').in('order_id', ids).order('position');
+  const byOrder = new Map<string, any[]>();
+  for (const l of lines ?? []) {
+    const list = byOrder.get(l.order_id) ?? [];
+    list.push(l);
+    byOrder.set(l.order_id, list);
+  }
+  return docs.map((d: any) => ({
+    id: d.id,
+    number: d.order_no ?? undefined,
+    supplierId: d.supplier_id ?? undefined,
+    status: d.status ?? undefined,
+    date: d.ordered_on ?? '',
+    expectedDate: d.expected_on ?? undefined,
+    total: Number(d.total ?? 0),
+    notes: d.notes ?? undefined,
+    approvedBy: d.approved_by ?? undefined,
+    items: (byOrder.get(d.id) ?? []).map((l: any) => ({
+      productId: l.product_id ?? undefined,
+      name: l.name ?? '',
+      qty: Number(l.qty ?? 0),
+      cost: Number(l.cost ?? 0),
+      unit: l.unit ?? undefined,
+      factor: l.factor === null ? undefined : Number(l.factor),
+      baseQty: l.base_qty === null ? undefined : Number(l.base_qty),
+    })),
+    rowId: d.id,
+    orgId: d.org_id ?? null,
+  }));
 }
 
 /** The movement history as the app knows it: newest first, bounded, from the
