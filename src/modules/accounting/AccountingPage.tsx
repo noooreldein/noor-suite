@@ -10,6 +10,7 @@ import { StatCard } from '../../components/ui/StatCard';
 import { Modal } from '../../components/ui/Modal';
 import { num, money, pluralAr } from '../../lib/format';
 import { DateField } from '../../components/ui/DateField';
+import { vatDue, vatPositionSentence } from '../../lib/vat';
 import { fmtDate, today } from '../../lib/dates';
 import { download, toCSV } from '../../lib/csv';
 import { printHTML } from '../../lib/print';
@@ -20,7 +21,7 @@ import type { Role } from '../../lib/permissions';
 import {
   Account, AccountType, Journal, JLine,
   DEFAULT_COA, TYPE_LABEL, CODES, CASH_CODES,
-  trialBalance, incomeStatement, balanceSheet, incomeStatementFromMv, balanceSheetFromMv, closingEntry, isBalanced, expenseLines, byEntryDate,
+  trialBalance, incomeStatement, balanceSheet, incomeStatementFromMv, balanceSheetFromMv, closingEntry, isBalanced, expenseLines, byEntryDate, movements,
 } from '../../lib/accounting';
 
 type Tab = 'journal' | 'accounts' | 'trial' | 'income' | 'balance' | 'reconcile';
@@ -156,6 +157,15 @@ export function AccountingPage() {
 
   const periodLabel = from || to ? `${from || '…'} ← ${to || '…'}` : 'كل الفترات';
 
+  // What is owed to the tax authority for the period, in one line. A number nobody can
+  // see is a number nobody checks, and a negative here is a credit carried forward —
+  // in Egypt a refund is rare and a carry-forward is the ordinary case, so the screen
+  // never says «مسترد».
+  const vat = useMemo(
+    () => vatDue(remoteMv ?? movements(data.journals as Journal[], from || undefined, to || undefined)),
+    [remoteMv, data.journals, from, to]);
+  const vatPos = vatPositionSentence(vat);
+
   // A figure a screen prints has to be a figure the books can carry. Cash and bank
   // cannot be negative — a business can owe money, it cannot hand out cash it does
   // not hold — so when one is, the page says the ledger is missing a posting and
@@ -261,6 +271,18 @@ export function AccountingPage() {
         <StatCard label="إجمالي الأصول" value={money(bs.totalAssets)}
           sub={`الخصوم + حقوق الملكية ${money(bs.totalL + bs.totalE)}`}
           tone={bs.totalAssets < -0.005 ? 'red' : undefined} />
+      </div>
+
+      <div className="card" style={{ padding: '10px 14px', marginBottom: 12, display: 'flex', gap: 18, flexWrap: 'wrap', alignItems: 'baseline' }}>
+        <b style={{ fontSize: 'var(--t-sm)' }}>ض.ق.م للفترة</b>
+        <span className="mono" style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>مخرجات {money(vat.output)}</span>
+        <span className="mono" style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>− مدخلات {money(vat.input)}</span>
+        <b className="mono" style={{ color: vatPos.tone === 'carry' ? 'var(--ok-ink)' : 'var(--ink)' }}>{vatPos.text}</b>
+        {vat.output === 0 && vat.input === 0 && (
+          <span style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>
+            مفيش حركة على حسابات الضريبة في الفترة — القيود لسه بتسجّل الإجمالي بدون فصل الضريبة
+          </span>
+        )}
       </div>
 
       <div className="toolbar">

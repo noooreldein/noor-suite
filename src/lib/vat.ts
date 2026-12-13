@@ -82,3 +82,15 @@ export function vatDue(mv: Map<string, { debit: number; credit: number }>): { ou
   const input = Math.round((inp.debit - inp.credit) * 100) / 100;
   return { output, input, due: Math.round((output - input) * 100) / 100 };
 }
+
+/** How the period's VAT position is worded on screen.
+ *
+ * A negative is a credit carried forward, never a refund: in Egypt a refund is the rare
+ * case and a carry-forward is the ordinary one, so the screen never says «مسترد». The
+ * sentence lives here rather than in the component so a test can hold it to that.
+ */
+export function vatPositionSentence(v: { output: number; input: number; due: number }): { text: string; tone: 'due' | 'carry' | 'nil' } {
+  if (v.due > CENT) return { text: `مستحق للمصلحة ${v.due.toFixed(2)}`, tone: 'due' };
+  if (v.due < -CENT) return { text: `رصيد دائن مرحّل ${Math.abs(v.due).toFixed(2)} — يترحّل للفترة القادمة`, tone: 'carry' };
+  return { text: 'الرصيد صفر', tone: 'nil' };
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { vatOf, fromNet, fromGross, saleVatLines, purchaseVatLines, vatDue } from './vat';
+import { vatOf, fromNet, fromGross, saleVatLines, purchaseVatLines, vatDue, vatPositionSentence } from './vat';
 import { CODES, isBalanced } from './accounting';
 
 describe('the three figures of a document', () => {
@@ -72,5 +72,19 @@ describe('what is owed to the authority', () => {
       [CODES.INPUT_VAT, { debit: 250, credit: 0 }],
     ]);
     expect(vatDue(mv).due).toBe(-150);
+  });
+});
+
+describe('the wording of the position', () => {
+  it('says what is due when there is something due', () => {
+    expect(vatPositionSentence({ output: 1400, input: 560, due: 840 })).toEqual({ text: 'مستحق للمصلحة 840.00', tone: 'due' });
+  });
+
+  it('calls a negative a credit carried forward, and never a refund', () => {
+    const s = vatPositionSentence({ output: 100, input: 250, due: -150 });
+    expect(s.tone).toBe('carry');
+    expect(s.text).toContain('رصيد دائن مرحّل');
+    expect(s.text).not.toContain('مسترد');
+    expect(s.text).not.toContain('استرداد');
   });
 });
