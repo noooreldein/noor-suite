@@ -8,7 +8,7 @@ import { Badge } from '../../components/ui/Badge';
 import { Table } from '../../components/ui/Table';
 import { StatCard } from '../../components/ui/StatCard';
 import { Modal } from '../../components/ui/Modal';
-import { num, money, pluralAr, CURRENCY, moneyC } from '../../lib/format';
+import { num, money, pluralAr, CURRENCY } from '../../lib/format';
 import { DateField } from '../../components/ui/DateField';
 import { vatDue, vatPositionSentence } from '../../lib/vat';
 import { fmtDate, today } from '../../lib/dates';
@@ -173,9 +173,9 @@ export function AccountingPage() {
   const booksIssue = useMemo(() => {
     const parts: string[] = [];
     for (const r of tb.rows) {
-      if (CASH_CODES.includes(r.code) && r.closing < -0.005) parts.push(`${r.name} (${r.code}) رصيده ${money(r.closing)}`);
+      if (CASH_CODES.includes(r.code) && r.closing < -0.005) parts.push(`${r.name} (${r.code}) رصيده ${money(r.closing, CURRENCY)}`);
     }
-    if (bs.totalAssets < -0.005) parts.push(`إجمالي الأصول ${money(bs.totalAssets)}`);
+    if (bs.totalAssets < -0.005) parts.push(`إجمالي الأصول ${money(bs.totalAssets, CURRENCY)}`);
     if (!parts.length) return null;
     return `${parts.join(' · ')} — الرصيد ده جاي من قيود فعلية، ومعناه إن دفتر الأستاذ ناقصه قيد افتتاحي أو تحصيل مش مسجّل. الأرقام مش هتتصلح بإخفائها.`;
   }, [tb, bs]);
@@ -245,7 +245,7 @@ export function AccountingPage() {
     if (!lines.length) return toast('لا توجد أرصدة إيرادات/مصروفات لإغلاقها في الفترة', 'err');
     if (!isBalanced(lines)) return toast('تعذر موازنة قيد الإغلاق', 'err');
     add('journals', { date: to || today(), note: `قيد إغلاق الفترة ${from || 'البداية'} ← ${to || today()}`, source: 'closing', lines });
-    toast(`تم إغلاق الفترة — صافي الربح ${money(pl.net)} ${cur} رُحّل لأرباح مرحلة ✓`);
+    toast(`تم إغلاق الفترة — صافي الربح ${money(pl.net, CURRENCY)} ${cur} رُحّل لأرباح مرحلة ✓`);
     setCloseForm(false);
   };
 
@@ -265,18 +265,18 @@ export function AccountingPage() {
         {/* Colour marks a problem and nothing else. Zero revenue is the problem of
             this period, so it is the one thing coloured; an expense is an ordinary
             cost and stays in ink. */}
-        <StatCard label="الإيرادات (الفترة)" value={money(pl.totalRev)} sub={periodLabel} tone={pl.totalRev > 0.005 ? undefined : 'amber'} unit={CURRENCY} />
-        <StatCard label="المصروفات (الفترة)" value={money(pl.totalExp)} unit={CURRENCY} />
-        <StatCard label="صافي الربح" value={money(pl.net)} tone={pl.net < -0.005 ? 'red' : undefined} unit={CURRENCY} />
-        <StatCard label="إجمالي الأصول" value={money(bs.totalAssets)}
-          sub={`الخصوم + حقوق الملكية ${moneyC(bs.totalL + bs.totalE)}`}
+        <StatCard label="الإيرادات (الفترة)" value={money(pl.totalRev, null)} sub={periodLabel} tone={pl.totalRev > 0.005 ? undefined : 'amber'} unit={CURRENCY} />
+        <StatCard label="المصروفات (الفترة)" value={money(pl.totalExp, null)} unit={CURRENCY} />
+        <StatCard label="صافي الربح" value={money(pl.net, null)} tone={pl.net < -0.005 ? 'red' : undefined} unit={CURRENCY} />
+        <StatCard label="إجمالي الأصول" value={money(bs.totalAssets, null)}
+          sub={`الخصوم + حقوق الملكية ${money(bs.totalL + bs.totalE, CURRENCY)}`}
           tone={bs.totalAssets < -0.005 ? 'red' : undefined} unit={CURRENCY} />
       </div>
 
       <div className="card vat-strip" style={{ padding: '10px 14px', marginBottom: 12 }}>
         <b style={{ fontSize: 'var(--t-sm)' }}>ض.ق.م للفترة</b>
-        <span className="mono" style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>مخرجات {moneyC(vat.output)}</span>
-        <span className="mono" style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>− مدخلات {moneyC(vat.input)}</span>
+        <span className="mono" style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>مخرجات {money(vat.output, CURRENCY)}</span>
+        <span className="mono" style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>− مدخلات {money(vat.input, CURRENCY)}</span>
         <b className="mono" style={{ color: vatPos.tone === 'carry' ? 'var(--ok-ink)' : 'var(--ink)' }}>{vatPos.text}</b>
         {vat.output === 0 && vat.input === 0 && (
           <span style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>
@@ -303,16 +303,16 @@ export function AccountingPage() {
             <Button variant="outline" size="sm" onClick={() => setCloseForm(true)}>قيد إغلاق الفترة</Button>
             <Button variant="outline" size="sm" onClick={() => {
               if (tab === 'trial') printStatement(`ميزان المراجعة (${from || 'البداية'} — ${to || 'الآن'})`,
-                `<table><tbody>${tb.rows.map(r => `<tr><td>${r.code}</td><td>${r.name}</td><td>${money(r.debit)}</td><td>${money(r.credit)}</td><td>${money(r.closing)}</td></tr>`).join('')}
-                <tr class="tot"><td colspan="2">الإجمالي</td><td>${money(tb.totals.debit)}</td><td>${money(tb.totals.credit)}</td><td></td></tr></tbody></table>`);
+                `<table><tbody>${tb.rows.map(r => `<tr><td>${r.code}</td><td>${r.name}</td><td>${money(r.debit, CURRENCY)}</td><td>${money(r.credit, CURRENCY)}</td><td>${money(r.closing, CURRENCY)}</td></tr>`).join('')}
+                <tr class="tot"><td colspan="2">الإجمالي</td><td>${money(tb.totals.debit, CURRENCY)}</td><td>${money(tb.totals.credit, CURRENCY)}</td><td></td></tr></tbody></table>`);
               if (tab === 'income') printStatement(`قائمة الدخل (${from || 'البداية'} — ${to || 'الآن'})`,
-                `<h3>الإيرادات</h3><table><tbody>${pl.revenues.map(r => `<tr><td>${r.name}</td><td>${money(r.amount)}</td></tr>`).join('')}</tbody></table>
-                 <h3>المصروفات</h3><table><tbody>${pl.expenses.map(r => `<tr><td>${r.name}</td><td>${money(r.amount)}</td></tr>`).join('')}</tbody></table>
-                 <div class="tot"><span>صافي الربح</span><span>${money(pl.net)} ${cur}</span></div>`);
+                `<h3>الإيرادات</h3><table><tbody>${pl.revenues.map(r => `<tr><td>${r.name}</td><td>${money(r.amount, CURRENCY)}</td></tr>`).join('')}</tbody></table>
+                 <h3>المصروفات</h3><table><tbody>${pl.expenses.map(r => `<tr><td>${r.name}</td><td>${money(r.amount, CURRENCY)}</td></tr>`).join('')}</tbody></table>
+                 <div class="tot"><span>صافي الربح</span><span>${money(pl.net, CURRENCY)} ${cur}</span></div>`);
               if (tab === 'balance') printStatement(`الميزانية العمومية (${to || 'الآن'})`,
-                `<h3>الأصول</h3><table><tbody>${bs.assets.map(r => `<tr><td>${r.name}</td><td>${money(r.amount)}</td></tr>`).join('')}<tr class="tot"><td>إجمالي الأصول</td><td>${money(bs.totalAssets)}</td></tr></tbody></table>
-                 <h3>الخصوم</h3><table><tbody>${bs.liabilities.map(r => `<tr><td>${r.name}</td><td>${money(r.amount)}</td></tr>`).join('')}</tbody></table>
-                 <h3>حقوق الملكية</h3><table><tbody>${bs.equity.map(r => `<tr><td>${r.name}</td><td>${money(r.amount)}</td></tr>`).join('')}<tr class="tot"><td>إجمالي الخصوم وحقوق الملكية</td><td>${money(bs.totalL + bs.totalE)}</td></tr></tbody></table>`);
+                `<h3>الأصول</h3><table><tbody>${bs.assets.map(r => `<tr><td>${r.name}</td><td>${money(r.amount, CURRENCY)}</td></tr>`).join('')}<tr class="tot"><td>إجمالي الأصول</td><td>${money(bs.totalAssets, CURRENCY)}</td></tr></tbody></table>
+                 <h3>الخصوم</h3><table><tbody>${bs.liabilities.map(r => `<tr><td>${r.name}</td><td>${money(r.amount, CURRENCY)}</td></tr>`).join('')}</tbody></table>
+                 <h3>حقوق الملكية</h3><table><tbody>${bs.equity.map(r => `<tr><td>${r.name}</td><td>${money(r.amount, CURRENCY)}</td></tr>`).join('')}<tr class="tot"><td>إجمالي الخصوم وحقوق الملكية</td><td>${money(bs.totalL + bs.totalE, CURRENCY)}</td></tr></tbody></table>`);
             }}>طباعة / PDF</Button>
           </>}
         </div>
@@ -345,15 +345,15 @@ export function AccountingPage() {
                   <span key="d" className="mono">{fmtDate(j.date)}</span>,
                   <Badge key="s" tone={j.source === 'manual' ? 'primary' : j.source === 'closing' ? 'amber' : 'gray'}>{SOURCE_LABEL[j.source] ?? j.source}</Badge>,
                   <span key="n">{j.note}{j.ref ? <span className="muted" style={{ fontSize: 'var(--t-xs)' }}> #{String(j.ref).slice(-6)}</span> : null}
-                    {docValue(j.ref) ? <span className="muted" style={{ fontSize: 'var(--t-xs)' }}> · قيمة الفاتورة {money(docValue(j.ref)!)}</span> : null}
+                    {docValue(j.ref) ? <span className="muted" style={{ fontSize: 'var(--t-xs)' }}> · قيمة الفاتورة {money(docValue(j.ref)!, CURRENCY)}</span> : null}
                   </span>,
                   <span key="dr" style={{ fontSize: 'var(--t-xs)' }}>
-                    {debits.map((l, i) => <div key={i}>{acctName(l.code)} <b className="mono">{money(l.debit)}</b></div>)}
+                    {debits.map((l, i) => <div key={i}>{acctName(l.code)} <b className="mono">{money(l.debit, CURRENCY)}</b></div>)}
                   </span>,
                   <span key="cr" style={{ fontSize: 'var(--t-xs)' }}>
-                    {credits.map((l, i) => <div key={i}>{acctName(l.code)} <b className="mono">{money(l.credit)}</b></div>)}
+                    {credits.map((l, i) => <div key={i}>{acctName(l.code)} <b className="mono">{money(l.credit, CURRENCY)}</b></div>)}
                   </span>,
-                  <span key="t" className="mono" style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>{money(j.lines.reduce((s, l) => s + (l.debit || 0), 0))}</span>,
+                  <span key="t" className="mono" style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>{money(j.lines.reduce((s, l) => s + (l.debit || 0), 0), CURRENCY)}</span>,
                 ];
               }}
               empty="لا توجد قيود بعد — تُسجَّل القيود تلقائياً مع كل عملية بيع أو شراء أو مرتجع" />
@@ -364,11 +364,11 @@ export function AccountingPage() {
               return (
                 <div className="row" style={{ justifyContent: 'space-between', padding: '12px 16px', fontWeight: 700, borderTop: '1px solid var(--line)' }}>
                   <span>إجمالي مدين القيود المعروضة</span>
-                  <span className="mono">{money(dr)}</span>
+                  <span className="mono">{money(dr, CURRENCY)}</span>
                   <span>إجمالي دائنها</span>
-                  <span className="mono">{money(cr)}</span>
+                  <span className="mono">{money(cr, CURRENCY)}</span>
                   <span style={{ color: Math.abs(gap) < 0.01 ? 'var(--ok-ink)' : 'var(--bad-ink)', fontSize: 'var(--t-xs)', fontWeight: 600 }}>
-                    {Math.abs(gap) < 0.01 ? 'الطرفان متساويان ✓' : `فرق ${money(gap)} — القيود مش متوازنة`}
+                    {Math.abs(gap) < 0.01 ? 'الطرفان متساويان ✓' : `فرق ${money(gap, CURRENCY)} — القيود مش متوازنة`}
                   </span>
                 </div>
               );
@@ -388,8 +388,8 @@ export function AccountingPage() {
                   <span key="c" className="mono"><b>{a.code}</b></span>,
                   a.isGroup ? <b key="n" style={{ color: 'var(--primary)' }}>{a.name}</b> : <span key="n">{a.name}</span>,
                   <Badge key="t" tone="primary">{TYPE_LABEL[a.type as AccountType] ?? a.type}</Badge>,
-                  <span key="o" className="mono">{a.opening ? money(a.opening) : '—'}</span>,
-                  <b key="b" className="mono">{a.isGroup ? '—' : money(row?.closing ?? 0)}</b>,
+                  <span key="o" className="mono">{a.opening ? money(a.opening, CURRENCY) : '—'}</span>,
+                  <b key="b" className="mono">{a.isGroup ? '—' : money(row?.closing ?? 0, CURRENCY)}</b>,
                   a.isGroup ? <span key="x" /> : <span key="x" className="row" style={{ gap: 6 }}>
                     <Button size="sm" variant="outline" onClick={() => setAcctForm(a)}>تعديل</Button>
                     {canDelete && <Button size="sm" variant="danger" onClick={() => { remove('accounts', a.id); toast('تم حذف الحساب'); }}>حذف</Button>}
@@ -412,16 +412,16 @@ export function AccountingPage() {
               render={r => [
                 <span key="c" className="mono">{r.code}</span>,
                 <span key="n">{r.name}</span>,
-                <span key="o" className="mono">{r.opening ? money(r.opening) : '—'}</span>,
-                <span key="d" className="mono" style={{ color: 'var(--bad)' }}>{r.debit ? money(r.debit) : '—'}</span>,
-                <span key="cr" className="mono" style={{ color: 'var(--ok)' }}>{r.credit ? money(r.credit) : '—'}</span>,
-                <b key="b" className="mono">{money(r.closing)}</b>,
+                <span key="o" className="mono">{r.opening ? money(r.opening, CURRENCY) : '—'}</span>,
+                <span key="d" className="mono" style={{ color: 'var(--bad)' }}>{r.debit ? money(r.debit, CURRENCY) : '—'}</span>,
+                <span key="cr" className="mono" style={{ color: 'var(--ok)' }}>{r.credit ? money(r.credit, CURRENCY) : '—'}</span>,
+                <b key="b" className="mono">{money(r.closing, CURRENCY)}</b>,
               ]} />
             <div className="row" style={{ justifyContent: 'space-between', padding: '14px 16px', fontWeight: 700 }}>
               <span>الإجمالي</span>
-              <span className="mono" style={{ color: 'var(--bad)' }}>مدين {money(tb.totals.debit)}</span>
-              <span className="mono" style={{ color: 'var(--ok)' }}>دائن {money(tb.totals.credit)}</span>
-              <span className="mono">صافي {money(tb.totals.closing)}</span>
+              <span className="mono" style={{ color: 'var(--bad)' }}>مدين {money(tb.totals.debit, CURRENCY)}</span>
+              <span className="mono" style={{ color: 'var(--ok)' }}>دائن {money(tb.totals.credit, CURRENCY)}</span>
+              <span className="mono">صافي {money(tb.totals.closing, CURRENCY)}</span>
             </div>
           </div>
         </div>
@@ -433,7 +433,7 @@ export function AccountingPage() {
             <div className="card-head"><h3>الإيرادات</h3></div>
             <div className="card-body" style={{ padding: 0 }}>
               <Table widths={['', '120px']} cols={['الحساب', 'المبلغ']} rows={pl.revenues}
-                render={r => [<span key="n">{r.name}</span>, <b key="a" className="mono" style={{ color: 'var(--ok)' }}>{money(r.amount)}</b>]}
+                render={r => [<span key="n">{r.name}</span>, <b key="a" className="mono" style={{ color: 'var(--ok)' }}>{money(r.amount, CURRENCY)}</b>]}
                 empty="لا إيرادات في الفترة" />
             </div>
           </div>
@@ -441,14 +441,14 @@ export function AccountingPage() {
             <div className="card-head"><h3>المصروفات</h3></div>
             <div className="card-body" style={{ padding: 0 }}>
               <Table widths={['', '120px']} cols={['الحساب', 'المبلغ']} rows={pl.expenses}
-                render={r => [<span key="n">{r.name}</span>, <b key="a" className="mono" style={{ color: 'var(--bad)' }}>{money(r.amount)}</b>]}
+                render={r => [<span key="n">{r.name}</span>, <b key="a" className="mono" style={{ color: 'var(--bad)' }}>{money(r.amount, CURRENCY)}</b>]}
                 empty="لا مصروفات في الفترة" />
             </div>
           </div>
           <div className="card" style={{ gridColumn: '1 / -1' }}>
             <div className="row" style={{ justifyContent: 'space-between', padding: '16px 20px', fontSize: 'var(--t-md)', fontWeight: 800 }}>
               <span>صافي الربح للفترة {from || to ? `(${from || '…'} — ${to || '…'})` : ''}</span>
-              <span className="mono" style={{ color: pl.net >= 0 ? 'var(--ok)' : 'var(--bad)' }}>{money(pl.net)} {cur}</span>
+              <span className="mono" style={{ color: pl.net >= 0 ? 'var(--ok)' : 'var(--bad)' }}>{money(pl.net, CURRENCY)} {cur}</span>
             </div>
           </div>
         </div>
@@ -462,10 +462,10 @@ export function AccountingPage() {
             <div className="card-head"><h3>الأصول</h3></div>
             <div className="card-body" style={{ padding: 0 }}>
               <Table widths={['', '120px']} cols={['الحساب', 'الرصيد']} rows={bs.assets}
-                render={r => [<span key="n">{r.name}</span>, <b key="a" className="mono">{money(r.amount)}</b>]} empty="لا أصول مسجلة" />
+                render={r => [<span key="n">{r.name}</span>, <b key="a" className="mono">{money(r.amount, CURRENCY)}</b>]} empty="لا أصول مسجلة" />
             </div>
             <div className="row" style={{ justifyContent: 'space-between', padding: 14, fontWeight: 700, borderTop: '1px solid var(--line)' }}>
-              <span>إجمالي الأصول</span><span className="mono">{money(bs.totalAssets)}</span>
+              <span>إجمالي الأصول</span><span className="mono">{money(bs.totalAssets, CURRENCY)}</span>
             </div>
           </div>
           <div className="card">
@@ -473,17 +473,17 @@ export function AccountingPage() {
             <div className="card-body" style={{ padding: 0 }}>
               {bs.liabilities.length > 0 && <>
                 <div style={{ padding: '10px 14px 0', fontWeight: 700, color: 'var(--soft)', fontSize: 'var(--t-xs)' }}>الخصوم</div>
-                <Table widths={['', '120px']} cols={['الحساب', 'الرصيد']} rows={bs.liabilities} render={r => [<span key="n">{r.name}</span>, <b key="a" className="mono">{money(r.amount)}</b>]} />
+                <Table widths={['', '120px']} cols={['الحساب', 'الرصيد']} rows={bs.liabilities} render={r => [<span key="n">{r.name}</span>, <b key="a" className="mono">{money(r.amount, CURRENCY)}</b>]} />
               </>}
               <div style={{ padding: '10px 14px 0', fontWeight: 700, color: 'var(--soft)', fontSize: 'var(--t-xs)' }}>حقوق الملكية</div>
-              <Table widths={['', '120px']} cols={['الحساب', 'الرصيد']} rows={bs.equity} render={r => [<span key="n">{r.name}</span>, <b key="a" className="mono">{money(r.amount)}</b>]} empty="—" />
+              <Table widths={['', '120px']} cols={['الحساب', 'الرصيد']} rows={bs.equity} render={r => [<span key="n">{r.name}</span>, <b key="a" className="mono">{money(r.amount, CURRENCY)}</b>]} empty="—" />
             </div>
             <div className="row" style={{ justifyContent: 'space-between', padding: 14, fontWeight: 700, borderTop: '1px solid var(--line)' }}>
-              <span>إجمالي الخصوم وحقوق الملكية</span><span className="mono">{money(bs.totalL + bs.totalE)}</span>
+              <span>إجمالي الخصوم وحقوق الملكية</span><span className="mono">{money(bs.totalL + bs.totalE, CURRENCY)}</span>
             </div>
             {Math.abs(bs.diff) > 0.01 && (
               <div style={{ padding: '0 14px 12px', fontSize: 'var(--t-xs)', color: 'var(--warn)' }}>
-                فرق غير مطبوع بمقدار {money(bs.diff)} — راجع القيود غير المتوازنة أو الأرصدة الافتتاحية
+                فرق غير مطبوع بمقدار {money(bs.diff, CURRENCY)} — راجع القيود غير المتوازنة أو الأرصدة الافتتاحية
               </div>
             )}
           </div>
@@ -526,7 +526,7 @@ export function AccountingPage() {
           <div className="row" style={{ justifyContent: 'space-between', marginTop: 10 }}>
             <Button size="sm" variant="outline" onClick={() => setForm({ ...form, lines: [...form.lines, { code: '1101', debit: 0, credit: 0 }] })}>+ سطر</Button>
             <div className="mono" style={{ fontWeight: 700 }}>
-              مدين {money(form.lines.reduce((s, l) => s + l.debit, 0))} / دائن {money(form.lines.reduce((s, l) => s + l.credit, 0))}
+              مدين {money(form.lines.reduce((s, l) => s + l.debit, 0), CURRENCY)} / دائن {money(form.lines.reduce((s, l) => s + l.credit, 0), CURRENCY)}
               {isBalanced(form.lines.filter(l => l.debit > 0 || l.credit > 0)) && <span style={{ color: 'var(--ok)' }}> ✓ متوازن</span>}
             </div>
           </div>
@@ -601,7 +601,7 @@ export function AccountingPage() {
           </p>
           <div className="row" style={{ justifyContent: 'space-between' }}>
             <span>صافي الربح المرحّل</span>
-            <b className="mono" style={{ color: pl.net >= 0 ? 'var(--ok)' : 'var(--bad)' }}>{money(pl.net)} {cur}</b>
+            <b className="mono" style={{ color: pl.net >= 0 ? 'var(--ok)' : 'var(--bad)' }}>{money(pl.net, CURRENCY)} {cur}</b>
           </div>
           <div className="row" style={{ justifyContent: 'flex-end', marginTop: 14 }}>
             <Button variant="outline" onClick={() => setCloseForm(false)}>إلغاء</Button>

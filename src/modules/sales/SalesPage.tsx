@@ -9,7 +9,7 @@ import { SearchBox } from '../../components/ui/SearchBox';
 import { Table } from '../../components/ui/Table';
 import { Tabs } from '../../components/ui/Tabs';
 import { StatCard } from '../../components/ui/StatCard';
-import { money, num, CURRENCY, moneyC } from '../../lib/format';
+import { money, num, CURRENCY } from '../../lib/format';
 import { shortId } from '../../lib/id';
 import { enqueue, markAttempt, removeQueued, loadQueue, isStuck, MAX_ATTEMPTS, type QueuedStockDoc } from '../../lib/stockQueue';
 import { download, toCSV } from '../../lib/csv';
@@ -112,9 +112,9 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
       '',
       ...inv.items.map((it: any) => `- ${it.name} × ${it.qty} = ${num(it.qty * it.price)}`),
       '',
-      `الإجمالي قبل الضريبة: ${money(fig.net)}`,
-      `الضريبة (${st?.vatRate ?? 0}%): ${money(fig.vat)}`,
-      `*الإجمالي: ${money(fig.total)} ${st?.currency ?? ''}*`,
+      `الإجمالي قبل الضريبة: ${money(fig.net, CURRENCY)}`,
+      `الضريبة (${st?.vatRate ?? 0}%): ${money(fig.vat, CURRENCY)}`,
+      `*الإجمالي: ${money(fig.total, CURRENCY)} ${st?.currency ?? ''}*`,
       inv.status === 'unpaid' ? '\nالحالة: غير مدفوعة — برجاء السداد' : '\nالحالة: مدفوعة ✓',
     ].join('\n');
     const url = p?.phone
@@ -152,12 +152,12 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
         <td style="border:none;padding:4px 0;text-align:left"><b>الحالة:</b> <span style="color:${inv.status === 'paid' ? '#059669' : '#dc2626'};font-weight:700">${inv.status === 'paid' ? 'مدفوعة ✓' : 'غير مدفوعة'}</span></td>
       </tr></table>
       <table><thead><tr><th>م</th><th>الصنف</th><th>الكمية</th><th>سعر الوحدة (شامل الضريبة)</th><th>الإجمالي (شامل الضريبة)</th></tr></thead>
-      <tbody>${inv.items.map((it: any, i: number) => `<tr><td>${i + 1}</td><td>${it.name}</td><td>${it.qty}</td><td>${money(it.price)}</td><td>${money(it.qty * it.price)}</td></tr>`).join('')}</tbody></table>
+      <tbody>${inv.items.map((it: any, i: number) => `<tr><td>${i + 1}</td><td>${it.name}</td><td>${it.qty}</td><td>${money(it.price, CURRENCY)}</td><td>${money(it.qty * it.price, CURRENCY)}</td></tr>`).join('')}</tbody></table>
       <div style="display:flex;justify-content:flex-end;margin-top:16px">
         <table style="width:280px;border:none">
-          <tr><td style="border:none;padding:4px 0">الإجمالي قبل الضريبة (${st?.currency ?? ''})</td><td style="border:none;padding:4px 0;text-align:left" class="mono">${money(fig.net)}</td></tr>
-          <tr><td style="border:none;padding:4px 0">ضريبة (${st?.vatRate ?? 0}%) (${st?.currency ?? ''})</td><td style="border:none;padding:4px 0;text-align:left" class="mono">${money(fig.vat)}</td></tr>
-          <tr style="font-weight:800;font-size: var(--t-md)"><td style="border:none;border-top:2px solid #4f46e5;padding:8px 0;color:#4f46e5">${inv.status === 'paid' ? 'الإجمالي' : 'الإجمالي المستحق'} (${st?.currency ?? ''})</td><td style="border:none;border-top:2px solid #4f46e5;padding:8px 0;text-align:left" class="mono">${money(fig.total)}</td></tr>
+          <tr><td style="border:none;padding:4px 0">الإجمالي قبل الضريبة (${st?.currency ?? ''})</td><td style="border:none;padding:4px 0;text-align:left" class="mono">${money(fig.net, CURRENCY)}</td></tr>
+          <tr><td style="border:none;padding:4px 0">ضريبة (${st?.vatRate ?? 0}%) (${st?.currency ?? ''})</td><td style="border:none;padding:4px 0;text-align:left" class="mono">${money(fig.vat, CURRENCY)}</td></tr>
+          <tr style="font-weight:800;font-size: var(--t-md)"><td style="border:none;border-top:2px solid #4f46e5;padding:8px 0;color:#4f46e5">${inv.status === 'paid' ? 'الإجمالي' : 'الإجمالي المستحق'} (${st?.currency ?? ''})</td><td style="border:none;border-top:2px solid #4f46e5;padding:8px 0;text-align:left" class="mono">${money(fig.total, CURRENCY)}</td></tr>
         </table>
       </div>
       <div style="display:flex;justify-content:space-between;margin-top:48px">
@@ -200,7 +200,7 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
             return (
               <div key={q.id} className="row" style={{ justifyContent: 'space-between', fontSize: 'var(--t-xs)', marginTop: 4 }}>
                 <span>
-                  <b>{moneyC(pay.amount ?? 0)}</b> على فاتورة{' '}
+                  <b>{money(pay.amount ?? 0, CURRENCY)}</b> على فاتورة{' '}
                   <b className="mono">{inv?.no ?? shortId(pay.invoiceId ?? '')}</b>
                   {' — '}{partnerName(data, inv?.partnerId ?? pay.partnerId)}
                 </span>
@@ -214,7 +214,7 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
       )}
 
       <div className="kpis">
-        <StatCard label={kind === 'sale' ? 'إجمالي المبيعات' : 'إجمالي المشتريات'} value={money(sum)} tone="primary" unit={CURRENCY} />
+        <StatCard label={kind === 'sale' ? 'إجمالي المبيعات' : 'إجمالي المشتريات'} value={money(sum, null)} tone="primary" unit={CURRENCY} />
         <StatCard label="عدد الفواتير" value={all.length} />
         {/* the card reads the same function the rows read, and says which number it is:
             «1 غير مدفوعة» while nothing is late, «1 فات ميعادها» when something is. One
@@ -267,7 +267,7 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
               <span key="d" className="mono">{fmtDate(i.date)}</span>,
               <span key="c">{i.items.length}</span>,
             ]),
-            <b key="t" className="mono">{moneyC(i.total)}</b>,
+            <b key="t" className="mono">{money(i.total, CURRENCY)}</b>,
             (() => {
               if (i.kind === 'return') return <Badge key="s" tone="amber">مرتجع</Badge>;
               // paid is where an invoice is supposed to end up, so it is plain ink: colour
@@ -328,7 +328,7 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
               update('invoices', inv.id, { status: st, collected: after });
               toast(saved.duplicate
                 ? 'التحصيل ده كان اتسجل قبل كده — مفيش حاجة اتضاعفت'
-                : rest > 0 ? `تم تسجيل ${money(payment.amount)} — المتبقي ${money(rest)}` : 'تم تسجيل التحصيل — الفاتورة مسددة');
+                : rest > 0 ? `تم تسجيل ${money(payment.amount, CURRENCY)} — المتبقي ${money(rest, CURRENCY)}` : 'تم تسجيل التحصيل — الفاتورة مسددة');
               return { ok: true };
             }}
           />

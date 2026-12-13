@@ -5,7 +5,11 @@ import { invoiceQrContent, receiptQrContent } from './document';
 import { STATUS_LABEL } from './lifecycle';
 import type { EtaxRecord, EtaxSettings } from './types';
 
-const money = (n: number): string => (Number(n) || 0).toLocaleString('en-EG', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+import { money as fmtMoney, CURRENCY } from '../format';
+
+// A printed document names its currency once, on the grand total, and the figures above
+// carry none. Both paths go through the one formatter; neither builds a unit of its own.
+const money = (n: number): string => fmtMoney(Number(n) || 0, null);
 
 export function qrForRecord(record: EtaxRecord, settings?: EtaxSettings): string {
   const id = record.uuid ?? record.contentHash ?? record.serial;
@@ -102,7 +106,7 @@ export function invoiceBodyHtml(record: EtaxRecord, opts: PrintOptions = {}): st
         <tr><td>الخصم</td><td class="n">${money(doc.totalDiscountAmount)}</td></tr>
         <tr><td>الصافي قبل الضريبة</td><td class="n">${money(doc.netAmount)}</td></tr>
         ${taxRows}
-        <tr class="grand"><td>الإجمالي</td><td class="n">${money(doc.totalAmount)} ج.م</td></tr>
+        <tr class="grand"><td>الإجمالي</td><td class="n">${fmtMoney(doc.totalAmount, CURRENCY)}</td></tr>
       </table>
     </div>
 

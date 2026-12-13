@@ -11,7 +11,7 @@ import { Modal } from '../../components/ui/Modal';
 import { Tabs } from '../../components/ui/Tabs';
 import { SearchBox } from '../../components/ui/SearchBox';
 import { Table } from '../../components/ui/Table';
-import { money, num, moneyC } from '../../lib/format';
+import { money, num, CURRENCY } from '../../lib/format';
 import { shortId } from '../../lib/id';
 import { PurchaseOrder } from '../../types/entities';
 
@@ -55,14 +55,14 @@ export function PurchaseOrdersPage() {
     if (limitRow) update('companySettings', limitRow.id, { poApprovalLimit: v });
     else add('companySettings', { poApprovalLimit: v });
     setLimitDraft(null);
-    toast(v > 0 ? `حد الموافقة على المشتريات: ${money(v)}` : 'أوامر الشراء بقت بتمشي بدون موافقة');
+    toast(v > 0 ? `حد الموافقة على المشتريات: ${money(v, CURRENCY)}` : 'أوامر الشراء بقت بتمشي بدون موافقة');
   };
   // draft -> ordered, unless the total is above the limit
   const send = (po: any) => {
     const next = poStatusFor(po.total, limit, 'draft');
     update('purchaseOrders', po.id, { status: next });
     toast(next === PO_APPROVAL_STATUS
-      ? `الأمر فوق حد الموافقة (${money(limit)}) — راح للمدير للموافقة`
+      ? `الأمر فوق حد الموافقة (${money(limit, CURRENCY)}) — راح للمدير للموافقة`
       : 'تم إرسال الأمر للمورد');
   };
   const approve = async (po: any) => {
@@ -290,7 +290,7 @@ export function PurchaseOrdersPage() {
               {canApprove && <Button onClick={saveLimit}>تطبيق الحد</Button>}
               <div className="muted" style={{ fontSize: 'var(--t-xs)', flex: 1, minWidth: 220 }}>
                 {limit > 0
-                  ? `فوق ${money(limit)} الأمر مايتحولش للمورد غير لما المدير أو المالك يوافق عليه.`
+                  ? `فوق ${money(limit, CURRENCY)} الأمر مايتحولش للمورد غير لما المدير أو المالك يوافق عليه.`
                   : 'الحد مش متحدد: مفيش موافقة مطلوبة على أي أمر شراء. حدّد قيمة فوق الصفر لو عايز موافقة على الأوامر الكبيرة.'}
               </div>
             </div>
@@ -318,7 +318,7 @@ export function PurchaseOrdersPage() {
                   {q.kind === 'receipt' ? 'استلام' : 'مرتجع'} على أمر{' '}
                   <b className="mono">{po?.number ?? shortId(q.orderId)}</b>
                   {po && <> — {data.partners.find((p: any) => p.id === po.supplierId)?.name ?? 'مورد غير معروف'}</>}
-                  {value > 0 && <> · <b>{moneyC(value)}</b></>}
+                  {value > 0 && <> · <b>{money(value, CURRENCY)}</b></>}
                 </span>
                 <span>محاولات: {q.attempts}{isStuck(q) ? ' · متوقف' : ''}</span>
                 <span style={{ color: 'var(--soft)' }}>{q.lastError ?? ''}</span>
@@ -344,7 +344,7 @@ export function PurchaseOrdersPage() {
                 <span key="e" className="mono" style={late ? { color: 'var(--bad)', fontWeight: 700 } : undefined}>
                   {fmtDate(po.expectedDate)}{late ? ' ⚠' : ''}
                 </span>,
-                <b key="t">{money(po.total)}<div className="muted" style={{ fontSize: 'var(--t-xs)', fontWeight: 400 }}>إجمالي الأمر</div></b>,
+                <b key="t">{money(po.total, CURRENCY)}<div className="muted" style={{ fontSize: 'var(--t-xs)', fontWeight: 400 }}>إجمالي الأمر</div></b>,
                 <span key="s">
                   <Badge tone={(STATUS[po.status] ?? STATUS.draft).tone}>{(STATUS[po.status] ?? STATUS.draft).label}</Badge>
                   {/* per line: what was ordered, what arrived, what is still owed — the
@@ -412,7 +412,7 @@ export function PurchaseOrdersPage() {
                   {data.products.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </select>
               </div>
-              {cmpProd && <div><label className="field">سعر التكلفة الحالي</label><b>{money(cmpProd.cost ?? cmpProd.price)}</b></div>}
+              {cmpProd && <div><label className="field">سعر التكلفة الحالي</label><b>{money(cmpProd.cost ?? cmpProd.price, CURRENCY)}</b></div>}
             </div>
             {cmpProduct && (
               comparison.length ? (
@@ -420,8 +420,8 @@ export function PurchaseOrdersPage() {
                   rows={comparison}
                   render={(r, i) => [
                     <b key="s">{r.supplier}</b>,
-                    <b key="l">{money(r.last)}</b>,
-                    <span key="a">{money(r.avg)}</span>,
+                    <b key="l">{money(r.last, CURRENCY)}</b>,
+                    <span key="a">{money(r.avg, CURRENCY)}</span>,
                     <span key="t">{r.times}</span>,
                     <span key="d" className="mono">{r.lastDate}</span>,
                     i === 0 ? <Badge key="b" tone="green">الأقل سعراً ✓</Badge> : <span key="b" />,
@@ -519,7 +519,7 @@ function POFormModal({ id, onClose }: { id: string | null; onClose: () => void }
       </div>
       <div className="row" style={{ justifyContent: 'space-between', margin: '10px 0' }}>
         <Button size="sm" variant="outline" onClick={addLine}>+ صنف</Button>
-        <b>الإجمالي: {money(total)}</b>
+        <b>الإجمالي: {money(total, CURRENCY)}</b>
       </div>
       <div style={{ marginBottom: 10 }}><label className="field">ملاحظات</label><input value={notes} onChange={e => setNotes(e.target.value)} /></div>
 
@@ -548,7 +548,7 @@ function POFormModal({ id, onClose }: { id: string | null; onClose: () => void }
           };
           id ? update('purchaseOrders', id, payload) : add('purchaseOrders', payload);
           toast(payload.status === PO_APPROVAL_STATUS
-            ? `الأمر فوق حد الموافقة (${money(limit)}) — محتاج موافقة المدير قبل ما يروح للمورد`
+            ? `الأمر فوق حد الموافقة (${money(limit, CURRENCY)}) — محتاج موافقة المدير قبل ما يروح للمورد`
             : 'تم حفظ أمر الشراء ✓');
           onClose();
         }}>حفظ</Button>

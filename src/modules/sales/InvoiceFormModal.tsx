@@ -3,7 +3,7 @@ import { useStore } from '../../store/AppStore';
 import { nextInvoiceNo } from '../../lib/invoiceNumber';
 import { Modal } from '../../components/ui/Modal';
 import { Button } from '../../components/ui/Button';
-import { money, num } from '../../lib/format';
+import { money, num, CURRENCY } from '../../lib/format';
 import { today } from '../../lib/dates';
 import { saleVatLines, purchaseVatLines, fromGross } from '../../lib/vat';
 import { total as calcTotal } from '../../lib/money';
@@ -121,7 +121,7 @@ export function InvoiceFormModal({ kind, onClose }: { kind: 'sale' | 'purchase';
       {resolved.map((l, i) => (
         <div key={i} className="row" style={{ marginTop: 6 }}>
           <select style={{ flex: 2 }} value={l.productId} onChange={e => setLine(i, { productId: e.target.value })}>
-            {products.map((p: any) => <option key={p.id} value={p.id}>{p.name} — {money(kind === 'sale' ? p.price : p.cost)} ج.م</option>)}
+            {products.map((p: any) => <option key={p.id} value={p.id}>{p.name} — {money(kind === 'sale' ? p.price : p.cost, CURRENCY)}</option>)}
           </select>
           {l.hasPack && (
             <select style={{ width: 82 }} value={l.unit} onChange={e => setLine(i, { unit: e.target.value as UnitKey })}>
@@ -138,7 +138,7 @@ export function InvoiceFormModal({ kind, onClose }: { kind: 'sale' | 'purchase';
       <Button size="sm" variant="outline" className="mt" onClick={addLine}>+ صنف</Button>
 
       <div className="row" style={{ justifyContent: 'space-between', marginTop: 16, fontWeight: 700, fontSize: 'var(--t-md)' }}>
-        <span>الإجمالي</span><span className="mono" style={{ color: 'var(--primary)' }}>{money(total)} ج.م</span>
+        <span>الإجمالي</span><span className="mono" style={{ color: 'var(--primary)' }}>{money(total, CURRENCY)}</span>
       </div>
       <div className="modal-actions">
         <select style={{ width: 130 }} value={status} onChange={e => setStatus(e.target.value as any)}>

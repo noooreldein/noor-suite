@@ -13,7 +13,7 @@
  */
 import { useMemo, useState } from 'react';
 import { Button } from '../../components/ui/Button';
-import { money } from '../../lib/format';
+import { money, CURRENCY } from '../../lib/format';
 import { dateOnly } from '../../lib/format';
 import { parseStatementCsv, matchStatement, lineKey, ruleSentence, type MatchOutcome, type StatementLine, type MatchablePayment } from '../../lib/reconcile';
 import { useStore } from '../../store/AppStore';
@@ -86,8 +86,8 @@ export function ReconcilePanel() {
   const describe = (p: MatchablePayment): string => {
     const who = p.partnerName ?? 'عميل غير مسمّى';
     const inv = p.invoiceId ? ` · ${invoiceNo(p.invoiceId)}` : '';
-    const due = p.invoiceTotal != null ? ` · متبقي على الفاتورة ${money(Math.max(0, p.invoiceTotal - (p.invoiceOtherPaid ?? 0)))}` : '';
-    return `تحصيل ${who} بتاريخ ${dateOnly(p.date)} بمبلغ ${money(p.amount)}${inv}${due}`;
+    const due = p.invoiceTotal != null ? ` · متبقي على الفاتورة ${money(Math.max(0, p.invoiceTotal - (p.invoiceOtherPaid ?? 0)), CURRENCY)}` : '';
+    return `تحصيل ${who} بتاريخ ${dateOnly(p.date)} بمبلغ ${money(p.amount, CURRENCY)}${inv}${due}`;
   };
 
   const cell = (line: StatementLine, outcome: MatchOutcome) => {
@@ -140,7 +140,7 @@ export function ReconcilePanel() {
                 return (
                   <tr key={line.id}>
                     <td className="mono" style={{ whiteSpace: 'nowrap' }}>{dateOnly(line.date)}</td>
-                    <td className="mono" style={{ whiteSpace: 'nowrap' }}>{money(line.amount)}</td>
+                    <td className="mono" style={{ whiteSpace: 'nowrap' }}>{money(line.amount, CURRENCY)}</td>
                     <td>{line.description || '—'}</td>
                     <td className="mono" style={{ whiteSpace: 'nowrap' }}>{line.reference || '—'}</td>
                     <td style={{ color: c.tone === 'ok' ? 'var(--ok-ink)' : c.tone === 'warn' ? 'var(--warn-ink)' : 'var(--bad-ink)', fontSize: 'var(--t-xs)' }}>

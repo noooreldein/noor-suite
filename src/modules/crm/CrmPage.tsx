@@ -4,7 +4,7 @@ import { useStore } from '../../store/AppStore';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { StatCard } from '../../components/ui/StatCard';
-import { money, num, pct, CURRENCY, moneyC } from '../../lib/format';
+import { money, num, pct, CURRENCY } from '../../lib/format';
 import { LeadFormModal } from './LeadFormModal';
 import { today } from '../../lib/dates';
 import { Lead } from '../../types/entities';
@@ -45,7 +45,7 @@ export function CrmPage() {
   return (
     <>
       <div className="kpis">
-        <StatCard label="قيمة الفرص المفتوحة" value={money(pipelineValue)} tone="primary" unit={CURRENCY} />
+        <StatCard label="قيمة الفرص المفتوحة" value={money(pipelineValue, null)} tone="primary" unit={CURRENCY} />
         <StatCard label="فرص مغلقة" value={won.length} />
         <StatCard label="نسبة الإغلاق" value={pct(data.leads.length ? won.length / data.leads.length * 100 : 0)} />
       </div>
@@ -86,7 +86,7 @@ export function CrmPage() {
             <div className="card" key={s.key} style={{ background: 'var(--bg)', padding: 12 }}>
               <div className="row" style={{ justifyContent: 'space-between', marginBottom: 10 }}>
                 <b style={{ fontSize: 'var(--t-xs)' }}>{s.label}</b>
-                <Badge tone={s.tone}>{items.length}</Badge>
+                <Badge tone="gray">{items.length}</Badge>
               </div>
               {items.map(l => (
                 <div key={l.id} className="card" style={{ padding: 12, marginBottom: 8 }}>
@@ -94,7 +94,7 @@ export function CrmPage() {
                   <div style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>{l.company ?? '—'}</div>
                   {/* the currency goes first, the way the card reads right to left: with the
                       number first the narrow card pushed «ج.م» past its edge and cut it */}
-                  <div className="mono" style={{ fontSize: 'var(--t-xs)', color: 'var(--primary)', margin: '4px 0' }}>{moneyC(l.value)}</div>
+                  <div className="mono" style={{ fontSize: 'var(--t-xs)', color: 'var(--primary)', margin: '4px 0' }}>{money(l.value, CURRENCY)}</div>
                   <div className="row" style={{ gap: 4 }}>
                     <Button size="sm" variant="outline" onClick={() => move(l.id, -1)}>‹</Button>
                     <Button size="sm" variant="outline" onClick={() => move(l.id, 1)}>›</Button>

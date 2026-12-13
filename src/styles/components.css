@@ -10,7 +10,7 @@
 @media (max-width: 900px) {
   .sidebar { display: none; }
   .sidebar.open { display: flex; width: min(84vw, 300px); box-shadow: var(--shadow-float); }
-  .main-area { margin-inline-end: 0; padding: 0 14px 70px; min-width: 0; }
+  .main-area { margin-inline-end: 0; padding: 0 14px 96px; min-width: 0; }
   .modal { max-width: calc(100vw - 16px); padding: 16px; }
   .card { overflow-x: auto; }
   .card-body { padding: 14px; }
@@ -195,13 +195,19 @@ label.field { font-size: var(--t-xs); font-weight: 600; color: var(--soft); disp
 /* A five-column pipeline at 390px was five 65px columns with unreadable cards. Below the
    width where five fit, the board scrolls sideways with readable columns instead. */
 .kanban { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
+/* the projects board has four stages, the CRM five: same strip, its own column count */
+.kanban.k-4 { grid-template-columns: repeat(4, 1fr); }
 @media (max-width: 900px) {
-  .kanban {
+  .kanban, .kanban.k-4 {
     grid-auto-flow: column;
     grid-auto-columns: 240px;
     grid-template-columns: none;
     overflow-x: auto;
     padding-bottom: 6px;
+    /* the next column shows as a cut-off sliver; a fade tells the eye it continues
+       instead of reading like a column whose text is broken */
+    -webkit-mask-image: linear-gradient(to left, #000 92%, transparent);
+    mask-image: linear-gradient(to left, #000 92%, transparent);
   }
 }
 
@@ -226,3 +232,11 @@ label.field { font-size: var(--t-xs); font-weight: 600; color: var(--soft); disp
   .tbl-scroll th, .tbl-scroll td { padding: 7px 6px; font-size: var(--t-xs); }
   .tbl-scroll th { font-size: 12px; }
 }
+
+/* The menu button floats over the page; the padding above is its height plus room, so the
+   last row of a list can be scrolled clear of it instead of sitting under it. */
+
+/* A scrolling table shows a sliver of the next column at its edge. A half-glyph column reads
+   as a rendering fault rather than as "there is more"; the fade says the same thing without
+   cutting letters. */
+.tbl-scroll.is-scrollable { mask-image: linear-gradient(to left, #000 90%, transparent 100%); }

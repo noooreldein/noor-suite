@@ -67,19 +67,20 @@ const MINUS = '\u2212';  // a minus, not a hyphen
 /** The currency a figure is in, in one place. */
 export const CURRENCY = 'ج.م';
 
-/** Money with its unit: the unit is part of the value, not something a label nearby
- *  supplies. A figure that leaves the screen — copied, printed, read aloud — keeps its
- *  currency this way. */
-export function moneyC(n: number, currency: string = CURRENCY): string {
-  return `${money(n)} ${currency}`;
-}
-
-export function money(n: number): string {
+/** Money, with the unit as a required argument.
+ *
+ * There is no bare variant on purpose: every call site has to say what the figure is in.
+ * A screen passes CURRENCY, so the unit is part of the value and a figure that leaves the
+ * screen — copied, printed, read aloud — keeps its currency. A printed table or a CSV passes
+ * null, because its column heading already names the unit once for the whole column.
+ */
+export function money(n: number, unit: string | null): string {
   const v = Number(n || 0);
   const digits = Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   // A negative is wrapped in its own left-to-right run, so the sign stays
   // against the left of the digits. Without the isolate, an RTL line puts a
   // neutral sign at whichever end the bidi algorithm likes, and «46,900.00-»
   // reads as a hyphen or not at all. The sign is U+2212 MINUS, not a hyphen.
-  return v < -0.005 ? `${LRI}${MINUS}${digits}${PDI}` : digits;
+  const shown = v < -0.005 ? `${LRI}${MINUS}${digits}${PDI}` : digits;
+  return unit ? `${shown} ${unit}` : shown;
 }

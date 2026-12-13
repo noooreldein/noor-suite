@@ -7,11 +7,11 @@ import { fmtDate } from '../../lib/dates';
 import { TaskModal } from './TaskModal';
 import { Task } from '../../types/entities';
 
-export const STAGES: { key: Task['stage']; label: string; tone: 'gray' | 'blue' | 'amber' | 'green' }[] = [
-  { key: 'todo', label: 'قائمة الانتظار', tone: 'gray' },
-  { key: 'doing', label: 'جاري التنفيذ', tone: 'blue' },
-  { key: 'review', label: 'مراجعة', tone: 'amber' },
-  { key: 'done', label: 'منجز', tone: 'green' },
+export const STAGES: { key: Task['stage']; label: string }[] = [
+  { key: 'todo', label: 'قائمة الانتظار' },
+  { key: 'doing', label: 'جاري التنفيذ' },
+  { key: 'review', label: 'مراجعة' },
+  { key: 'done', label: 'منجز' },
 ];
 
 export function ProjectsPage() {
@@ -33,14 +33,20 @@ export function ProjectsPage() {
         <div className="grow" />
         <Button onClick={() => setEditing('new')}>+ مهمة جديدة</Button>
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12 }}>
+      {/* four stages at 390px gave each card 85px: titles stacked four lines deep, the date
+          lost its day behind the edge and the four actions became a vertical stack. The same
+          sideways strip the CRM board uses gives a column room to be read. */}
+      <div className="board-hint">اسحب اللوحة جانبيًا لرؤية بقية المراحل ←</div>
+      <div className="kanban k-4">
         {STAGES.map(s => {
           const items = data.tasks.filter(t => t.stage === s.key);
           return (
             <div className="card" key={s.key} style={{ background: 'var(--bg)', padding: 12 }}>
               <div className="row" style={{ justifyContent: 'space-between', marginBottom: 10 }}>
                 <b style={{ fontSize: 'var(--t-xs)' }}>{s.label}</b>
-                <Badge tone={s.tone}>{items.length}</Badge>
+                {/* a column's count is neither good news nor a problem: it stays in ink.
+                    The stage name is the label; colour here only decorated a number. */}
+                <Badge tone="gray">{items.length}</Badge>
               </div>
               {items.map(t => (
                 <div key={t.id} className="card" style={{ padding: 12, marginBottom: 8 }}>

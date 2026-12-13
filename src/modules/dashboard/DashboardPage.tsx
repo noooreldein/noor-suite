@@ -81,15 +81,16 @@ export function DashboardPage() {
   return (
     <>
       <div className="kpis">
-        <StatCard label="إيرادات المبيعات" value={money(revenue)} unit={CURRENCY} />
-        <StatCard label="المشتريات" value={money(spend)} tone="amber" unit={CURRENCY} />
-        <StatCard label="صافي الربح" value={money(profit)} tone={profit >= 0 ? 'primary' : 'red'} unit={CURRENCY} />
+        <StatCard label="إيرادات المبيعات" value={money(revenue, null)} unit={CURRENCY} />
+        {/* a cost is an ordinary cost: it is not a problem, so it stays in ink */}
+        <StatCard label="المشتريات" value={money(spend, null)} unit={CURRENCY} />
+        <StatCard label="صافي الربح" value={money(profit, null)} tone={profit >= 0 ? 'primary' : 'red'} unit={CURRENCY} />
         <StatCard label="فواتير غير مدفوعة" value={unpaidCount} tone="blue" />
       </div>
 
       <div className="grid-2">
         <div className="card">
-          <div className="card-head"><h3>المبيعات — آخر 6 أشهر</h3></div>
+          <div className="card-head"><h3>المبيعات — آخر 6 أشهر (ج.م)</h3></div>
           <div className="card-body"><BarChart data={monthly} /></div>
         </div>
         <div className="card">
@@ -110,7 +111,7 @@ export function DashboardPage() {
               <div key={i.id} className="row" style={{ justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--bad)' }}>
                 <span>{i.no ? i.no : '#' + shortId(i.id)} — {i.partner ?? partnerName(data, i.partnerId)}</span>
                 <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                  <b>{money(i.total)}</b>
+                  <b>{money(i.total, CURRENCY)}</b>
                   <Badge tone="red">{i.days ?? Math.floor((Date.now() - new Date(i.date).getTime()) / 864e5)} يوم</Badge>
                 </span>
               </div>

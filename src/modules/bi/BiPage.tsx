@@ -100,19 +100,19 @@ export function BiPage() {
     const has = (...words: string[]) => words.some(w => s.includes(w));
     if (has('مبيعاً', 'مبيعا', 'الأكثر', 'اكتر', 'أكثر', 'مبيعات', 'مبيع')) {
       const top = profitability[0];
-      a = top ? `أكثر منتج مبيعاً وربحاً: ${top.name} — بيع ${top.qty} وحدة بربح ${money(top.profit)} جنيه.` : 'لا توجد مبيعات مسجلة بعد.';
+      a = top ? `أكثر منتج مبيعاً وربحاً: ${top.name} — بيع ${top.qty} وحدة بربح ${money(top.profit, CURRENCY)} جنيه.` : 'لا توجد مبيعات مسجلة بعد.';
     } else if (has('متأخر', 'مديون', 'مستحق', 'السداد', 'ديون', 'تحصيل')) {
       a = latePayers.length
-        ? latePayers.slice(0, 3).map(r => `${r.name}: ${money(r.amount)} جنيه متأخرة بمقدار ${r.oldest} يوم`).join(' — ')
+        ? latePayers.slice(0, 3).map(r => `${r.name}: ${money(r.amount, CURRENCY)} جنيه متأخرة بمقدار ${r.oldest} يوم`).join(' — ')
         : 'لا توجد مستحقات متأخرة — جميع الفواتير مسددة.';
     } else if (has('توقع', 'الشهر', 'قادم', 'الجاي', 'مستقبل')) {
-      a = `متوسط مبيعاتك الشهري ${money(monthlyAvg)} جنيه والمشتريات ${money(purchasesMonthly)} جنيه — الصافي المتوقع ${netFlow >= 0 ? '+' : ''}${money(netFlow)} جنيه شهرياً، إضافة إلى مستحقات قيمتها ${money(outstanding)} جنيه إذا تم تحصيلها.`;
+      a = `متوسط مبيعاتك الشهري ${money(monthlyAvg, CURRENCY)} جنيه والمشتريات ${money(purchasesMonthly, CURRENCY)} جنيه — الصافي المتوقع ${netFlow >= 0 ? '+' : ''}${money(netFlow, CURRENCY)} جنيه شهرياً، إضافة إلى مستحقات قيمتها ${money(outstanding, CURRENCY)} جنيه إذا تم تحصيلها.`;
     } else if (has('هتخلص', 'مخزون', 'مخازن', 'ينتهي', 'نواقص', 'تنفد', 'نفد', 'ناقص')) {
       a = stockNeeds.length
         ? `${stockNeeds.length} منتج يحتاج إعادة طلب: ${stockNeeds.slice(0, 3).map(r => `${r.p.name} (${r.p.stock} ${r.p.unit})`).join('، ')}`
         : 'المخزون في حالة جيدة — لا نواقص متوقعة.';
     } else if (has('ربح', 'هامش')) {
-      a = profitability.slice(0, 3).map(r => `${r.name}: ربح ${money(r.profit)}`).join(' — ') || 'لا توجد بيانات ربح بعد.';
+      a = profitability.slice(0, 3).map(r => `${r.name}: ربح ${money(r.profit, CURRENCY)}`).join(' — ') || 'لا توجد بيانات ربح بعد.';
     }
     setAnswer(a);
   };
@@ -120,9 +120,9 @@ export function BiPage() {
   return (
     <>
       <div className="kpis">
-        <StatCard label="متوسط المبيعات الشهري" value={money(monthlyAvg)} tone="primary" unit={CURRENCY} />
-        <StatCard label="التدفق الصافي المتوقع" value={`${netFlow >= 0 ? '+' : ''}${money(netFlow)}`} sub="شهرياً" tone={netFlow >= 0 ? 'green' : 'red'} unit={CURRENCY} />
-        <StatCard label="مستحقات لم تُحصل" value={money(outstanding)} tone="amber" unit={CURRENCY} />
+        <StatCard label="متوسط المبيعات الشهري" value={money(monthlyAvg, null)} tone="primary" unit={CURRENCY} />
+        <StatCard label="التدفق الصافي المتوقع" value={`${netFlow >= 0 ? '+' : ''}${money(netFlow, null)}`} sub="شهرياً" tone={netFlow >= 0 ? 'green' : 'red'} unit={CURRENCY} />
+        <StatCard label="مستحقات لم تُحصل" value={money(outstanding, null)} tone="amber" unit={CURRENCY} />
         <StatCard label="منتجات تحتاج إعادة طلب" value={stockNeeds.length} tone={stockNeeds.length ? 'red' : 'green'} />
       </div>
 
@@ -149,7 +149,7 @@ export function BiPage() {
       <div className="grid-2">
         <div className="card"><div className="card-head"><h3>توقع التدفق النقدي التراكمي</h3></div>
           <div className="card-body"><LineChart data={forecastSeries} /></div></div>
-        <div className="card"><div className="card-head"><h3>الربحية بالمنتج (أعلى 8)</h3></div>
+        <div className="card"><div className="card-head"><h3>الربحية بالمنتج (أعلى 8) — ج.م</h3></div>
           <div className="card-body"><BarChart data={profitability.slice(0, 8).map(r => ({ label: r.name, value: r.profit }))} /></div></div>
       </div>
 
@@ -176,14 +176,14 @@ export function BiPage() {
             {latePayers.length ? latePayers.map(r => (
               <div key={r.name} className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
                 <b>{r.name}</b>
-                <span>{money(r.amount)} جنيه</span>
+                <span>{money(r.amount, CURRENCY)} جنيه</span>
                 <Badge tone={r.oldest > 30 ? 'red' : r.oldest > 14 ? 'amber' : 'gray'}>{r.oldest} يوم ({r.count} فاتورة)</Badge>
               </div>
             )) : <span style={{ color: 'var(--soft)' }}>لا توجد متأخرات ✓</span>}
             {marginDrops.length > 0 && (
               <div style={{ marginTop: 8, borderTop: '1px solid var(--line)', paddingTop: 8 }}>
                 <b style={{ color: 'var(--bad)' }}>هبوط هامش ربح:</b>
-                {marginDrops.map(r => <div key={r.name} style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>{r.name}: من {money(r.firstPrice)} إلى {money(r.lastPrice)}</div>)}
+                {marginDrops.map(r => <div key={r.name} style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>{r.name}: من {money(r.firstPrice, CURRENCY)} إلى {money(r.lastPrice, CURRENCY)}</div>)}
               </div>
             )}
           </div>

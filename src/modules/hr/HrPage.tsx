@@ -35,7 +35,7 @@ export function HrPage() {
     <>
       <div className="kpis">
         <StatCard label="الموظفين" value={data.employees.length} />
-        <StatCard label="إجمالي الرواتب" value={money(payroll)} sub="شهرياً" tone="primary" unit={CURRENCY} />
+        <StatCard label="إجمالي الرواتب" value={money(payroll, null)} sub="شهرياً" tone="primary" unit={CURRENCY} />
         <StatCard label="حضور اليوم" value={attToday.filter(a => a.status === 'present').length}  />
       </div>
 
@@ -53,13 +53,15 @@ export function HrPage() {
         <>
           <SearchBox value={q} onChange={setQ} />
           <div className="card mt">
-            <Table cols={['الاسم', 'الوظيفة', 'القسم', 'الهاتف', 'الراتب', 'تعيين', '']} rows={rows}
+            {/* the heading carries the unit, so the cell keeps only the figure and cannot
+                be clipped mid-currency on a phone */}
+            <Table cols={['الاسم', 'الوظيفة', 'القسم', 'الهاتف', 'الراتب (ج.م)', 'تعيين', '']} rows={rows}
               render={e => [
                 <b key="n">{e.name}</b>,
                 <span key="r">{e.role}</span>,
                 <Badge key="d" tone="primary">{e.department}</Badge>,
                 <span key="p" className="mono">{e.phone}</span>,
-                <span key="s" className="mono">{money(e.salary)}</span>,
+                <span key="s" className="mono">{money(e.salary, null)}</span>,
                 <span key="h" className="mono" style={{ color: 'var(--soft)' }}>{e.hiredAt}</span>,
                 <div key="a" className="row">
                   <Button size="sm" variant="outline" onClick={() => setEditing(e.id)}>تعديل</Button>

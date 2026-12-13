@@ -58,7 +58,9 @@ function refusal(msg: string) {
   wrap.appendChild(m);
 }
 
-function money(n: any) {
+// the shared page is a document: its currency is named once in the header, so the figures
+// carry none (the second argument is the shared formatter's unit, kept for the call shape)
+function money(n: any, _unit?: string | null) {
   const v = Number(n || 0);
   return v.toLocaleString('en-US', { maximumFractionDigits: 2 });
 }

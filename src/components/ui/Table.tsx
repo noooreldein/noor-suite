@@ -37,7 +37,7 @@ export function Table<T>({ cols, rows, render, empty, widths, noteFor }: Props<T
     {/* above the table, not below it: the cut column is at eye level, and a hint
         under a tall table is only found by someone already scrolling */}
     {wide && <div className="tbl-hint">اسحب الجدول جانبيًا لرؤية بقية الأعمدة ←</div>}
-    <div className="tbl-scroll" ref={wrap}>
+    <div className={`tbl-scroll${wide ? ' is-scrollable' : ''}`} ref={wrap}>
     <table className={widths ? 'fixed' : undefined}>
       {widths && (
         <colgroup>

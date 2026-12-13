@@ -7,7 +7,7 @@ import { Badge } from '../../components/ui/Badge';
 import { Modal } from '../../components/ui/Modal';
 import { Table } from '../../components/ui/Table';
 import { DateField } from '../../components/ui/DateField';
-import { money, num } from '../../lib/format';
+import { money, num, CURRENCY } from '../../lib/format';
 import { today } from '../../lib/dates';
 import { bstock, stockAfter } from '../../lib/branches';
 import { saleLines } from '../../lib/accounting';
@@ -62,7 +62,7 @@ export function WorkOrdersPage() {
       add('journals', { date: today(), note: `أمر تشغيل #${wo.number}`, ref: invId, source: 'sale', lines: jl });
       update('workOrders', wo.id, { status: 'delivered', invoiceId: invId, deliveredAt: new Date().toISOString(), total: t.total, vat: t.vat, subtotal: t.subtotal });
     });
-    done.then(r => { if (r.status === 'applied') toast(`تم التسليم وإصدار الفاتورة #${wo.number} بمبلغ ${money(t.total)} ${cur} ✓`); });
+    done.then(r => { if (r.status === 'applied') toast(`تم التسليم وإصدار الفاتورة #${wo.number} بمبلغ ${money(t.total, CURRENCY)} ${cur} ✓`); });
   };
 
   return (
@@ -84,7 +84,7 @@ export function WorkOrdersPage() {
               <span key="d" style={{ fontSize: 'var(--t-xs)' }}>{wo.description}</span>,
               wo.technician || '—',
               <span key="e" className="mono">{wo.dueDate}</span>,
-              <b key="t" className="mono">{money(total)}</b>,
+              <b key="t" className="mono">{money(total, CURRENCY)}</b>,
               <Badge key="s" tone={WO_STATUS_TONE[(wo.status as WoStatus)] ?? 'gray'}>{WO_STATUS_LABEL[(wo.status as WoStatus)] ?? wo.status}</Badge>,
               <div key="x" className="row">
                 {!isClosed(wo) && <Button size="sm" onClick={() => advance(wo)}>
@@ -176,8 +176,8 @@ function WoForm({ id, onClose }: { id: string | null; onClose: () => void }) {
       <Button size="sm" variant="outline" className="mt" onClick={() => setLabor(ls => [...ls, { desc: '', amount: 0 }])}>+ أجرة</Button>
 
       <div className="row" style={{ justifyContent: 'space-between', marginTop: 14, fontWeight: 700 }}>
-        <span>قطع {money(t.partsTotal)} + أجور {money(t.laborTotal)}</span>
-        <span className="mono">ضريبة {money(t.vat)} — الإجمالي {money(t.total)}</span>
+        <span>قطع {money(t.partsTotal, CURRENCY)} + أجور {money(t.laborTotal, CURRENCY)}</span>
+        <span className="mono">ضريبة {money(t.vat, CURRENCY)} — الإجمالي {money(t.total, CURRENCY)}</span>
       </div>
 
       <div className="modal-actions">

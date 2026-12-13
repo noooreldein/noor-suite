@@ -1,20 +1,26 @@
 import { describe, expect, it } from 'vitest';
-import { money, dateOnly } from '../format';
+import { money, dateOnly, CURRENCY } from '../format';
 import { parseDMY, toDMY } from '../../components/ui/DateField';
 
 describe('money', () => {
-  it('prints two decimals and thousands separators', () => {
-    expect(money(46900)).toBe('46,900.00');
-    expect(money(0)).toBe('0.00');
-    expect(money(1234.5)).toBe('1,234.50');
+  it('prints two decimals and thousands separators, with its unit', () => {
+    expect(money(46900, CURRENCY)).toBe('46,900.00 ج.م');
+    expect(money(0, CURRENCY)).toBe('0.00 ج.م');
+    expect(money(1234.5, CURRENCY)).toBe('1,234.50 ج.م');
+  });
+
+  it('prints no unit when the column heading already names it', () => {
+    // a printed table and a CSV name the currency once, in the heading
+    expect(money(46900, null)).toBe('46,900.00');
+    expect(money(-46900, null)).toBe('\u2066\u221246,900.00\u2069');
   });
 
   it('holds a negative in its own left-to-right run, with a real minus', () => {
     // U+2066 … U+2069 around U+2212 and the digits: an RTL line cannot push the
     // sign to the end of the number and it cannot be read as a hyphen
-    expect(money(-46900)).toBe('\u2066\u221246,900.00\u2069');
-    expect(money(-46900)).not.toContain('46,900.00-');
-    expect(money(-0.004)).toBe('0.00');   // a rounding crumb is not a negative
+    expect(money(-46900, CURRENCY)).toBe('\u2066\u221246,900.00\u2069 ج.م');
+    expect(money(-46900, CURRENCY)).not.toContain('46,900.00-');
+    expect(money(-0.004, CURRENCY)).toBe('0.00 ج.م');   // a rounding crumb is not a negative
   });
 });
 

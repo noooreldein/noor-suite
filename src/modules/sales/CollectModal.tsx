@@ -13,7 +13,7 @@
 import { useState } from 'react';
 import { Modal } from '../../components/ui/Modal';
 import { Button } from '../../components/ui/Button';
-import { money } from '../../lib/format';
+import { money, CURRENCY } from '../../lib/format';
 import { today } from '../../lib/dates';
 import { shortId } from '../../lib/id';
 import { applyPayment, outstanding, type Payment, type PaymentMethod } from '../../lib/payments';
@@ -76,9 +76,9 @@ export function CollectModal({ invoice, payments, onClose, onCollect }: {
       <table style={{ width: '100%', fontSize: 'var(--t-sm)' }}>
         <tbody>
           <tr><td>الفاتورة</td><td><b className="mono">{invoice.no ?? '#' + shortId(invoice.id)}</b></td></tr>
-          <tr><td>الإجمالي</td><td><b className="mono">{money(invoice.total)}</b></td></tr>
-          <tr><td>محصّل بالفعل</td><td className="mono">{money(paid)}</td></tr>
-          <tr><td><b>المتبقي</b></td><td><b className="mono">{money(left)}</b></td></tr>
+          <tr><td>الإجمالي</td><td><b className="mono">{money(invoice.total, CURRENCY)}</b></td></tr>
+          <tr><td>محصّل بالفعل</td><td className="mono">{money(paid, CURRENCY)}</td></tr>
+          <tr><td><b>المتبقي</b></td><td><b className="mono">{money(left, CURRENCY)}</b></td></tr>
         </tbody>
       </table>
 

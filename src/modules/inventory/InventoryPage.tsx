@@ -47,7 +47,7 @@ export function InventoryPage() {
     <>
       <div className="kpis">
         <StatCard label="المنتجات" value={data.products.length} />
-        <StatCard label="قيمة المخزون" value={money(stockValue)} sub="بسعر التكلفة" tone="primary" unit={CURRENCY} />
+        <StatCard label="قيمة المخزون" value={money(stockValue, null)} sub="بسعر التكلفة" tone="primary" unit={CURRENCY} />
         <StatCard label="تحت حد الطلب" value={low.length} tone={low.length ? 'amber' : 'green'} />
       </div>
 
@@ -67,11 +67,11 @@ export function InventoryPage() {
             <b key="n">{p.name}</b>,
             <span key="s" className="mono">{p.sku}</span>,
             <Badge key="c" tone="primary">{p.category}</Badge>,
-            <span key="p" className="mono">{money(p.price)}</span>,
-            <span key="ct" className="mono" style={{ color: 'var(--soft)' }}>{money(p.cost)}</span>,
+            <span key="p" className="mono">{money(p.price, CURRENCY)}</span>,
+            <span key="ct" className="mono" style={{ color: 'var(--soft)' }}>{money(p.cost, CURRENCY)}</span>,
             (() => { const bs = bstock(p, branch); const tot = totalStock(p);
               return (<span key="st" className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
-                {bs === 0 ? <Badge tone="red">نفد</Badge> : bs <= p.minStock ? <Badge tone="amber">{bs}</Badge> : <Badge tone="green">{bs} {p.unit}</Badge>}
+                {bs === 0 ? <Badge tone="red">نفد</Badge> : bs <= p.minStock ? <Badge tone="amber">{bs}</Badge> : <Badge tone="gray">{bs} {p.unit}</Badge>}
                 {data.branches.length > 1 && tot !== bs && <span style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>إجمالي {tot}</span>}
               </span>); })(),
             <span key="m">{p.minStock}</span>,

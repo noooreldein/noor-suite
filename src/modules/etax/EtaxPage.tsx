@@ -11,7 +11,7 @@ import { Badge } from '../../components/ui/Badge';
 import { Table } from '../../components/ui/Table';
 import { Tabs } from '../../components/ui/Tabs';
 import { Modal } from '../../components/ui/Modal';
-import { money, num, dateTime } from '../../lib/format';
+import { money, num, dateTime, CURRENCY } from '../../lib/format';
 import { fmtDate } from '../../lib/dates';
 import { printHTML } from '../../lib/print';
 import {
@@ -177,7 +177,7 @@ export function EtaxPage() {
                 rec ? <span className="mono" style={{ fontSize: 'var(--t-xs)' }}>{rec.serial}</span> : <span className="muted">—</span>,
                 partner?.name ?? '—',
                 fmtDate(inv.date),
-                money(inv.total),
+                money(inv.total, CURRENCY),
                 rec ? <Badge tone={STATUS_TONE[rec.status]}>{STATUS_LABEL[rec.status]}</Badge> : <Badge tone="gray">مش مصدرة إلكتروني</Badge>,
                 <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
                   {!rec && <Button size="sm" onClick={() => setIssueFor(inv.id)}>إصدار إلكتروني</Button>}
@@ -381,7 +381,7 @@ function IssueModal({ invoice, partners, products, serial, onClose, onIssue }: {
       </div>
 
       <div className="row" style={{ justifyContent: 'space-between', marginTop: 12 }}>
-        <div className="muted" style={{ fontSize: 'var(--t-xs)' }}>الإجمالي بعد الضريبة: <b className="mono">{money(total)}</b></div>
+        <div className="muted" style={{ fontSize: 'var(--t-xs)' }}>الإجمالي بعد الضريبة: <b className="mono">{money(total, CURRENCY)}</b></div>
         <div className="row" style={{ gap: 8 }}>
           <Button variant="outline" onClick={onClose}>إلغاء</Button>
           <Button onClick={() => onIssue(invoice.id, { type: receiverType, id: receiverId, name: receiverName }, lines)}>
