@@ -21,6 +21,10 @@ import { canDo } from '../../lib/permissions';
 import type { Role } from '../../lib/permissions';
 import { DateField } from '../../components/ui/DateField';
 
+/** Has this order posted? Received orders have an invoice, stock moves and a journal entry;
+ *  cancelled ones were written off on purpose. Neither may be edited or deleted afterwards. */
+const locked = (po: any): boolean => po?.status === 'received' || po?.status === 'cancelled';
+
 const STATUS: Record<string, { label: string; tone: 'gray' | 'blue' | 'green' | 'red' | 'amber' }> = {
   draft: { label: 'مسودة', tone: 'gray' },
   [PO_APPROVAL_STATUS]: { label: 'بانتظار موافقة', tone: 'amber' },
@@ -166,8 +170,16 @@ export function PurchaseOrdersPage() {
                   {po.status === 'draft' && <Button size="sm" variant="outline" onClick={() => send(po)}>إرسال</Button>}
                   {po.status === PO_APPROVAL_STATUS && canApprove && <Button size="sm" onClick={() => approve(po)}>موافقة</Button>}
                   {po.status === PO_APPROVAL_STATUS && !canApprove && <span key="w" className="muted" style={{ fontSize: 'var(--t-xs)' }}>بانتظار المدير</span>}
-                  <Button size="sm" variant="outline" onClick={() => setEditing(po.id)}>تعديل</Button>
-                  <Button size="sm" variant="danger" onClick={() => setConfirmId(po.id)}>حذف</Button>
+                  {/* An order that has posted — received or cancelled — is a document, not a
+                      draft: its invoice, its stock moves and its entry already exist. Editing
+                      the order afterwards leaves the paperwork disagreeing with the books, and
+                      deleting it leaves stock and a payable with nothing to explain them. A
+                      correction is a return or an adjustment that posts its own entry. */}
+                  {!locked(po) && <>
+                    <Button size="sm" variant="outline" onClick={() => setEditing(po.id)}>تعديل</Button>
+                    <Button size="sm" variant="danger" onClick={() => setConfirmId(po.id)}>حذف</Button>
+                  </>}
+                  {locked(po) && <span className="muted" style={{ fontSize: 'var(--t-xs)' }}>مقفول بعد الترحيل — التصحيح بمرتجع أو تسوية</span>}
                 </div>,
               ];
             }} />
