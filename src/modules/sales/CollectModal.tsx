@@ -30,7 +30,8 @@ export function CollectModal({ invoice, payments, onClose, onCollect }: {
   invoice: { id: string; no?: string; total: number; partnerId?: string };
   payments: Payment[];
   onClose: () => void;
-  onCollect: (result: { payment: Payment; lines: JLine[]; status: string; outstanding: number }) => void;
+  /** returns what happened on the server; a refusal keeps the dialog open with its reason */
+  onCollect: (result: { payment: Payment; lines: JLine[]; status: string; outstanding: number }) => Promise<{ ok: boolean; message?: string }>;
 }) {
   const left = outstanding(invoice.total, payments, invoice.id);
   const paid = Math.round((invoice.total - left) * 100) / 100;
@@ -40,11 +41,16 @@ export function CollectModal({ invoice, payments, onClose, onCollect }: {
   const [reference, setReference] = useState('');
   const [takenBy, setTakenBy] = useState('');
   const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  // minted when the dialog opens, and reused if the write has to be sent again: the same
+  // collection sent twice must be one payment, not two
+  const [docId] = useState(() => `pay_${shortId(crypto.randomUUID())}`);
 
-  const submit = () => {
+  const submit = async () => {
+    if (saving) return;
     const res = applyPayment(
       {
-        id: `pay_${shortId(crypto.randomUUID())}`,
+        id: docId,
         invoiceId: invoice.id,
         partnerId: invoice.partnerId,
         date,
@@ -58,7 +64,10 @@ export function CollectModal({ invoice, payments, onClose, onCollect }: {
       payments,
     );
     if (!res.ok) { setError(res.message); return; }
-    onCollect({ payment: res.payment, lines: res.lines, status: res.status, outstanding: res.outstanding });
+    setSaving(true);
+    const saved = await onCollect({ payment: res.payment, lines: res.lines, status: res.status, outstanding: res.outstanding });
+    setSaving(false);
+    if (!saved.ok) { setError(saved.message ?? 'الخادم رفض التحصيل — مفيش حاجة اتسجلت'); return; }
     onClose();
   };
 
@@ -96,7 +105,7 @@ export function CollectModal({ invoice, payments, onClose, onCollect }: {
 
       <div className="modal-actions">
         <Button variant="outline" onClick={onClose}>إلغاء</Button>
-        <Button onClick={submit}>تسجيل التحصيل</Button>
+        <Button onClick={submit} disabled={saving}>{saving ? 'جاري الحفظ على الخادم…' : 'تسجيل التحصيل'}</Button>
       </div>
     </Modal>
   );

@@ -14,7 +14,7 @@
 export interface QueuedStockDoc {
   /** the document id, minted once and never regenerated */
   id: string;
-  kind: 'receipt' | 'return';
+  kind: 'receipt' | 'return' | 'payment';
   orderId: string;
   doc: Record<string, any>;
   attempts: number;
@@ -50,7 +50,7 @@ export function saveQueue(list: QueuedStockDoc[], s: Store = store()): void {
 }
 
 /** Add a document that could not be sent. The id comes from the document, never from here. */
-export function enqueue(entry: { id: string; kind: 'receipt' | 'return'; orderId: string; doc: Record<string, any> }, s: Store = store()): QueuedStockDoc[] {
+export function enqueue(entry: { id: string; kind: 'receipt' | 'return' | 'payment'; orderId: string; doc: Record<string, any> }, s: Store = store()): QueuedStockDoc[] {
   const list = loadQueue(s).filter(e => e.id !== entry.id);
   const existing = loadQueue(s).find(e => e.id === entry.id);
   list.push({ ...entry, attempts: existing?.attempts ?? 0, lastError: existing?.lastError, firstQueuedAt: existing?.firstQueuedAt ?? new Date().toISOString() });

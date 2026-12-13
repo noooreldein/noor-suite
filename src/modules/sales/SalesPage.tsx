@@ -11,6 +11,7 @@ import { Tabs } from '../../components/ui/Tabs';
 import { StatCard } from '../../components/ui/StatCard';
 import { money, num } from '../../lib/format';
 import { shortId } from '../../lib/id';
+import { enqueue, markAttempt, removeQueued, loadQueue, isStuck, MAX_ATTEMPTS, type QueuedStockDoc } from '../../lib/stockQueue';
 import { download, toCSV } from '../../lib/csv';
 import { printHTML } from '../../lib/print';
 import { fmtDate, today } from '../../lib/dates';
@@ -58,6 +59,9 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
   const [retId, setRetId] = useState<string | null>(null);
   const [printing, setPrinting] = useState<string | null>(null);
   const [collectId, setCollectId] = useState<string | null>(null);
+  // collections that could not reach the server, kept with the id they were born with so a
+  // replay is the same payment and the server answers it as a duplicate
+  const [queued, setQueued] = useState<QueuedStockDoc[]>(() => loadQueue().filter(e => e.kind === 'payment'));
 
   const [loadingMore, setLoadingMore] = useState(false);
   const all = useMemo(() => data.invoices.filter(i => kind === 'sale' ? (i.kind === 'sale' || i.kind === 'return') : i.kind === kind), [data.invoices, kind]);
@@ -149,8 +153,44 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
     setPrinting(null);
   };
 
+  /** Send a queued collection again: the same payment id, so a collection that already landed
+   *  answers as a duplicate instead of collecting twice. */
+  const replay = async (entry: QueuedStockDoc) => {
+    const payment = entry.doc.payment;
+    const lines = entry.doc.lines ?? [];
+    const saved = await backend.savePayment(payment, lines);
+    if (!saved.ok) {
+      setQueued(markAttempt(entry.id, 'الخادم رفض التحصيل تاني'));
+      return toast('لسه مرفوض — التحصيل فضل محفوظ بسببه', 'err');
+    }
+    setQueued(removeQueued(entry.id));
+    const inv = data.invoices.find((x: any) => x.id === payment.invoiceId);
+    if (inv) update('invoices', inv.id, {
+      collected: saved.collected ?? (Number(inv.collected) || 0) + payment.amount,
+      status: saved.status ?? inv.status,
+    });
+    toast(saved.duplicate ? 'التحصيل كان اتسجل — مفيش حاجة اتضاعفت' : 'التحصيل وصل — الخادم سجله مرة واحدة');
+  };
+
   return (
     <>
+      {queued.length > 0 && (
+        <div className="card" style={{ padding: 12, marginBottom: 12, border: '1px solid var(--warn)', background: 'var(--warn-fill)' }}>
+          <b style={{ fontSize: 'var(--t-sm)', color: 'var(--warn-ink)' }}>{queued.length} تحصيل ماوصلش للخادم</b>
+          <div style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)', marginTop: 2 }}>
+            محفوظ بنفس رقم التحصيل، فلما يتعاد مش هيتحسب مرتين. اللي فشل {MAX_ATTEMPTS} مرات بيتقفل ويفضل هنا بسببه لحد ما حد يراجعه.
+          </div>
+          {queued.map(q => (
+            <div key={q.id} className="row" style={{ justifyContent: 'space-between', fontSize: 'var(--t-xs)', marginTop: 4 }}>
+              <span className="mono" dir="ltr">{q.id}</span>
+              <span>محاولات: {q.attempts}{isStuck(q) ? ' · متوقف' : ''}</span>
+              <span style={{ color: 'var(--soft)' }}>{q.lastError ?? ''}</span>
+              <button className="btn btn-ghost btn-sm" onClick={() => replay(q)}>إعادة المحاولة</button>
+            </div>
+          ))}
+        </div>
+      )}
+
       {!taxGate.ok && (
         <div className="card" style={{ padding: 12, marginBottom: 12, border: '1px solid var(--warn)', background: 'var(--warn-fill)' }}>
           <b style={{ fontSize: 'var(--t-sm)', color: 'var(--warn-ink)' }}>الطباعة موقوفة: مفيش رقم ضريبي للشركة</b>
@@ -222,9 +262,21 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
             invoice={{ id: inv.id, no: inv.no, total: inv.total, partnerId: inv.partnerId }}
             payments={forInvoice}
             onClose={() => setCollectId(null)}
-            onCollect={({ payment, lines, status, outstanding: left }) => {
-              // the payment and its entry are written here, in one place, so the ledger
-              // cannot be told a different story than the invoice
+            onCollect={async ({ payment, lines, status, outstanding: left }) => {
+              // the server writes the payment, its entry and the invoice's collected amount in
+              // one call, against the invoice's own balance under a lock; nothing is applied
+              // here until it has accepted, so a refusal cannot leave a screen showing money
+              // the ledger never heard about
+              const saved = await backend.savePayment(payment, lines);
+              if (!saved.ok) {
+                setQueued(enqueue({ id: payment.id, kind: 'payment', orderId: inv.id, doc: { payment, lines } }));
+                setQueued(markAttempt(payment.id, 'الخادم رفض التحصيل'));
+                return { ok: false, message: 'الخادم رفض التحصيل — غالباً المتبقي اتغير على جهاز تاني. مفيش حاجة اتسجلت هنا.' };
+              }
+              setQueued(removeQueued(payment.id));
+              const after = saved.collected ?? (Number(inv.collected) || 0) + payment.amount;
+              const st = saved.status ?? status;
+              const rest = saved.outstanding ?? Math.max(0, (Number(inv.total) || 0) - after);
               add('payments', payment);
               add('journals', {
                 date: payment.date,
@@ -233,8 +285,11 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
                 source: 'payment',
                 lines,
               });
-              update('invoices', inv.id, { status, collected: (Number(inv.collected) || 0) + payment.amount });
-              toast(left > 0 ? `تم تسجيل ${money(payment.amount)} — المتبقي ${money(left)}` : 'تم تسجيل التحصيل — الفاتورة مسددة');
+              update('invoices', inv.id, { status: st, collected: after });
+              toast(saved.duplicate
+                ? 'التحصيل ده كان اتسجل قبل كده — مفيش حاجة اتضاعفت'
+                : rest > 0 ? `تم تسجيل ${money(payment.amount)} — المتبقي ${money(rest)}` : 'تم تسجيل التحصيل — الفاتورة مسددة');
+              return { ok: true };
             }}
           />
         );

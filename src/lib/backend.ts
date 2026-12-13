@@ -1148,6 +1148,26 @@ export async function savePurchaseReturn(ret: {
   return { ok: data?.ok !== false, status: data?.status };
 }
 
+/** One collection: the payment row, its entry, and the invoice's collected amount and status,
+ *  in one server call. The invoice is locked and read for its own balance, so two devices
+ *  collecting the same money cannot both succeed; the payment id is the retry key, so the
+ *  same collection sent twice collects once. */
+export async function savePayment(payment: {
+  id: string; invoiceId: string; partnerId?: string; date: string; amount: number;
+  method: string; reference?: string; note?: string; takenBy?: string;
+}, lines: { code: string; debit: number; credit: number }[]): Promise<{ ok: boolean; duplicate?: boolean; collected?: number; outstanding?: number; status?: string }> {
+  if (mode !== 'cloud') return { ok: true };
+  const { data, error } = await sb.rpc('ns_payment_save', { p_payment: payment, p_org: activeOrg, p_lines: lines });
+  if (error) return { ok: false };
+  return {
+    ok: data?.ok !== false,
+    duplicate: data?.duplicate,
+    collected: data?.collected === undefined ? undefined : Number(data.collected),
+    outstanding: data?.outstanding === undefined ? undefined : Number(data.outstanding),
+    status: data?.status,
+  };
+}
+
 /** One receipt against one purchase order: its header, its lines, the received quantities and
  *  the order's status, in one server call. The database refuses more than a line still owes
  *  and computes the status itself, so a screen cannot mark an order received while it is short. */
