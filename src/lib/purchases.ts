@@ -31,3 +31,26 @@ export function poStatusFor(total: number, limit: number, current?: string): str
 
 /** Who may approve. Owners and managers only. */
 export const PO_APPROVER_ROLES = ['owner', 'manager'];
+
+/** The status of an order, derived from what its lines have actually received.
+ *
+ * The order used to be marked received by whoever pressed the button, so an order shipped in
+ * part read «تم الاستلام» while a line was short — the same lie as a till printing «مطابق»
+ * for a drawer nobody counted. This is the one place that answers it, and the database
+ * computes the same thing in ns_purchase_order_receipt_status.
+ */
+export type ReceiptStatus = 'ordered' | 'partially_received' | 'received';
+
+export function receiptStatus(items: { qty: number; receivedQty?: number }[]): ReceiptStatus {
+  const lines = items ?? [];
+  if (!lines.length) return 'ordered';
+  const received = (l: { qty: number; receivedQty?: number }) => Number(l.receivedQty) || 0;
+  if (lines.every(l => received(l) >= Number(l.qty))) return 'received';
+  if (lines.some(l => received(l) > 0)) return 'partially_received';
+  return 'ordered';
+}
+
+/** What a line still owes, which is the only number a person can act on. */
+export function outstandingOf(line: { qty: number; receivedQty?: number }): number {
+  return Math.max(0, (Number(line.qty) || 0) - (Number(line.receivedQty) || 0));
+}

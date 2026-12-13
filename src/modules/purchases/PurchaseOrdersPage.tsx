@@ -1,4 +1,5 @@
 import { stockAfter } from '../../lib/branches';
+import * as backend from '../../lib/backend';
 import { today } from '../../lib/dates';
 /** Procurement — purchase orders + supplier price comparison. */
 import { useMemo, useState } from 'react';
@@ -13,7 +14,7 @@ import { money, num } from '../../lib/format';
 import { PurchaseOrder } from '../../types/entities';
 
 import { purchaseVatLines, fromGross } from '../../lib/vat';
-import { poLimitOf, poStatusFor, PO_APPROVAL_STATUS, PO_APPROVER_ROLES } from '../../lib/purchases';
+import { poLimitOf, poStatusFor, PO_APPROVAL_STATUS, PO_APPROVER_ROLES, receiptStatus, outstandingOf } from '../../lib/purchases';
 import { packOf, factorOf, unitLabel, toBaseQty, baseUnitName } from '../../lib/units';
 import type { UnitKey } from '../../lib/units';
 import { useOrg } from '../../org/Org';
@@ -23,13 +24,14 @@ import { DateField } from '../../components/ui/DateField';
 
 /** Has this order posted? Received orders have an invoice, stock moves and a journal entry;
  *  cancelled ones were written off on purpose. Neither may be edited or deleted afterwards. */
-const locked = (po: any): boolean => po?.status === 'received' || po?.status === 'cancelled';
+const locked = (po: any): boolean => po?.status === 'received' || po?.status === 'partially_received' || po?.status === 'cancelled';
 
 const STATUS: Record<string, { label: string; tone: 'gray' | 'blue' | 'green' | 'red' | 'amber' }> = {
   draft: { label: 'مسودة', tone: 'gray' },
   [PO_APPROVAL_STATUS]: { label: 'بانتظار موافقة', tone: 'amber' },
   ordered: { label: 'تم الطلب', tone: 'blue' },
   received: { label: 'مُستلَم ✓', tone: 'green' },
+  partially_received: { label: 'مستلَم جزئياً', tone: 'amber' },
   cancelled: { label: 'ملغي', tone: 'red' },
 };
 
@@ -70,8 +72,13 @@ export function PurchaseOrdersPage() {
   const suppliers = data.partners.filter(p => p.type === 'supplier');
   const orders = [...data.purchaseOrders].sort((a, b) => (a.date < b.date ? 1 : -1));
 
-  const receive = (po: any) => {
-    const money = fromGross(Number(po.total) || 0, Number(data.settings?.vatRate ?? 0));
+  const [receiving, setReceiving] = useState<any | null>(null);
+
+  const receive = (po: any, receivedLines: { index: number; qty: number }[]) => {
+    const taken = receivedLines.filter(l => l.qty > 0);
+    if (!taken.length) return toast('مفيش كمية مستلمة — سجّل اللي وصل فعلاً', 'err');
+    const gross = taken.reduce((sum, l) => sum + l.qty * (Number(po.items[l.index]?.cost) || 0), 0);
+    const money = fromGross(gross, Number(data.settings?.vatRate ?? 0));
     // no cash check here: a receipt on credit moves inventory and payables only, so a
     // cash guard over these lines could never fire. A guard that cannot fail is worse
     // than none — it reads as protection and is decoration.
@@ -79,22 +86,45 @@ export function PurchaseOrdersPage() {
     const done = runOperation(() => {
       const rcvId = add('invoices', {
       kind: 'purchase', partnerId: po.supplierId, date: today(),
-      items: po.items.map((i: any) => ({
-        productId: i.productId, name: i.name, qty: i.qty, price: i.cost,
-        unit: i.unit, factor: i.factor, baseQty: toBaseQty(i.qty, Number(i.factor) || 1),
-      })),
+      // the invoice is raised on what arrived, never on what was ordered
+      items: taken.map(l => {
+        const i = po.items[l.index];
+        return {
+          productId: i.productId, name: i.name, qty: l.qty, price: i.cost,
+          unit: i.unit, factor: i.factor, baseQty: toBaseQty(l.qty, Number(i.factor) || 1),
+        };
+      }),
       subtotal: money.net, vat: money.vat, total: money.total, status: 'unpaid', note: `أمر شراء #${po.number}`,
     });
-    po.items.forEach((it: any) => {
-      const prod = data.products.find(p => p.id === it.productId);
-      const into = toBaseQty(it.qty, Number(it.factor) || 1);
+    taken.forEach(l => {
+      const it = po.items[l.index];
+      const prod = data.products.find((p: any) => p.id === it.productId);
+      const into = toBaseQty(l.qty, Number(it.factor) || 1);
       if (prod) update('products', it.productId, stockAfter(prod, branch, into));
       add('stockMoves', { type: 'purchase', productId: it.productId, name: it.name, delta: into, ref: rcvId });
     });
     add('journals', { date: today(), note: `استلام أمر شراء #${po.number}`, ref: rcvId, source: 'purchase', lines: jl });
-    update('purchaseOrders', po.id, { status: 'received' });
+    // the line carries what arrived; the order's status follows from the lines
+    const items = po.items.map((it: any, i: number) => {
+      const got = taken.find(l => l.index === i);
+      return got ? { ...it, receivedQty: (Number(it.receivedQty) || 0) + got.qty } : it;
     });
-    done.then(r => { if (r.status === 'applied') toast(`تم استلام أمر الشراء #${po.number} — المخزون اتحدث ✓`); });
+    // the receipt is its own record: date, who took delivery, and how much of each line.
+    // The database writes it through ns_purchase_receipt_save, which also refuses more than a
+    // line still owes and computes the status; the local copy keeps the same facts visible.
+    const receipt = {
+      id: `rcv_${Date.now().toString(36)}`, orderId: po.id, date: today(),
+      receivedByName: org?.role ?? '',
+      lines: taken.map(l => ({ orderLineId: String(po.items[l.index].id ?? po.items[l.index].productId), qty: l.qty })),
+    };
+    backend.saveReceipt(receipt).then((r: { ok: boolean }) => { if (!r.ok) toast('الاستلام مااتسجلش على الخادم — هيتعاد', 'err'); });
+    add('activity' as any, { kind: 'purchase_receipt', orderId: po.id, receipt });
+    update('purchaseOrders', po.id, { items, status: receiptStatus(items) });
+    });
+    done.then(r => { if (r.status === 'applied') toast(`تم استلام ${receiptStatus(po.items.map((it: any, i: number) => {
+      const got = taken.find(l => l.index === i);
+      return got ? { ...it, receivedQty: (Number(it.receivedQty) || 0) + got.qty } : it;
+    })) === 'received' ? 'الأمر بالكامل' : 'الجزء اللي وصل'} — المخزون اتحدث ✓`); });
   };
 
   // supplier price comparison for a product (from past purchase invoices)
@@ -166,9 +196,18 @@ export function PurchaseOrdersPage() {
                   {po.expectedDate}{late ? ' ⚠' : ''}
                 </span>,
                 <b key="t">{money(po.total)}</b>,
-                <Badge key="s" tone={(STATUS[po.status] ?? STATUS.draft).tone}>{(STATUS[po.status] ?? STATUS.draft).label}</Badge>,
+                <span key="s">
+                  <Badge tone={(STATUS[po.status] ?? STATUS.draft).tone}>{(STATUS[po.status] ?? STATUS.draft).label}</Badge>
+                  {/* per line: what was ordered, what arrived, what is still owed — the
+                      outstanding number is the only one a person can act on */}
+                  <div className="muted" style={{ fontSize: 'var(--t-xs)', marginTop: 2 }}>
+                    {(po.items ?? []).map((it: any) => `${it.name}: ${Number(it.receivedQty) || 0}/${it.qty} · متبقي ${outstandingOf(it)}`).join(' · ')}
+                  </div>
+                </span>,
                 <div key="x" className="row">
-                  {po.status === 'ordered' && <Button size="sm" onClick={() => receive(po)}>استلام</Button>}
+                  {(po.status === 'ordered' || po.status === 'partially_received') && (
+                    <Button size="sm" onClick={() => setReceiving(po)}>{po.status === 'partially_received' ? 'استلام الباقي' : 'استلام'}</Button>
+                  )}
                   {po.status === 'draft' && <Button size="sm" variant="outline" onClick={() => send(po)}>إرسال</Button>}
                   {po.status === PO_APPROVAL_STATUS && canApprove && <Button size="sm" onClick={() => approve(po)}>موافقة</Button>}
                   {po.status === PO_APPROVAL_STATUS && !canApprove && <span key="w" className="muted" style={{ fontSize: 'var(--t-xs)' }}>بانتظار المدير</span>}
@@ -219,6 +258,8 @@ export function PurchaseOrdersPage() {
           </div>
         </div>
       )}
+
+      {receiving && <ReceiveModal po={receiving} onClose={() => setReceiving(null)} onReceive={(lines) => { const po = receiving; setReceiving(null); receive(po, lines); }} />}
 
       {editing && <POFormModal id={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
 
@@ -334,6 +375,50 @@ function POFormModal({ id, onClose }: { id: string | null; onClose: () => void }
             : 'تم حفظ أمر الشراء ✓');
           onClose();
         }}>حفظ</Button>
+      </div>
+    </Modal>
+  );
+}
+
+/** What arrived, line by line. The default is what is still outstanding, because a delivery
+ *  that arrives in full is the ordinary case and typing every number again is how a screen
+ *  teaches people to press through it. */
+function ReceiveModal({ po, onClose, onReceive }: { po: any; onClose: () => void; onReceive: (lines: { index: number; qty: number }[]) => void }) {
+  const [qty, setQty] = useState<Record<number, string>>(() => {
+    const init: Record<number, string> = {};
+    (po.items ?? []).forEach((it: any, i: number) => { init[i] = String(outstandingOf(it)); });
+    return init;
+  });
+  const rows = (po.items ?? []).map((it: any, i: number) => ({ it, i, outstanding: outstandingOf(it), typed: Number(qty[i]) || 0 }));
+  const over = rows.find((r: any) => r.typed > r.outstanding);
+  const nothing = rows.every((r: any) => r.typed <= 0);
+
+  return (
+    <Modal title={`استلام أمر الشراء #${po.number}`} onClose={onClose} width={620}>
+      <p style={{ fontSize: 'var(--t-sm)', color: 'var(--soft)' }}>
+        سجّل اللي وصل فعلاً. الفاتورة والمخزون بيتسجلوا على الكمية المستلمة، والباقي يفضل مفتوح على الأمر.
+      </p>
+      <table style={{ width: '100%', fontSize: 'var(--t-sm)' }}>
+        <thead><tr><th>الصنف</th><th>المطلوب</th><th>وصل قبل كده</th><th>متبقي</th><th style={{ width: 110 }}>وصل الآن</th></tr></thead>
+        <tbody>
+          {rows.map((r: any) => (
+            <tr key={r.i}>
+              <td>{r.it.name}</td>
+              <td className="mono">{r.it.qty}</td>
+              <td className="mono">{Number(r.it.receivedQty) || 0}</td>
+              <td className="mono">{r.outstanding}</td>
+              <td>
+                <input type="number" min={0} max={r.outstanding} value={qty[r.i] ?? ''}
+                  onChange={e => setQty({ ...qty, [r.i]: e.target.value })} style={{ width: 90 }} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {over && <p style={{ color: 'var(--bad-ink)', fontSize: 'var(--t-xs)' }}>الكمية أكبر من المتبقي: {over.it.name} — المتبقي {over.outstanding}</p>}
+      <div className="modal-actions">
+        <Button variant="outline" onClick={onClose}>إلغاء</Button>
+        <Button disabled={!!over || nothing} onClick={() => onReceive(rows.map((r: any) => ({ index: r.i, qty: r.typed })))}>تسجيل الاستلام</Button>
       </div>
     </Modal>
   );

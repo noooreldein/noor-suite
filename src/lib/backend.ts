@@ -1132,6 +1132,19 @@ async function rawDelete(c: Coll, id: string): Promise<boolean> {
   return !error;
 }
 
+/** One receipt against one purchase order: its header, its lines, the received quantities and
+ *  the order's status, in one server call. The database refuses more than a line still owes
+ *  and computes the status itself, so a screen cannot mark an order received while it is short. */
+export async function saveReceipt(receipt: {
+  id: string; orderId: string; date: string; receivedByName?: string; note?: string;
+  lines: { orderLineId: string; qty: number }[];
+}): Promise<{ ok: boolean; status?: string }> {
+  if (mode !== 'cloud') return { ok: true };
+  const { data, error } = await sb.rpc('ns_purchase_receipt_save', { p_receipt: receipt, p_org: activeOrg });
+  if (error) return { ok: false };
+  return { ok: data?.ok !== false, status: data?.status };
+}
+
 /** Upsert a row. Returns true on confirmed save; on failure the op is queued for retry. */
 export async function upsert(c: Coll, e: any): Promise<boolean> {
   const ok = await rawUpsert(c, e);
