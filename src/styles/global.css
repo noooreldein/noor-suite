@@ -17,12 +17,18 @@ input, select, textarea {
   font-size: 13.5px;
   padding: 9px 12px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--r-1);
   background: var(--card);
   color: var(--ink);
   width: 100%;
 }
-input:focus, select:focus, textarea:focus { outline: 2px solid var(--primary-soft); border-color: var(--primary); }
+/* Focus is a ring on the element itself, in both themes, on everything a keyboard can
+   reach: buttons, links, sidebar links, tabs, chips, inputs. :focus-visible only, so a
+   mouse click does not paint it. A browser without :focus-visible drops the second rule
+   whole and keeps its own ring, so no browser is left with an invisible focus. */
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+:focus:not(:focus-visible) { outline: none; }
+input:focus, select:focus, textarea:focus { border-color: var(--primary); }
 
 table { width: 100%; border-collapse: collapse; background: var(--card); }
 table.fixed { table-layout: fixed; }
@@ -42,7 +48,7 @@ a { color: inherit; text-decoration: none; }
 ::selection { background: var(--primary); color: var(--primary-ink); }
 ::-webkit-scrollbar { width: 9px; height: 9px; }
 ::-webkit-scrollbar-track { background: var(--bg); }
-::-webkit-scrollbar-thumb { background: var(--line); border-radius: 5px; }
+::-webkit-scrollbar-thumb { background: var(--line); border-radius: var(--r-1); }
 
 .mt { margin-top: 16px; }
 .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
