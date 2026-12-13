@@ -273,10 +273,10 @@ export function AccountingPage() {
           tone={bs.totalAssets < -0.005 ? 'red' : undefined} />
       </div>
 
-      <div className="card" style={{ padding: '10px 14px', marginBottom: 12, display: 'flex', gap: 18, flexWrap: 'wrap', alignItems: 'baseline' }}>
+      <div className="card vat-strip" style={{ padding: '10px 14px', marginBottom: 12 }}>
         <b style={{ fontSize: 'var(--t-sm)' }}>ض.ق.م للفترة</b>
-        <span className="mono" style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>مخرجات {money(vat.output)}</span>
-        <span className="mono" style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>− مدخلات {money(vat.input)}</span>
+        <span className="mono" style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>مخرجات {money(vat.output)} ج.م</span>
+        <span className="mono" style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>− مدخلات {money(vat.input)} ج.م</span>
         <b className="mono" style={{ color: vatPos.tone === 'carry' ? 'var(--ok-ink)' : 'var(--ink)' }}>{vatPos.text}</b>
         {vat.output === 0 && vat.input === 0 && (
           <span style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>

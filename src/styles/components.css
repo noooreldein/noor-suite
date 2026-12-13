@@ -175,3 +175,37 @@ label.field { font-size: var(--t-xs); font-weight: 600; color: var(--soft); disp
 @media (max-width: 900px) {
   .tbl-hint { display: block; font-size: var(--t-xs); color: var(--soft); padding: 0 2px 6px; }
 }
+
+/* a note that belongs to one row: the refusal appears under the row it was refused from,
+   in the same table, rather than at the foot of a list fifty rows long */
+.row-note > td {
+  background: var(--warn-fill);
+  border-top: 1px solid var(--warn);
+  padding: 6px 10px;
+}
+
+/* On a phone the stat cards were one per row and filled the first screen before the list
+   began. Two per row keeps the figures readable and the list reachable. */
+@media (max-width: 560px) {
+  .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .kpi { padding: 12px; }
+  .kpi .k-num { font-size: var(--t-lg); }
+}
+
+/* A five-column pipeline at 390px was five 65px columns with unreadable cards. Below the
+   width where five fit, the board scrolls sideways with readable columns instead. */
+.kanban { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
+@media (max-width: 900px) {
+  .kanban {
+    grid-auto-flow: column;
+    grid-auto-columns: 240px;
+    grid-template-columns: none;
+    overflow-x: auto;
+    padding-bottom: 6px;
+  }
+}
+
+/* The VAT line is four figures and a sentence; on a phone it wraps into something the card
+   clips, so it stacks instead. */
+.vat-strip { display: flex; gap: 18px; flex-wrap: wrap; align-items: baseline; }
+@media (max-width: 560px) { .vat-strip { display: grid; gap: 4px; } }

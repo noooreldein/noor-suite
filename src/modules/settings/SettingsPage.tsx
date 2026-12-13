@@ -123,11 +123,11 @@ export function SettingsPage() {
                 onChange={e => setForm({ ...form, aiProvider: e.target.value } as any)}
               >
                 <option value="local">محلي — قالب بلا مزوّد (نتائج تجريبية)</option>
-                <option value="remote">مزوّد على الخادم — خدمة ai-api</option>
+                <option value="remote">مزوّد على الخادم (محتاج مفتاح على الخادم)</option>
               </select>
               <div style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)', marginTop: 4, lineHeight: 1.7 }}>
                 <div>محلي: التحليل بيتم بقوالب جاهزة جوّه المتصفح — مفيش نموذج ذكاء اصطناعي، والنتيجة تجريبية.</div>
-                <div>على الخادم: التحليل بيتم على خدمة ai-api عندك. مفتاحها بيتظبط على الخادم نفسه، ومش بيتحفظ هنا.</div>
+                <div>على الخادم: التحليل بيتم على مزوّد ذكاء اصطناعي حقيقي مربوط بالخادم. مفتاحه بيتظبط على الخادم، ومش بيتحفظ في المتصفح.</div>
               </div>
             </div>
             <div className="modal-actions">

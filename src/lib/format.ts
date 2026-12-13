@@ -4,8 +4,14 @@ export function num(n: number): string {
   return Number(n || 0).toLocaleString('en-US');
 }
 
+/** A percentage, isolated as one left-to-right run.
+ *
+ * The sign is neutral, so in an RTL line «50%» and «%50» are both produced by the same
+ * string depending on what surrounds it — the same figure reading two ways on one screen.
+ * The isolate fixes the order wherever it lands.
+ */
 export function pct(n: number): string {
-  return `${Math.round(n)}%`;
+  return `${LRI}${Math.round(Number(n) || 0)}%${PDI}`;
 }
 
 export function initials(name: string): string {

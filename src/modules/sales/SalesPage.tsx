@@ -229,6 +229,15 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
 
       <div className="card">
         <Table cols={['الرقم', 'الجهة', 'التاريخ', 'الأصناف', 'الإجمالي', 'الحالة', '']} rows={rows}
+          noteFor={(i: any) => {
+            if (!refusedPrint || refusedPrint.id !== i.id) return null;
+            return (
+              <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
+                <span style={{ fontSize: 'var(--t-xs)', color: 'var(--warn-ink)' }}>{refusedPrint.reason}</span>
+                <button className="btn btn-ghost btn-sm" onClick={() => setRefusedPrint(null)}>إغلاق</button>
+              </div>
+            );
+          }}
           render={i => [
             <span key="id" className="mono">{i.no ?? shortId(i.id)}</span>,
             <b key="p">{partnerName(data, i.partnerId)}</b>,
@@ -257,14 +266,6 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
               <Button size="sm" variant="outline" title="مشاركة عبر واتساب" onClick={() => doShare(i.id)}>واتساب</Button>
             </div>,
           ]} />
-        {refusedPrint && (
-          <div className="row" style={{ justifyContent: 'space-between', padding: '6px 10px', background: 'var(--warn-fill)', borderTop: '1px solid var(--warn)' }}>
-            <span style={{ fontSize: 'var(--t-xs)', color: 'var(--warn-ink)' }}>
-              {refusedPrint.reason}
-            </span>
-            <button className="btn btn-ghost btn-sm" onClick={() => setRefusedPrint(null)}>إغلاق</button>
-          </div>
-        )}
       </div>
       {creating && <InvoiceFormModal kind={kind} onClose={() => setCreating(false)} />}
       {retId && <ReturnModal invoiceId={retId} onClose={() => setRetId(null)} />}

@@ -9,9 +9,12 @@ interface Props<T> {
   /** Optional column widths (CSS) — enables a fixed grid so headers and cells always align.
    * Use '' for a column that should absorb the remaining width. */
   widths?: string[];
+  /** An optional full-width note rendered under one row — a refusal belongs under the row it
+   *  was refused from, not at the foot of a list the person has to scroll back down. */
+  noteFor?: (row: T) => React.ReactNode | null;
 }
 
-export function Table<T>({ cols, rows, render, empty, widths }: Props<T>) {
+export function Table<T>({ cols, rows, render, empty, widths, noteFor }: Props<T>) {
   const wrap = useRef<HTMLDivElement>(null);
   const [wide, setWide] = useState(false);
   // only claim the table scrolls when it actually does: a short table on a phone
@@ -43,13 +46,19 @@ export function Table<T>({ cols, rows, render, empty, widths }: Props<T>) {
       )}
       <thead><tr>{cols.map(c => <th key={c}>{c}</th>)}</tr></thead>
       <tbody>
-        {rows.map((r, i) => (
-          <tr key={(r as any).id ?? i}>
-            {render(r, i).map((cell, ci) => (
-              <td key={ci}>{cell}</td>
-            ))}
-          </tr>
-        ))}
+        {rows.map((r, i) => {
+          const note = noteFor?.(r);
+          return (
+            <React.Fragment key={(r as any).id ?? i}>
+              <tr>
+                {render(r, i).map((cell, ci) => (
+                  <td key={ci}>{cell}</td>
+                ))}
+              </tr>
+              {note ? <tr className="row-note"><td colSpan={cols.length}>{note}</td></tr> : null}
+            </React.Fragment>
+          );
+        })}
       </tbody>
     </table>
     </div>

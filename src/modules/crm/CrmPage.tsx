@@ -4,7 +4,7 @@ import { useStore } from '../../store/AppStore';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { StatCard } from '../../components/ui/StatCard';
-import { money, num } from '../../lib/format';
+import { money, num, pct } from '../../lib/format';
 import { LeadFormModal } from './LeadFormModal';
 import { today } from '../../lib/dates';
 import { Lead } from '../../types/entities';
@@ -47,7 +47,7 @@ export function CrmPage() {
       <div className="kpis">
         <StatCard label="قيمة الفرص المفتوحة" value={money(pipelineValue)} tone="primary" />
         <StatCard label="فرص مغلقة" value={won.length} tone="green" />
-        <StatCard label="نسبة الإغلاق" value={`${data.leads.length ? Math.round(won.length / data.leads.length * 100) : 0}%`} />
+        <StatCard label="نسبة الإغلاق" value={pct(data.leads.length ? won.length / data.leads.length * 100 : 0)} />
       </div>
 
       {due.length > 0 && (
@@ -78,7 +78,7 @@ export function CrmPage() {
         <Button onClick={() => setEditing('new')}>+ فرصة جديدة</Button>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 12 }}>
+      <div className="kanban">
         {STAGES.map(s => {
           const items = useMemo(() => data.leads.filter(l => l.stage === s.key), [data.leads, s.key]);
           return (
@@ -91,7 +91,9 @@ export function CrmPage() {
                 <div key={l.id} className="card" style={{ padding: 12, marginBottom: 8 }}>
                   <div style={{ fontWeight: 600, fontSize: 'var(--t-xs)' }}>{l.name}</div>
                   <div style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>{l.company ?? '—'}</div>
-                  <div className="mono" style={{ fontSize: 'var(--t-xs)', color: 'var(--primary)', margin: '4px 0' }}>{money(l.value)} ج.م</div>
+                  {/* the currency goes first, the way the card reads right to left: with the
+                      number first the narrow card pushed «ج.م» past its edge and cut it */}
+                  <div className="mono" style={{ fontSize: 'var(--t-xs)', color: 'var(--primary)', margin: '4px 0' }}>ج.م {money(l.value)}</div>
                   <div className="row" style={{ gap: 4 }}>
                     <Button size="sm" variant="outline" onClick={() => move(l.id, -1)}>‹</Button>
                     <Button size="sm" variant="outline" onClick={() => move(l.id, 1)}>›</Button>
@@ -121,20 +123,20 @@ export function CrmPage() {
     
       <div className="card" style={{ marginTop: 14 }}>
         <div className="card-head"><h3>مسار تحويل العملاء</h3>
-          <Badge tone="green">معدل الإغلاق: {closed ? Math.round(won.length / closed * 100) : 0}%</Badge>
+          <Badge tone="green">معدل الإغلاق: {pct(closed ? won.length / closed * 100 : 0)}</Badge>
         </div>
         <div className="card-body" style={{ display: 'grid', gap: 6 }}>
           {STAGES.map(s => {
             const n = data.leads.filter(l => l.stage === s.key).length;
-            const pct = data.leads.length ? Math.round(n / data.leads.length * 100) : 0;
+            const share = data.leads.length ? Math.round(n / data.leads.length * 100) : 0;
             return (
               <div key={s.key} style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
                 <span style={{ width: 90, fontSize: 'var(--t-xs)' }}>{s.label}</span>
                 <div style={{ flex: 1, background: 'var(--bg)', borderRadius: 'var(--r-1)', height: 18 }}>
-                  <div style={{ width: pct + '%', height: '100%', borderRadius: 'var(--r-1)',
+                  <div style={{ width: share + '%', height: '100%', borderRadius: 'var(--r-1)',
                     background: s.tone === 'green' ? 'var(--ok)' : s.tone === 'red' ? 'var(--bad)' : s.tone === 'amber' ? 'var(--warn)' : s.tone === 'blue' ? 'var(--primary)' : 'var(--soft)' }} />
                 </div>
-                <b style={{ width: 70, textAlign: 'left' }}>{n} ({pct}%)</b>
+                <b style={{ width: 70, textAlign: 'left' }}>{n} ({pct(share)})</b>
               </div>
             );
           })}
