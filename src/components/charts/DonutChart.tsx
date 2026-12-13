@@ -1,7 +1,9 @@
 /** Dependency-free SVG donut chart. */
 interface Datum { label: string; value: number; color?: string }
 
-const PALETTE = ['#4f46e5', '#16a34a', '#d97706', '#dc2626', '#2563eb', '#7c3aed', '#0891b2'];
+// The palette is the token set, not seven hexes of its own: a chart that carries its own
+// colours keeps them when the theme changes, so dark mode got light-theme slices.
+const PALETTE = ['var(--primary)', 'var(--ok)', 'var(--warn)', 'var(--bad)', 'var(--primary-text)', 'var(--soft)'];
 
 export function DonutChart({ data, size = 160 }: { data: Datum[]; size?: number }) {
   const total = data.reduce((s, d) => s + d.value, 0);
@@ -16,14 +18,14 @@ export function DonutChart({ data, size = 160 }: { data: Datum[]; size?: number 
           const dash = `${frac * C} ${C}`;
           const el = (
             <circle key={d.label} cx="50" cy="50" r={R} fill="none"
-              stroke={d.color ?? PALETTE[i % PALETTE.length]} strokeWidth="16"
+              style={{ stroke: d.color ?? PALETTE[i % PALETTE.length] }} strokeWidth="16"
               strokeDasharray={dash} strokeDashoffset={-offset}
               transform="rotate(-90 50 50)" />
           );
           offset += frac * C;
           return el;
         })}
-        <text x="50" y="50" textAnchor="middle" dy="3" fontSize="10" fontWeight="700" fill="var(--ink)">{total.toLocaleString()}</text>
+        <text x="50" y="50" textAnchor="middle" dy="3" style={{ fontSize: 'var(--t-xs)', fontWeight: 700, fill: 'var(--ink)' }}>{total.toLocaleString()}</text>
       </svg>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         {data.map((d, i) => (
