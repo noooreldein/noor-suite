@@ -29,6 +29,12 @@ const COLLS: Coll[] = ['payments', 'products', 'partners', 'invoices', 'leads', 
 export type Role = 'owner' | 'manager' | 'accountant' | 'cashier' | 'warehouse' | 'sales';
 export interface OrgInfo { id: string; name: string; role: Role; }
 
+// The company every write is stamped with. It is set once per page load, from the
+// workspace loader, and a company switch is a full reload — so a tab's org is fixed for
+// that tab's lifetime and a tab can only ever write to the company it is showing.
+// That invariant is what stops a stale tab writing into the company another tab switched
+// to. Do not call this from anywhere but the loader: changing it in place is the change
+// that makes a wrong-company write possible.
 let activeOrg: string | null = null;
 export const setActiveOrg = (id: string | null) => { activeOrg = id; };
 export const getActiveOrg = () => activeOrg;
