@@ -75,8 +75,10 @@ export function SettingsPage() {
             {/* The printed invoice names this number, and says so when it is missing. A
                 sentence that sends a person to a field the product does not have is the
                 defect, so the field is here before the sentence points at it. */}
-            <label className="field">الرقم الضريبي للشركة</label>
-            <input value={(form as any).taxId ?? ''} placeholder="123-456-789"
+            {/* the example is a Latin numeral run inside an RTL label: without an isolate the
+                hyphens reorder it and it reads 789-456-123 */}
+            <label className="field">الرقم الضريبي للشركة (تسعة أرقام، مثال <span dir="ltr">123-456-789</span>)</label>
+            <input value={(form as any).taxId ?? ''}
               onChange={e => setForm({ ...form, taxId: e.target.value } as any)}
               onBlur={e => { const n = normaliseTaxId(e.target.value); if (n) setForm({ ...form, taxId: n } as any); }} />
             {taxIdError((form as any).taxId ?? '') && (
@@ -123,9 +125,9 @@ export function SettingsPage() {
                 <option value="local">محلي — قالب بلا مزوّد (نتائج تجريبية)</option>
                 <option value="remote">مزوّد على الخادم — خدمة ai-api</option>
               </select>
-              <div style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)', marginTop: 4 }}>
-                القيمة الوحيدة التي تحدد من أين يأتي النموذج. المفتاح نفسه لا يوجد في المتصفح في الحالتين:
-                يُضبط على خدمة ai-api في هذا التنصيب.
+              <div style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)', marginTop: 4, lineHeight: 1.7 }}>
+                <div>محلي: التحليل بيتم بقوالب جاهزة جوّه المتصفح — مفيش نموذج ذكاء اصطناعي، والنتيجة تجريبية.</div>
+                <div>على الخادم: التحليل بيتم على خدمة ai-api عندك. مفتاحها بيتظبط على الخادم نفسه، ومش بيتحفظ هنا.</div>
               </div>
             </div>
             <div className="modal-actions">

@@ -62,6 +62,9 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
   // collections that could not reach the server, kept with the id they were born with so a
   // replay is the same payment and the server answers it as a duplicate
   const [queued, setQueued] = useState<QueuedStockDoc[]>(() => loadQueue().filter(e => e.kind === 'payment'));
+  // the reason a print was refused, shown in the row it was refused from — once, when the
+  // person presses, rather than as a sentence repeated on every row in advance
+  const [refusedPrint, setRefusedPrint] = useState<{ id: string; reason: string } | null>(null);
 
   const [loadingMore, setLoadingMore] = useState(false);
   const all = useMemo(() => data.invoices.filter(i => kind === 'sale' ? (i.kind === 'sale' || i.kind === 'return') : i.kind === kind), [data.invoices, kind]);
@@ -116,7 +119,8 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
     // a document that calls itself a tax invoice without the seller's registration is the
     // lie, not the missing field: it does not print at all
     const gate = taxInvoiceGate(st as any);
-    if (!gate.ok) return toast(gate.reason, 'err');
+    if (!gate.ok) { setRefusedPrint({ id, reason: gate.reason }); return; }
+    setRefusedPrint(null);
     const fig = figuresOf(inv, st?.vatRate ?? 0);
     const partner = (data.partners ?? []).find((x: any) => x.id === inv.partnerId);
     printHTML('فاتورة', `
@@ -245,17 +249,22 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
             <div key="a" className="row">
               {i.status !== 'paid' && i.kind !== 'return' && <Button size="sm" onClick={() => setCollectId(i.id)}>تحصيل</Button>}
               {kind === 'sale' && i.kind !== 'return' && <Button size="sm" variant="outline" onClick={() => setRetId(i.id)}>مرتجع</Button>}
-              {/* the reason sits beside the control it stops, not in a banner above a list
-                  nobody was trying to print from */}
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap' }}>
-                <Button size="sm" variant="outline" onClick={() => doPrint(i.id)}
-                  title={taxGate.ok ? 'طباعة الفاتورة' : taxGate.reason}
-                  style={taxGate.ok ? undefined : { opacity: 0.55, cursor: 'not-allowed' }}>طباعة</Button>
-                {!taxGate.ok && <span style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>محتاج الرقم الضريبي</span>}
-              </span>
+              {/* a real button, visibly unavailable, that explains itself on the press —
+                  not a sentence repeated on every row where a control sits */}
+              <Button size="sm" variant="outline" onClick={() => doPrint(i.id)}
+                title={taxGate.ok ? 'طباعة الفاتورة' : taxGate.reason}
+                style={taxGate.ok ? undefined : { opacity: 0.45, borderStyle: 'dashed' }}>طباعة</Button>
               <Button size="sm" variant="outline" title="مشاركة عبر واتساب" onClick={() => doShare(i.id)}>واتساب</Button>
             </div>,
           ]} />
+        {refusedPrint && (
+          <div className="row" style={{ justifyContent: 'space-between', padding: '6px 10px', background: 'var(--warn-fill)', borderTop: '1px solid var(--warn)' }}>
+            <span style={{ fontSize: 'var(--t-xs)', color: 'var(--warn-ink)' }}>
+              {refusedPrint.reason}
+            </span>
+            <button className="btn btn-ghost btn-sm" onClick={() => setRefusedPrint(null)}>إغلاق</button>
+          </div>
+        )}
       </div>
       {creating && <InvoiceFormModal kind={kind} onClose={() => setCreating(false)} />}
       {retId && <ReturnModal invoiceId={retId} onClose={() => setRetId(null)} />}
