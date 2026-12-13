@@ -11,7 +11,7 @@ import { Badge } from '../../components/ui/Badge';
 import { Table } from '../../components/ui/Table';
 import { Tabs } from '../../components/ui/Tabs';
 import { Modal } from '../../components/ui/Modal';
-import { money, num } from '../../lib/format';
+import { money, num, dateTime } from '../../lib/format';
 import { fmtDate } from '../../lib/dates';
 import { printHTML } from '../../lib/print';
 import {
@@ -400,7 +400,7 @@ function DetailModal({ record, onClose }: { record: EtaxRecord; onClose: () => v
             {record.events.map((e, i) => (
               <li key={i} style={{ marginBottom: 4 }}>
                 <b>{e.note}</b>
-                <div className="muted" style={{ fontSize: 'var(--t-xs)' }}>{new Date(e.at).toLocaleString('ar-EG')}</div>
+                <div className="muted" style={{ fontSize: 'var(--t-xs)' }}>{dateTime(e.at)}</div>
               </li>
             ))}
           </ol>

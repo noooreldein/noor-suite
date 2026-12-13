@@ -9,7 +9,7 @@ import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Modal } from '../../components/ui/Modal';
 import { CartPanel } from './CartPanel';
-import { initials, money, num } from '../../lib/format';
+import { initials, money, num, dateOnly, dateTime } from '../../lib/format';
 import { printHTML } from '../../lib/print';
 
 export function PosPage() {
@@ -71,7 +71,7 @@ export function PosPage() {
     const top = [...items.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
     printHTML('تقرير إغلاق اليوم', `
       <h2 style="margin:0">${settings.companyName}</h2>
-      <div style="color:#555">تقرير إغلاق اليوم — ${new Date().toLocaleDateString('ar-EG')}</div>
+      <div style="color:#555">تقرير إغلاق اليوم — ${dateOnly(new Date())}</div>
       <table><tr><td>عدد الفواتير</td><td><b>${todaySales.length}</b></td></tr>
         <tr><td>إجمالي المبيعات</td><td><b>${money(todayTotal)} ج.م</b></td></tr>
         <tr><td>محصّلة (مدفوعة)</td><td><b>${money(todayPaid)} ج.م</b></td></tr>
@@ -128,7 +128,7 @@ export function PosPage() {
     toast(diff === 0 ? 'تم إغلاق الوردية — العدّ مطابق ✓' : `تم إغلاق الوردية — فرق ${money(diff)} ج.م`);
     printHTML('تقرير إغلاق الوردية', `
       <h2 style="margin:0">${settings.companyName}</h2>
-      <div style="color:#555">إغلاق وردية — ${new Date().toLocaleString('ar-EG')}</div>
+      <div style="color:#555">إغلاق وردية — ${dateTime(new Date())}</div>
       <table>
         <tr><td>نقدية بداية الوردية</td><td><b>${money(activeShift?.openingCash ?? 0)} ج.م</b></td></tr>
         <tr><td>عدد فواتير الوردية</td><td><b>${finalCount}</b></td></tr>

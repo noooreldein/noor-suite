@@ -46,7 +46,7 @@ export function RemindersPage() {
                 <td className="mono">{fmtDate(r.run_for)}</td>
                 <td className="mono">{r.snoozed_until ? fmtDate(r.snoozed_until) : '—'}</td>
                 <td>
-                  <Button size="sm" variant="outline" onClick={() => snooze(r.id, 7)}>تأجيل ٧ أيام</Button>
+                  <Button size="sm" variant="outline" onClick={() => snooze(r.id, 7)}>تأجيل 7 أيام</Button>
                   <Button size="sm" variant="outline" onClick={() => update('reminders' as any, r.id, { done_at: new Date().toISOString() })}>تم</Button>
                 </td>
               </tr>

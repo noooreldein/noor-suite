@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { useStore } from '../../store/AppStore';
 import { Badge } from '../../components/ui/Badge';
 import { today } from '../../lib/dates';
+import { monthYear } from '../../lib/format';
 
 export function CalendarPage() {
   const { data } = useStore();
@@ -41,7 +42,7 @@ export function CalendarPage() {
     <>
       <div className="toolbar">
         <button className="btn btn-outline btn-sm" onClick={() => move(-1)}>‹ الشهر السابق</button>
-        <b style={{ fontSize: 'var(--t-md)' }}>{first.toLocaleDateString('ar-EG', { month: 'long', year: 'numeric' })}</b>
+        <b style={{ fontSize: 'var(--t-md)' }}>{monthYear(first)}</b>
         <button className="btn btn-outline btn-sm" onClick={() => move(1)}>الشهر التالي ›</button>
         <div className="grow" />
         <Badge tone="green">بيع</Badge> <Badge tone="amber">شراء</Badge> <Badge tone="blue">مهمة</Badge>

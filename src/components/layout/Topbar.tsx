@@ -7,7 +7,7 @@ import { NotificationCenter } from '../../modules/notifications/NotificationCent
 export function Topbar({ title }: { title: string }) {
   const t = useT();
   const { data, branch, setBranch } = useStore();
-  const date = new Date().toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long' });
+  const date = new Date().toLocaleDateString('ar-EG-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long' });
   return (
     <header className="topbar">
       <h1>{title}</h1>

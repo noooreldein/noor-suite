@@ -6,7 +6,7 @@ import { Badge } from '../../components/ui/Badge';
 import { SearchBox } from '../../components/ui/SearchBox';
 import { Table } from '../../components/ui/Table';
 import { StatCard } from '../../components/ui/StatCard';
-import { money, num } from '../../lib/format';
+import { money, num, dateTime } from '../../lib/format';
 import { download, toCSV } from '../../lib/csv';
 import { ProductFormModal } from './ProductFormModal';
 import { StockAdjustModal } from './StockAdjustModal';
@@ -88,7 +88,7 @@ export function InventoryPage() {
           <div style={{ maxHeight: 460, overflow: 'auto' }}>
             <Table cols={['التاريخ', 'النوع', 'الصنف', 'الكمية', 'مرجع']} rows={moves}
               render={(m: any) => [
-                <span key="d" className="mono" style={{ fontSize: 'var(--t-xs)' }}>{new Date(m.createdAt).toLocaleString('ar-EG', { dateStyle: 'short', timeStyle: 'short' })}</span>,
+                <span key="d" className="mono" style={{ fontSize: 'var(--t-xs)' }}>{dateTime(m.createdAt)}</span>,
                 <Badge key="t" tone={m.type === 'sale' ? 'red' : m.type === 'return' ? 'amber' : m.type === 'transfer' ? 'primary' : 'green'}>{MOVE_LABELS[m.type] ?? m.type}</Badge>,
                 <b key="n">{m.name}</b>,
                 <b key="q" style={{ color: m.delta < 0 ? 'var(--bad)' : 'green' }}>{m.delta > 0 ? '+' : ''}{m.delta}</b>,

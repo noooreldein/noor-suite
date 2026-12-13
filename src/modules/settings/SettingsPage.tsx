@@ -10,6 +10,7 @@ import { download } from '../../lib/csv';
 import { readSyncLog, clearSyncLog, logSync } from '../../lib/sync';
 import * as db from '../../lib/db';
 import { LicenseCard } from './LicenseCard';
+import { dateTime } from '../../lib/format';
 
 function CloudStatus() {
   const [email, setEmail] = useState<string | null>(null);
@@ -228,7 +229,7 @@ function CloudBackups() {
         {!items.length && <p style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>لا توجد نسخ بعد.</p>}
         {items.map(b => (
           <div key={b.id} className="row" style={{ justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid var(--line)' }}>
-            <span style={{ fontSize: 'var(--t-xs)' }}>{new Date(b.created_at).toLocaleString('ar-EG')} · {(b.size / 1024).toFixed(1)} KB</span>
+            <span style={{ fontSize: 'var(--t-xs)' }}>{dateTime(b.created_at)} · {(b.size / 1024).toFixed(1)} KB</span>
             <span className="row">
               <Button variant="outline" disabled={busy} onClick={() => restore(b.id)}>استعادة</Button>
               <Button variant="outline" disabled={busy} onClick={() => { backend.fetchBackup(b.id).then(r => { if (r?.data) download(`madar-cloud-${b.id}.json`, JSON.stringify(r.data, null, 2), 'application/json'); }); }}>تحميل</Button>
@@ -256,7 +257,7 @@ function SyncLogCard() {
               {e.kind === 'conflict' ? 'تعارض' : e.kind === 'restore' ? 'استعادة' : e.kind === 'backup' ? 'نسخة' : 'معلومة'}
             </Badge>
             <span style={{ flex: 1 }}>{e.msg}</span>
-            <span style={{ color: 'var(--soft)', fontSize: 'var(--t-xs)' }}>{new Date(e.at).toLocaleTimeString('ar-EG')}</span>
+            <span style={{ color: 'var(--soft)', fontSize: 'var(--t-xs)' }}>{dateTime(e.at)}</span>
           </div>
         ))}
         {!!entries.length && <Button variant="outline" onClick={() => { clearSyncLog(); setEntries([]); }}>تفريغ السجل</Button>}

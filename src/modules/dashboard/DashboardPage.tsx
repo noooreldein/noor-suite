@@ -89,7 +89,7 @@ export function DashboardPage() {
 
       <div className="grid-2">
         <div className="card">
-          <div className="card-head"><h3>المبيعات — آخر ٦ أشهر</h3></div>
+          <div className="card-head"><h3>المبيعات — آخر 6 أشهر</h3></div>
           <div className="card-body"><BarChart data={monthly} /></div>
         </div>
         <div className="card">
@@ -104,7 +104,7 @@ export function DashboardPage() {
 
       {overdue.length > 0 && (
         <div className="card" style={{ marginTop: 16, border: '1px solid var(--bad)', background: 'var(--bad-fill)' }}>
-          <div className="card-head"><h3 style={{ color: 'var(--bad-ink)' }}>فواتير متأخرة عن السداد (أكثر من ١٤ يوم)</h3><Badge tone="red">{figs ? num(Number(figs.overdue_count ?? overdue.length)) : overdue.length}</Badge></div>
+          <div className="card-head"><h3 style={{ color: 'var(--bad-ink)' }}>فواتير متأخرة عن السداد (أكثر من 14 يوم)</h3><Badge tone="red">{figs ? num(Number(figs.overdue_count ?? overdue.length)) : overdue.length}</Badge></div>
           <div className="card-body">
             {overdue.map(i => (
               <div key={i.id} className="row" style={{ justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--bad)' }}>
