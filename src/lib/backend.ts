@@ -397,6 +397,30 @@ export const PORTED: Partial<Record<Coll, PortedShape>> = {
       total: Number(r.total || 0), currency: r.currency, status: r.status, revision: r.revision,
       history: r.history ?? [], notes: r.notes, created_date: r.created_date }),
   },
+  // A collection is a row of columns in ns_payments, not a JSONB blob. Without this
+  // shape the generic path asked ns_payments for a `data` column it does not have, so
+  // every payment failed to load on a real company — and the reconciliation screen, whose
+  // whole job is to compare collections against a statement, saw an empty list.
+  //
+  // taken_by is a user id in the table while the collect dialog records a typed name, so
+  // the name is carried in the note rather than dropped or written into a uuid column.
+  payments: {
+    table: 'ns_payments', orderCol: 'paid_on',
+    toRow: (e) => ({
+      id: e.id, org_id: activeOrg, invoice_id: e.invoiceId, partner_id: e.partnerId ?? null,
+      paid_on: e.date, amount: e.amount, method: e.method, reference: e.reference ?? null,
+      note: e.note ?? (!isUuid(e.takenBy ?? '') && e.takenBy ? `استلمها: ${e.takenBy}` : null),
+      taken_by: isUuid(e.takenBy ?? '') ? e.takenBy : null,
+      reconciled_at: e.reconciledAt ?? null, reconciled_ref: e.reconciledRef ?? null,
+    }),
+    fromRow: r => ({
+      id: r.id, invoiceId: r.invoice_id, partnerId: r.partner_id ?? undefined,
+      date: r.paid_on, amount: Number(r.amount || 0), method: r.method,
+      reference: r.reference ?? undefined, note: r.note ?? undefined,
+      takenBy: r.taken_by ?? undefined, createdAt: r.created_at,
+      reconciledAt: r.reconciled_at ?? undefined, reconciledRef: r.reconciled_ref ?? undefined,
+    }),
+  },
   notifications: {
     table: 'ns_biz_notifications',
     orderCol: 'created_date',
