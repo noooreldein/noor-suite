@@ -55,6 +55,17 @@ export function OrgProvider({ children }: { children: React.ReactNode }) {
   const refresh = useCallback(async () => { await loadWorkspace(); }, [loadWorkspace]);
 
   const switchOrg = useCallback((id: string) => {
+    // The reload is the safety mechanism, not a shortcut: it is what guarantees no
+    // component keeps rendering the previous company's rows after the switch. Do not
+    // "improve" this into a seamless in-place switch — that is the change that
+    // reintroduces a cross-company leak, because a screen that holds company A's data
+    // would then keep it while every request goes out as company B.
+    //
+    // Because it reloads, unsaved work is lost, so it asks first. The question is
+    // unconditional because the app has no registry of dirty forms yet; the honest fix
+    // is for each form to register itself and for this to ask only when one is dirty.
+    const ok = window.confirm('التبديل بين الشركات بيعيد تحميل الصفحة — أي بيانات مش محفوظة هتضيع. تكمّل؟');
+    if (!ok) return;
     localStorage.setItem(LS_KEY, id);
     location.reload();
   }, []);
