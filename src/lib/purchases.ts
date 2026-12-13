@@ -54,3 +54,45 @@ export function receiptStatus(items: { qty: number; receivedQty?: number }[]): R
 export function outstandingOf(line: { qty: number; receivedQty?: number }): number {
   return Math.max(0, (Number(line.qty) || 0) - (Number(line.receivedQty) || 0));
 }
+
+/** Supplier price comparison, per base unit.
+ *
+ * A line bought by the carton carries the carton price and its factor; comparing 240 for a
+ * carton of 12 against 20 a piece named the dearer supplier as the cheaper one. Every price
+ * is divided by its factor here, so the comparison is between the same thing, and a supplier
+ * with no comparable price is left out rather than guessed at.
+ */
+export interface SupplierPrice { supplierId: string; supplier: string; last: number; avg: number; times: number; lastDate: string }
+
+export function supplierPrices(
+  invoices: { kind?: string; partnerId?: string; date?: string; items?: { productId?: string; price?: number; factor?: number }[] }[],
+  partners: { id: string; name?: string }[],
+  productId: string,
+): SupplierPrice[] {
+  const rows = new Map<string, { supplier: string; prices: number[]; lastDate: string; times: number }>();
+  for (const inv of invoices ?? []) {
+    if (inv.kind !== 'purchase') continue;
+    const line = (inv.items ?? []).find(it => it.productId === productId);
+    if (!line) continue;
+    const factor = Math.max(1, Number(line.factor) || 1);
+    const perBase = (Number(line.price) || 0) / factor;
+    if (!(perBase > 0)) continue;
+    const key = inv.partnerId ?? 'unknown';
+    const r = rows.get(key) ?? {
+      supplier: partners.find(p => p.id === key)?.name ?? 'مورد غير معروف',
+      prices: [], lastDate: inv.date ?? '', times: 0,
+    };
+    r.prices.push(perBase);
+    r.times += 1;
+    if ((inv.date ?? '') > r.lastDate) r.lastDate = inv.date ?? '';
+    rows.set(key, r);
+  }
+  return [...rows.entries()].map(([supplierId, r]) => ({
+    supplierId,
+    supplier: r.supplier,
+    last: r.prices[r.prices.length - 1],
+    avg: r.prices.reduce((s, x) => s + x, 0) / r.prices.length,
+    times: r.times,
+    lastDate: r.lastDate,
+  })).sort((a, b) => a.avg - b.avg);
+}

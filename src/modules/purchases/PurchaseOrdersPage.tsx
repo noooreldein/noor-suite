@@ -1,6 +1,6 @@
 import { stockAfter } from '../../lib/branches';
 import * as backend from '../../lib/backend';
-import { today } from '../../lib/dates';
+import { today, fmtDate } from '../../lib/dates';
 /** Procurement — purchase orders + supplier price comparison. */
 import { useMemo, useState } from 'react';
 import { useStore } from '../../store/AppStore';
@@ -14,7 +14,7 @@ import { money, num } from '../../lib/format';
 import { PurchaseOrder } from '../../types/entities';
 
 import { purchaseVatLines, fromGross } from '../../lib/vat';
-import { poLimitOf, poStatusFor, PO_APPROVAL_STATUS, PO_APPROVER_ROLES, receiptStatus, outstandingOf } from '../../lib/purchases';
+import { poLimitOf, poStatusFor, PO_APPROVAL_STATUS, PO_APPROVER_ROLES, receiptStatus, outstandingOf, supplierPrices } from '../../lib/purchases';
 import { packOf, factorOf, unitLabel, toBaseQty, baseUnitName } from '../../lib/units';
 import type { UnitKey } from '../../lib/units';
 import { useOrg } from '../../org/Org';
@@ -60,9 +60,20 @@ export function PurchaseOrdersPage() {
       ? `الأمر فوق حد الموافقة (${money(limit)}) — راح للمدير للموافقة`
       : 'تم إرسال الأمر للمورد');
   };
-  const approve = (po: any) => {
+  const approve = async (po: any) => {
     if (!canApprove) return toast('الموافقة على المشتريات للمدير أو المالك فقط', 'err');
-    update('purchaseOrders', po.id, { status: 'ordered', approvedBy: org?.role ?? 'manager', approvedAt: new Date().toISOString() });
+    // An approval that cannot name the person who gave it is not an approval: a role string
+    // can never answer «who signed this». No user, no approval.
+    const user = await backend.getUser().catch(() => null);
+    if (!user?.id) {
+      return toast('الموافقة محتاجة مستخدم مسجّل — النسخة التجريبية بدون حساب', 'err');
+    }
+    update('purchaseOrders', po.id, {
+      status: 'ordered',
+      approvedById: user.id,
+      approvedByName: (user as any).email ?? user.id,
+      approvedAt: new Date().toISOString(),
+    });
     toast('تمت الموافقة على أمر الشراء ✓');
   };
   const [editing, setEditing] = useState<string | null>(null);
@@ -128,27 +139,11 @@ export function PurchaseOrdersPage() {
   };
 
   // supplier price comparison for a product (from past purchase invoices)
-  const comparison = useMemo(() => {
-    if (!cmpProduct) return [];
-    const rows = new Map<string, { supplier: string; prices: number[]; lastDate: string; times: number }>();
-    data.invoices.filter(i => i.kind === 'purchase').forEach(inv => {
-      const line = inv.items?.find((it: any) => it.productId === cmpProduct);
-      if (!line) return;
-      const sup = data.partners.find(p => p.id === inv.partnerId);
-      const name = sup?.name ?? 'مورد غير معروف';
-      const r = rows.get(inv.partnerId) ?? { supplier: name, prices: [] as number[], lastDate: inv.date, times: 0 };
-      r.prices.push(line.price);
-      r.times++;
-      if (inv.date > r.lastDate) r.lastDate = inv.date;
-      rows.set(inv.partnerId, r);
-    });
-    const list = [...rows.values()].map(r => ({
-      ...r,
-      last: r.prices[r.prices.length - 1],
-      avg: r.prices.reduce((s, x) => s + x, 0) / r.prices.length,
-    })).sort((a, b) => a.avg - b.avg);
-    return list;
-  }, [cmpProduct, data.invoices, data.partners]);
+  // the comparison lives in src/lib/purchases.ts, where a test can hold it to comparing the
+  // same unit — a carton of 12 against a piece is not a price comparison
+  const comparison = useMemo(
+    () => (cmpProduct ? supplierPrices(data.invoices as any[], data.partners as any[], cmpProduct) : []),
+    [cmpProduct, data.invoices, data.partners]);
 
   const cmpProd = data.products.find(p => p.id === cmpProduct);
 
@@ -169,13 +164,15 @@ export function PurchaseOrdersPage() {
           <div className="card-body">
             <div className="row" style={{ gap: 12, alignItems: 'flex-end', flexWrap: 'wrap' }}>
               <div style={{ minWidth: 260 }}>
-                <label className="field">أعلى قيمة تمرّ بدون موافقة ({data.settings?.currency ?? 'ج.م'}) — صفر يعني بدون موافقة</label>
+                <label className="field">أعلى قيمة تمرّ بدون موافقة ({data.settings?.currency ?? 'ج.م'})</label>
                 <input type="number" min={0} value={limitShown} disabled={!canApprove}
                   onChange={e => setLimitDraft(e.target.value)} placeholder="0" />
               </div>
               {canApprove && <Button onClick={saveLimit}>تطبيق الحد</Button>}
               <div className="muted" style={{ fontSize: 'var(--t-xs)', flex: 1, minWidth: 220 }}>
-                فوق الحد ده، أمر الشراء مايتحولش للمورد غير لما المدير أو المالك يوافق عليه.
+                {limit > 0
+                  ? `فوق ${money(limit)} الأمر مايتحولش للمورد غير لما المدير أو المالك يوافق عليه.`
+                  : 'الحد مش متحدد: مفيش موافقة مطلوبة على أي أمر شراء. حدّد قيمة فوق الصفر لو عايز موافقة على الأوامر الكبيرة.'}
               </div>
             </div>
           </div>
@@ -191,11 +188,11 @@ export function PurchaseOrdersPage() {
               return [
                 <b key="n" className="mono">#{po.number}</b>,
                 data.partners.find(p => p.id === po.supplierId)?.name ?? '—',
-                <span key="d" className="mono">{po.date}</span>,
+                <span key="d" className="mono">{fmtDate(po.date)}</span>,
                 <span key="e" className="mono" style={late ? { color: 'var(--bad)', fontWeight: 700 } : undefined}>
-                  {po.expectedDate}{late ? ' ⚠' : ''}
+                  {fmtDate(po.expectedDate)}{late ? ' ⚠' : ''}
                 </span>,
-                <b key="t">{money(po.total)}</b>,
+                <b key="t">{money(po.total)}<div className="muted" style={{ fontSize: 'var(--t-xs)', fontWeight: 400 }}>إجمالي الأمر</div></b>,
                 <span key="s">
                   <Badge tone={(STATUS[po.status] ?? STATUS.draft).tone}>{(STATUS[po.status] ?? STATUS.draft).label}</Badge>
                   {/* per line: what was ordered, what arrived, what is still owed — the
@@ -220,7 +217,13 @@ export function PurchaseOrdersPage() {
                     <Button size="sm" variant="outline" onClick={() => setEditing(po.id)}>تعديل</Button>
                     <Button size="sm" variant="danger" onClick={() => setConfirmId(po.id)}>حذف</Button>
                   </>}
-                  {locked(po) && <span className="muted" style={{ fontSize: 'var(--t-xs)' }}>مقفول بعد الترحيل — التصحيح بمرتجع أو تسوية</span>}
+                  {locked(po) && (
+                    <span className="muted" style={{ fontSize: 'var(--t-xs)' }}>
+                      {po.status === 'partially_received'
+                        ? 'الكميات مقفولة بعد الترحيل — الباقي يتستلم، والتصحيح بمرتجع أو تسوية'
+                        : 'الكميات مقفولة بعد الترحيل — التصحيح بمرتجع أو تسوية'}
+                    </span>
+                  )}
                 </div>,
               ];
             }} />
@@ -243,7 +246,7 @@ export function PurchaseOrdersPage() {
             </div>
             {cmpProduct && (
               comparison.length ? (
-                <Table cols={['المورد', 'آخر سعر', 'متوسط السعر', 'مرات التوريد', 'آخر توريد', '']}
+                <Table cols={['المورد', 'آخر سعر للوحدة الأساسية', 'متوسط السعر', 'مرات التوريد', 'آخر توريد', '']}
                   rows={comparison}
                   render={(r, i) => [
                     <b key="s">{r.supplier}</b>,
@@ -366,7 +369,9 @@ function POFormModal({ id, onClose }: { id: string | null; onClose: () => void }
           const payload = {
             number: po?.number ?? `PO-${Date.now().toString(36).slice(-4).toUpperCase()}`,
             supplierId, date: po?.date ?? today(), expectedDate,
-            status: poStatusFor(total, limit, po?.status),
+            // a new order is a draft: it becomes ordered, or waits for approval, when someone
+            // sends it. Saving it used to send it to the supplier in the same act.
+            status: po ? poStatusFor(total, limit, po.status) : 'draft',
             items, total, notes,
           };
           id ? update('purchaseOrders', id, payload) : add('purchaseOrders', payload);

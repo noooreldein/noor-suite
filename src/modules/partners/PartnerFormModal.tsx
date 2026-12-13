@@ -15,7 +15,11 @@ export function PartnerFormModal({ id, onClose }: { id: string | null; onClose: 
 
   const submit = () => {
     if (!form.name.trim()) return toast('الاسم مطلوب', 'err');
-    id ? update('partners', id, form) : add('partners', form);
+    const rawTax = String((form as any).taxId ?? '').trim();
+    const taxError = taxIdError(rawTax);
+    if (taxError) return toast(taxError, 'err');
+    const clean = { ...form, taxId: normaliseTaxId(rawTax) ?? undefined } as any;
+    id ? update('partners', id, clean) : add('partners', clean);
     toast('تم الحفظ ✓');
     onClose();
   };
