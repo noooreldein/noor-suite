@@ -74,5 +74,18 @@ echo "$err" | grep -q 'not a member' && check 0 "a stranger is refused" || check
 st=$($PSQL -c "select status from public.ns_purchase_order_docs where id='po_ret'")
 [ "$st" = "ordered" ] && check 0 "with everything returned the order is open again, not received" || check 1 "the order is open again ($st)"
 
-if [ "$fails" -ne 0 ]; then echo "purchase-return: FAILED — $fails of 6" >&2; exit 1; fi
+# 7. the same return sent twice writes one document — a retry is safe
+$PSQL >/dev/null <<SQL
+INSERT INTO public.ns_purchase_order_lines (id, org_id, order_id, position, product_id, name, qty, cost, base_qty, received_qty)
+VALUES ('55555555-5555-5555-5555-555555555555','$ORG','po_ret',1,NULL,'صنف تاني',5,100,5,5);
+SQL
+first=$($PSQL -c "$AS select public.ns_purchase_return_save(jsonb_build_object('id','ret_dup','orderId','po_ret','date','2026-12-15','lines',jsonb_build_array(jsonb_build_object('orderLineId','55555555-5555-5555-5555-555555555555','qty',2))), '$ORG')")
+second=$($PSQL -c "$AS select public.ns_purchase_return_save(jsonb_build_object('id','ret_dup','orderId','po_ret','date','2026-12-15','lines',jsonb_build_array(jsonb_build_object('orderLineId','55555555-5555-5555-5555-555555555555','qty',2))), '$ORG')")
+echo "$second" | grep -q '"duplicate": true' && check 0 "a retried return answers as a duplicate instead of returning twice" || check 1 "a retried return is a duplicate ($second)"
+n=$($PSQL -c "select count(*) from public.ns_purchase_returns where id='ret_dup'")
+[ "$n" = "1" ] && check 0 "the retry wrote one document" || check 1 "the retry wrote one document ($n)"
+recv2=$($PSQL -c "select received_qty from public.ns_purchase_order_lines where id='55555555-5555-5555-5555-555555555555'")
+[ "$(echo "$recv2" | cut -d. -f1)" = "3" ] && check 0 "the retry took the stock out once, not twice" || check 1 "the retry took the stock out once ($recv2)"
+
+if [ "$fails" -ne 0 ]; then echo "purchase-return: FAILED — $fails of 9" >&2; exit 1; fi
 echo "purchase-return: OK — returns are their own document, bounded by what the server says arrived"

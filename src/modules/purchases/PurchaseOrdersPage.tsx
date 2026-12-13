@@ -92,6 +92,9 @@ export function PurchaseOrdersPage() {
   // applied and the row says why, so the screen never states something the database refused.
   const [savingId, setSavingId] = useState<string | null>(null);
   const [writeError, setWriteError] = useState<Record<string, string>>({});
+  // the document a write is about, kept so a retry sends the SAME id: the server is
+  // idempotent on it, which is what makes retrying safe when the first call may have landed
+  const [pendingWrite, setPendingWrite] = useState<Record<string, { kind: 'receive' | 'return'; docId: string; lines: { index: number; qty: number }[] }>>({});
 
   const receive = async (po: any, receivedLines: { index: number; qty: number }[]) => {
     const taken = receivedLines.filter(l => l.qty > 0);
@@ -103,8 +106,11 @@ export function PurchaseOrdersPage() {
     // than none — it reads as protection and is decoration.
     const jl = purchaseVatLines({ net: money.net, vat: money.vat, paid: 0 });
 
+    const prior = pendingWrite[po.id];
+    const docId = prior?.kind === 'receive' ? prior.docId : `rcv_${Date.now().toString(36)}`;
+    setPendingWrite(w => ({ ...w, [po.id]: { kind: 'receive', docId, lines: receivedLines } }));
     const receipt = {
-      id: `rcv_${Date.now().toString(36)}`, orderId: po.id, date: today(),
+      id: docId, orderId: po.id, date: today(),
       receivedByName: org?.role ?? '',
       lines: taken.map(l => ({ orderLineId: String(po.items[l.index].id ?? po.items[l.index].productId), qty: l.qty })),
     };
@@ -119,6 +125,7 @@ export function PurchaseOrdersPage() {
         return;
       }
     }
+    setPendingWrite(w => { const n = { ...w }; delete n[po.id]; return n; });
 
     const done = runOperation(() => {
       const rcvId = add('invoices', {
@@ -168,8 +175,11 @@ export function PurchaseOrdersPage() {
     const gross = taken.reduce((sum, l) => sum + l.qty * (Number(po.items[l.index]?.cost) || 0), 0);
     const split = fromGross(gross, Number(data.settings?.vatRate ?? 0));
     const jl = purchaseReturnVatLines({ net: split.net, vat: split.vat, cashRefunded: false });
+    const priorRet = pendingWrite[po.id];
+    const retIdDoc = priorRet?.kind === 'return' ? priorRet.docId : `prt_${Date.now().toString(36)}`;
+    setPendingWrite(w => ({ ...w, [po.id]: { kind: 'return', docId: retIdDoc, lines: back } }));
     const retDoc = {
-      id: `prt_${Date.now().toString(36)}`, orderId: po.id, date: today(), returnedByName: org?.role ?? '',
+      id: retIdDoc, orderId: po.id, date: today(), returnedByName: org?.role ?? '',
       lines: taken.map(l => ({ orderLineId: String(po.items[l.index].id ?? po.items[l.index].productId), qty: l.qty })),
     };
     if (backend.getMode() === 'cloud') {
@@ -182,6 +192,7 @@ export function PurchaseOrdersPage() {
         return;
       }
     }
+    setPendingWrite(w => { const n = { ...w }; delete n[po.id]; return n; });
 
     const done = runOperation(() => {
       const retId = add('invoices', {
@@ -297,7 +308,20 @@ export function PurchaseOrdersPage() {
                     <Button size="sm" variant="outline" disabled={savingId === po.id} onClick={() => setReturning(po)}>مرتجع</Button>
                   )}
                   {savingId === po.id && <span className="muted" style={{ fontSize: 'var(--t-xs)' }}>جاري الحفظ على الخادم…</span>}
-                  {writeError[po.id] && <span style={{ color: 'var(--bad-ink)', fontSize: 'var(--t-xs)' }}>{writeError[po.id]}</span>}
+                  {writeError[po.id] && (
+                    <span className="row" style={{ gap: 6 }}>
+                      <span style={{ color: 'var(--bad-ink)', fontSize: 'var(--t-xs)' }}>{writeError[po.id]}</span>
+                      {pendingWrite[po.id] && (
+                        <Button size="sm" variant="outline" disabled={savingId === po.id}
+                          onClick={() => {
+                            const w = pendingWrite[po.id];
+                            // the same document id goes back: a call that timed out is not a call
+                            // that failed, and the server answers a repeat as a duplicate
+                            if (w.kind === 'receive') receive(po, w.lines); else returnToSupplier(po, w.lines);
+                          }}>إعادة المحاولة</Button>
+                      )}
+                    </span>
+                  )}
                   {locked(po) && (
                     <span className="muted" style={{ fontSize: 'var(--t-xs)' }}>
                       {po.status === 'partially_received'
