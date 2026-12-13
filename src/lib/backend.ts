@@ -23,8 +23,8 @@ let mode: Mode = 'local';
 export const getMode = () => mode;
 export const setMode = (m: Mode) => { mode = m; };
 
-export type Coll = 'products' | 'partners' | 'invoices' | 'leads' | 'employees' | 'attendance' | 'tasks' | 'ledger' | 'purchaseOrders' | 'notifications' | 'stockMoves' | 'shifts' | 'accounts' | 'journals' | 'branches' | 'companySettings' | 'payrollRuns' | 'advances' | 'leaves' | 'activity' | 'workOrders' | 'quotations' | 'projects' | 'files' | 'reminders' | 'analysisRuns' | 'blueprints' | 'services';
-const COLLS: Coll[] = ['products', 'partners', 'invoices', 'leads', 'employees', 'attendance', 'tasks', 'ledger', 'purchaseOrders', 'notifications', 'stockMoves', 'shifts', 'accounts', 'journals', 'branches', 'companySettings', 'payrollRuns', 'advances', 'leaves', 'activity', 'workOrders', 'quotations', 'projects', 'files', 'reminders', 'analysisRuns', 'blueprints', 'services'];
+export type Coll = 'products' | 'partners' | 'invoices' | 'leads' | 'employees' | 'attendance' | 'tasks' | 'ledger' | 'purchaseOrders' | 'notifications' | 'stockMoves' | 'shifts' | 'accounts' | 'journals' | 'branches' | 'companySettings' | 'payrollRuns' | 'advances' | 'leaves' | 'activity' | 'workOrders' | 'quotations' | 'projects' | 'files' | 'reminders' | 'analysisRuns' | 'blueprints' | 'services' | 'payments';
+const COLLS: Coll[] = ['payments', 'products', 'partners', 'invoices', 'leads', 'employees', 'attendance', 'tasks', 'ledger', 'purchaseOrders', 'notifications', 'stockMoves', 'shifts', 'accounts', 'journals', 'branches', 'companySettings', 'payrollRuns', 'advances', 'leaves', 'activity', 'workOrders', 'quotations', 'projects', 'files', 'reminders', 'analysisRuns', 'blueprints', 'services'];
 
 export type Role = 'owner' | 'manager' | 'accountant' | 'cashier' | 'warehouse' | 'sales';
 export interface OrgInfo { id: string; name: string; role: Role; }
@@ -56,7 +56,7 @@ export const FAILURE_LABELS: Partial<Record<Coll, string>> = {
   employees: 'الموظفون', advances: 'السلف', leaves: 'الإجازات', payrollRuns: 'المرتبات',
   attendance: 'الحضور', tasks: 'المهام', ledger: 'دفتر الحسابات', purchaseOrders: 'أوامر الشراء',
   notifications: 'التنبيهات', stockMoves: 'حركات المخزون', shifts: 'الورديات', accounts: 'الحسابات',
-  journals: 'القيود', branches: 'الفروع', companySettings: 'إعدادات الشركة', activity: 'سجل النشاط',
+  journals: 'القيود', payments: 'التحصيلات', branches: 'الفروع', companySettings: 'إعدادات الشركة', activity: 'سجل النشاط',
   workOrders: 'أوامر التشغيل', quotations: 'عروض الأسعار', projects: 'المشاريع', files: 'الملفات',
   reminders: 'التذكيرات', analysisRuns: 'تشغيل الوكلاء', blueprints: 'مخططات الأعمال', services: 'كتالوج الخدمات',
 };
@@ -775,7 +775,7 @@ export async function loadCounts(): Promise<Record<string, number>> {
   const tables: Record<string, string> = {
     products: 'ns_products', partners: 'ns_partners', invoices: 'ns_invoices',
     leads: 'ns_crm_leads', employees: 'ns_hr_employees', tasks: 'ns_biz_tasks',
-    journals: 'ns_journals', branches: 'ns_op_branches',
+    journals: 'ns_journals', payments: 'ns_payments', branches: 'ns_op_branches',
   };
   const out: Record<string, number> = {};
   const entries = Object.entries(tables);

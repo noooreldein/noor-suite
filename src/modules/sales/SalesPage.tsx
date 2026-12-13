@@ -15,14 +15,16 @@ import { printHTML } from '../../lib/print';
 import { fmtDate } from '../../lib/dates';
 import { InvoiceFormModal } from './InvoiceFormModal';
 import { ReturnModal } from './ReturnModal';
+import { CollectModal } from './CollectModal';
 
 export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
-  const { data, update, toast, appendMany } = useStore();
+  const { data, update, add, toast, appendMany } = useStore();
   const [tab, setTab] = useState('all');
   const [q, setQ] = useState('');
   const [creating, setCreating] = useState(false);
   const [retId, setRetId] = useState<string | null>(null);
   const [printing, setPrinting] = useState<string | null>(null);
+  const [collectId, setCollectId] = useState<string | null>(null);
 
   const [loadingMore, setLoadingMore] = useState(false);
   const all = useMemo(() => data.invoices.filter(i => kind === 'sale' ? (i.kind === 'sale' || i.kind === 'return') : i.kind === kind), [data.invoices, kind]);
@@ -136,7 +138,7 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
             <b key="t" className="mono">{money(i.total)}</b>,
             <Badge key="s" tone={i.kind === 'return' ? 'amber' : i.status === 'paid' ? 'green' : i.status === 'partial' ? 'amber' : 'red'}>{i.kind === 'return' ? 'مرتجع' : i.status === 'paid' ? 'مدفوعة' : i.status === 'partial' ? 'جزئي' : 'غير مدفوعة'}</Badge>,
             <div key="a" className="row">
-              {i.status === 'unpaid' && <Button size="sm" onClick={() => { update('invoices', i.id, { status: 'paid' }); toast('تم تحصيل الفاتورة'); }}>تحصيل</Button>}
+              {i.status !== 'paid' && i.kind !== 'return' && <Button size="sm" onClick={() => setCollectId(i.id)}>تحصيل</Button>}
               {kind === 'sale' && i.kind !== 'return' && <Button size="sm" variant="outline" onClick={() => setRetId(i.id)}>مرتجع</Button>}
               <Button size="sm" variant="outline" onClick={() => doPrint(i.id)}>طباعة</Button>
               <Button size="sm" variant="outline" title="مشاركة عبر واتساب" onClick={() => doShare(i.id)}>واتساب</Button>
@@ -145,6 +147,32 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
       </div>
       {creating && <InvoiceFormModal kind={kind} onClose={() => setCreating(false)} />}
       {retId && <ReturnModal invoiceId={retId} onClose={() => setRetId(null)} />}
+      {collectId && (() => {
+        const inv = data.invoices.find((x: any) => x.id === collectId);
+        if (!inv) return null;
+        const forInvoice = (data.payments ?? []).filter((p: any) => p.invoiceId === inv.id);
+        return (
+          <CollectModal
+            invoice={{ id: inv.id, no: inv.no, total: inv.total, partnerId: inv.partnerId }}
+            payments={forInvoice}
+            onClose={() => setCollectId(null)}
+            onCollect={({ payment, lines, status, outstanding: left }) => {
+              // the payment and its entry are written here, in one place, so the ledger
+              // cannot be told a different story than the invoice
+              add('payments', payment);
+              add('journals', {
+                date: payment.date,
+                note: `تحصيل فاتورة ${inv.no ?? '#' + shortId(inv.id)}`,
+                ref: inv.id,
+                source: 'payment',
+                lines,
+              });
+              update('invoices', inv.id, { status, collected: (Number(inv.collected) || 0) + payment.amount });
+              toast(left > 0 ? `تم تسجيل ${money(payment.amount)} — المتبقي ${money(left)}` : 'تم تسجيل التحصيل — الفاتورة مسددة');
+            }}
+          />
+        );
+      })()}
     </>
   );
 }

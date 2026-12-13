@@ -32,6 +32,7 @@ export interface DBData {
   projects: any[];
   files: any[];
   reminders: any[];
+  payments: any[];
   /** The analysis engine: one row per specialist per project, and the reports. */
   analysisRuns: any[];
   blueprints: any[];
@@ -76,6 +77,7 @@ export function empty(): DBData {
     attendance: [], tasks: [], ledger: [], purchaseOrders: [], notifications: [], stockMoves: [], shifts: [], branches: [],
     accounts: DEFAULT_COA.map(a => ({ ...a, createdAt: new Date().toISOString() })),
     journals: [],
+    payments: [],
     companySettings: [],
     payrollRuns: [],
     advances: [],
