@@ -15,6 +15,7 @@ import { lastMonths, monthKey, monthName, fmtDate } from '../../lib/dates';
 import { printHTML } from '../../lib/print';
 import { Button } from '../../components/ui/Button';
 import * as backend from '../../lib/backend';
+import { DateField } from '../../components/ui/DateField';
 
 export function ReportsPage() {
   const { data } = useStore();
@@ -98,7 +99,7 @@ export function ReportsPage() {
             <div className="row" style={{ gap: 8, alignItems: 'flex-end' }}>
               <div>
                 <label className="field">التقرير بتاريخ</label>
-                <input type="date" value={asOf} onChange={e => setAsOf(e.target.value || today())} />
+                <DateField value={asOf} onChange={(iso) => setAsOf(iso || today())} />
               </div>
             </div>
             <div className="grow" />

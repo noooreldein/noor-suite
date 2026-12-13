@@ -11,6 +11,7 @@ import { bstock, stockAfter } from '../../lib/branches';
 import { dueDateFor } from '../../lib/receivables';
 import { packOf, factorOf, priceOf, unitLabel, baseUnitName, toBaseQty, maxSellable } from '../../lib/units';
 import type { UnitKey } from '../../lib/units';
+import { DateField } from '../../components/ui/DateField';
 
 /** Line-item invoice builder with live stock validation. */
 export function InvoiceFormModal({ kind, onClose }: { kind: 'sale' | 'purchase'; onClose: () => void }) {
@@ -106,7 +107,7 @@ export function InvoiceFormModal({ kind, onClose }: { kind: 'sale' | 'purchase';
         </div>
         <div>
           <label className="field">التاريخ</label>
-          <input type="date" value={date} onChange={e => setDate(e.target.value)} />
+          <DateField value={date} onChange={setDate} />
         </div>
       </div>
 

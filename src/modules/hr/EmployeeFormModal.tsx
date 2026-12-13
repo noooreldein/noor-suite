@@ -3,6 +3,7 @@ import { useStore } from '../../store/AppStore';
 import { Modal } from '../../components/ui/Modal';
 import { Button } from '../../components/ui/Button';
 import { today } from '../../lib/dates';
+import { DateField } from '../../components/ui/DateField';
 
 export function EmployeeFormModal({ id, onClose }: { id: string | null; onClose: () => void }) {
   const { data, add, update, toast } = useStore();
@@ -26,11 +27,11 @@ export function EmployeeFormModal({ id, onClose }: { id: string | null; onClose:
         <div><label className="field">البدلات</label><input type="number" value={form.allowances} onChange={ev => set('allowances', Number(ev.target.value) || 0)} /></div>
         <div><label className="field">خصم ثابت</label><input type="number" value={form.deductions} onChange={ev => set('deductions', Number(ev.target.value) || 0)} /></div>
         <div><label className="field">رصيد الإجازات (أيام)</label><input type="number" value={form.leaveBalance} onChange={ev => set('leaveBalance', Number(ev.target.value) || 0)} /></div>
-        <div><label className="field">تاريخ التعيين</label><input type="date" value={form.hiredAt} onChange={ev => set('hiredAt', ev.target.value)} /></div>
+        <div><label className="field">تاريخ التعيين</label><DateField value={form.hiredAt} onChange={(iso) => set('hiredAt', iso)} /></div>
         {id && (
           <div>
             <label className="field">الراتب الجديد ساري من</label>
-            <input type="date" value={form.effectiveFrom} onChange={ev => set('effectiveFrom', ev.target.value)} />
+            <DateField value={form.effectiveFrom} onChange={(iso) => set('effectiveFrom', iso)} />
           </div>
         )}
       </div>

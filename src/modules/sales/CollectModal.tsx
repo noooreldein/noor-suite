@@ -18,6 +18,7 @@ import { today } from '../../lib/dates';
 import { shortId } from '../../lib/id';
 import { applyPayment, outstanding, type Payment, type PaymentMethod } from '../../lib/payments';
 import type { JLine } from '../../lib/accounting';
+import { DateField } from '../../components/ui/DateField';
 
 const METHODS: { key: PaymentMethod; label: string }[] = [
   { key: 'cash', label: 'نقدي' },
@@ -76,7 +77,7 @@ export function CollectModal({ invoice, payments, onClose, onCollect }: {
       <input type="number" min={0} value={amount} onChange={(e) => { setAmount(e.target.value); setError(''); }} />
 
       <label className="field">التاريخ</label>
-      <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+      <DateField value={date} onChange={setDate} />
 
       <label className="field">طريقة الدفع</label>
       <div className="row">

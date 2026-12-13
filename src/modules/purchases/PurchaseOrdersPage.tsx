@@ -19,6 +19,7 @@ import type { UnitKey } from '../../lib/units';
 import { useOrg } from '../../org/Org';
 import { canDo } from '../../lib/permissions';
 import type { Role } from '../../lib/permissions';
+import { DateField } from '../../components/ui/DateField';
 
 const STATUS: Record<string, { label: string; tone: 'gray' | 'blue' | 'green' | 'red' | 'amber' }> = {
   draft: { label: 'مسودة', tone: 'gray' },
@@ -246,7 +247,7 @@ function POFormModal({ id, onClose }: { id: string | null; onClose: () => void }
             {suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
         </div>
-        <div><label className="field">الاستلام المتوقع</label><input type="date" value={expectedDate} onChange={e => setExpectedDate(e.target.value)} /></div>
+        <div><label className="field">الاستلام المتوقع</label><DateField value={expectedDate} onChange={setExpectedDate} /></div>
       </div>
 
       <div className="card-body" style={{ padding: 0, maxHeight: 240, overflow: 'auto' }}>

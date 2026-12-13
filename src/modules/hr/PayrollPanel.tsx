@@ -6,6 +6,7 @@ import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { Modal } from '../../components/ui/Modal';
 import { Table } from '../../components/ui/Table';
+import { DateField } from '../../components/ui/DateField';
 import { money, num } from '../../lib/format';
 import { today } from '../../lib/dates';
 import { printHTML } from '../../lib/print';
@@ -240,8 +241,8 @@ export function PayrollPanel() {
             {LEAVE_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
           </select>
           <div className="form-grid">
-            <div><label className="field">من</label><input type="date" value={leaveForm.from} onChange={e => setLeaveForm({ ...leaveForm, from: e.target.value })} /></div>
-            <div><label className="field">إلى</label><input type="date" value={leaveForm.to} onChange={e => setLeaveForm({ ...leaveForm, to: e.target.value })} /></div>
+            <div><label className="field">من</label><DateField value={leaveForm.from} onChange={(iso) => setLeaveForm({ ...leaveForm, from: iso })} /></div>
+            <div><label className="field">إلى</label><DateField value={leaveForm.to} onChange={(iso) => setLeaveForm({ ...leaveForm, to: iso })} /></div>
           </div>
           <p className="muted" style={{ fontSize: 'var(--t-xs)' }}>الأيام: {daysBetween(leaveForm.from, leaveForm.to)}</p>
           <div className="modal-actions">

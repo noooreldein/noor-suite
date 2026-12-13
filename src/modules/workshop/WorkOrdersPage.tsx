@@ -6,6 +6,7 @@ import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { Modal } from '../../components/ui/Modal';
 import { Table } from '../../components/ui/Table';
+import { DateField } from '../../components/ui/DateField';
 import { money, num } from '../../lib/format';
 import { today } from '../../lib/dates';
 import { bstock, stockAfter } from '../../lib/branches';
@@ -143,7 +144,7 @@ function WoForm({ id, onClose }: { id: string | null; onClose: () => void }) {
           </select>
         </div>
         <div><label className="field">الفني المسؤول</label><input value={technician} onChange={e => setTechnician(e.target.value)} /></div>
-        <div><label className="field">تاريخ التسليم</label><input type="date" value={dueDate} onChange={e => setDueDate(e.target.value)} /></div>
+        <div><label className="field">تاريخ التسليم</label><DateField value={dueDate} onChange={setDueDate} /></div>
         <div><label className="field">الوصف</label><input value={description} onChange={e => setDescription(e.target.value)} placeholder="مثال: صيانة جهاز أشعة" /></div>
       </div>
 
