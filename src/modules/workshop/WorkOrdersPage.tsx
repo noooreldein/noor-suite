@@ -62,7 +62,7 @@ export function WorkOrdersPage() {
       add('journals', { date: today(), note: `أمر تشغيل #${wo.number}`, ref: invId, source: 'sale', lines: jl });
       update('workOrders', wo.id, { status: 'delivered', invoiceId: invId, deliveredAt: new Date().toISOString(), total: t.total, vat: t.vat, subtotal: t.subtotal });
     });
-    done.then(r => { if (r.status === 'applied') toast(`تم التسليم وإصدار الفاتورة #${wo.number} بمبلغ ${money(t.total, CURRENCY)} ${cur} ✓`); });
+    done.then(r => { if (r.status === 'applied') toast(`تم التسليم وإصدار الفاتورة #${wo.number} بمبلغ ${money(t.total, CURRENCY)} ✓`); });
   };
 
   return (

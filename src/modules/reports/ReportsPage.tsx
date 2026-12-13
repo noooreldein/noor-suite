@@ -76,7 +76,7 @@ export function ReportsPage() {
 
   const printSales = () => printHTML('تقرير المبيعات', `
     <h1>تقرير المبيعات — ${data.settings.companyName}</h1>
-    <table><thead><tr><th>الشهر</th><th>المبيعات</th><th>المشتريات</th><th>الصافي</th></tr></thead><tbody>
+    <table><thead><tr><th>الشهر</th><th>المبيعات</th><th>المشتريات</th><th>هامش المبيعات</th></tr></thead><tbody>
     ${monthlySales.map((s, i) => `<tr><td>${s.label}</td><td>${money(s.value, CURRENCY)}</td><td>${money(monthlyPurchases[i].value, CURRENCY)}</td><td>${money(s.value - monthlyPurchases[i].value, CURRENCY)}</td></tr>`).join('')}
     </tbody></table>`);
 
@@ -84,7 +84,7 @@ export function ReportsPage() {
     <>
       <div className="toolbar">
         <Tabs active={tab} onChange={setTab} tabs={[
-          { key: 'sales', label: 'المبيعات والأرباح' },
+          { key: 'sales', label: 'المبيعات والهامش' },
           { key: 'inventory', label: 'المخزون' },
           { key: 'hr', label: 'الموظفون' },
           { key: 'aging', label: 'أعمار الديون' },
@@ -142,7 +142,7 @@ export function ReportsPage() {
                       <table><thead><tr><th>التاريخ</th><th>الاستحقاق</th><th>القيمة</th><th>المتبقي</th></tr></thead><tbody>
                       ${st.rows.map(r => `<tr><td>${r.date}</td><td>${r.dueDate}</td><td>${money(r.total, CURRENCY)}</td><td>${money(r.outstanding, CURRENCY)}</td></tr>`).join('')}
                       </tbody></table>
-                      <div class="tot"><span>الرصيد المستحق</span><span>${money(st.balance, CURRENCY)} ${cur}</span></div>`);
+                      <div class="tot"><span>الرصيد المستحق</span><span>${money(st.balance, CURRENCY)}</span></div>`);
                   }}>كشف حساب</Button>
                 </div>,
               ]} />
@@ -174,7 +174,7 @@ export function ReportsPage() {
           </div>
           <div className="grid-2">
             <div className="card"><div className="card-head"><h3>المبيعات الشهرية (ج.م)</h3></div><div className="card-body"><BarChart data={monthlySales} /></div></div>
-            <div className="card"><div className="card-head"><h3>صافي الربح الشهري</h3></div><div className="card-body"><LineChart data={profitSeries} /></div></div>
+            <div className="card"><div className="card-head"><h3>هامش المبيعات الشهري (مبيعات − مشتريات)</h3></div><div className="card-body"><LineChart data={profitSeries} /></div></div>
           </div>
         </>
       )}

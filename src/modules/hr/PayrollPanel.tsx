@@ -45,11 +45,11 @@ export function PayrollPanel() {
       <div class="muted">قسيمة راتب — شهر ${monthLabel}</div>
       <table><tbody>
         <tr><td>الاسم</td><td>${line.name}</td></tr>
-        <tr><td>الراتب الأساسي</td><td>${money(line.salary, CURRENCY)} ${cur}</td></tr>
-        <tr><td>البدلات</td><td>${money(line.allowances, CURRENCY)} ${cur}</td></tr>
-        <tr><td>خصم ثابت</td><td>${money(line.deductions, CURRENCY)} ${cur}</td></tr>
-        <tr><td>سداد سلفة</td><td>${money(line.advance, CURRENCY)} ${cur}</td></tr>
-        <tr><td><b>الصافي</b></td><td><b>${money(line.net, CURRENCY)} ${cur}</b></td></tr>
+        <tr><td>الراتب الأساسي</td><td>${money(line.salary, CURRENCY)}</td></tr>
+        <tr><td>البدلات</td><td>${money(line.allowances, CURRENCY)}</td></tr>
+        <tr><td>خصم ثابت</td><td>${money(line.deductions, CURRENCY)}</td></tr>
+        <tr><td>سداد سلفة</td><td>${money(line.advance, CURRENCY)}</td></tr>
+        <tr><td><b>الصافي</b></td><td><b>${money(line.net, CURRENCY)}</b></td></tr>
       </tbody></table>`);
   };
 
@@ -68,7 +68,7 @@ export function PayrollPanel() {
     run.lines.filter(l => l.advance > 0).forEach(l => {
       advanceSettlement(openAdvances, l.employeeId, l.advance).forEach(s => update('advances', s.id, { remaining: s.remaining }));
     });
-    toast(`تم تشغيل مرتب ${month} — الصافي ${money(run.total, CURRENCY)} ${cur} ✓`);
+    toast(`تم تشغيل مرتب ${month} — الصافي ${money(run.total, CURRENCY)} ✓`);
   };
 
   /** Undo a posted month: a mirror-image entry puts the money back, the run is
@@ -84,7 +84,7 @@ export function PayrollPanel() {
     add('activity', {
       kind: 'payroll.cancel', ref: r.id, month: r.month, total: r.total,
       by: org?.role ?? 'owner', at: new Date().toISOString(),
-      text: `إلغاء مرتبات شهر ${r.month} بمبلغ ${money(r.total, CURRENCY)} ${cur}`,
+      text: `إلغاء مرتبات شهر ${r.month} بمبلغ ${money(r.total, CURRENCY)}`,
     });
     // give back whatever the run had recovered from advances
     (r.lines ?? []).filter((l: any) => Number(l.advance) > 0).forEach((l: any) => {

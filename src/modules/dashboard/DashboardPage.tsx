@@ -98,6 +98,9 @@ export function DashboardPage() {
 
   return (
     <>
+      {/* The row reads in one order at every width, right to left: what came in, what went
+          out in purchase invoices, what the books say is left, and what is still owed. The
+          grid keeps DOM order at 390 (two per row), so both layouts read the same way. */}
       <div className="kpis">
         <StatCard label="إيرادات المبيعات" value={money(revenue, null)} sub="فواتير البيع" tone="primary" unit={CURRENCY} />
         {/* invoice purchases, not the ledger's expenses: named so it is not read as total spend.

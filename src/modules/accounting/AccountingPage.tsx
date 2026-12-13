@@ -245,7 +245,7 @@ export function AccountingPage() {
     if (!lines.length) return toast('لا توجد أرصدة إيرادات/مصروفات لإغلاقها في الفترة', 'err');
     if (!isBalanced(lines)) return toast('تعذر موازنة قيد الإغلاق', 'err');
     add('journals', { date: to || today(), note: `قيد إغلاق الفترة ${from || 'البداية'} ← ${to || today()}`, source: 'closing', lines });
-    toast(`تم إغلاق الفترة — صافي الربح ${money(pl.net, CURRENCY)} ${cur} رُحّل لأرباح مرحلة ✓`);
+    toast(`تم إغلاق الفترة — صافي الربح ${money(pl.net, CURRENCY)} رُحّل لأرباح مرحلة ✓`);
     setCloseForm(false);
   };
 
@@ -308,7 +308,7 @@ export function AccountingPage() {
               if (tab === 'income') printStatement(`قائمة الدخل (${from || 'البداية'} — ${to || 'الآن'})`,
                 `<h3>الإيرادات</h3><table><tbody>${pl.revenues.map(r => `<tr><td>${r.name}</td><td>${money(r.amount, CURRENCY)}</td></tr>`).join('')}</tbody></table>
                  <h3>المصروفات</h3><table><tbody>${pl.expenses.map(r => `<tr><td>${r.name}</td><td>${money(r.amount, CURRENCY)}</td></tr>`).join('')}</tbody></table>
-                 <div class="tot"><span>صافي الربح</span><span>${money(pl.net, CURRENCY)} ${cur}</span></div>`);
+                 <div class="tot"><span>صافي الربح</span><span>${money(pl.net, CURRENCY)}</span></div>`);
               if (tab === 'balance') printStatement(`الميزانية العمومية (${to || 'الآن'})`,
                 `<h3>الأصول</h3><table><tbody>${bs.assets.map(r => `<tr><td>${r.name}</td><td>${money(r.amount, CURRENCY)}</td></tr>`).join('')}<tr class="tot"><td>إجمالي الأصول</td><td>${money(bs.totalAssets, CURRENCY)}</td></tr></tbody></table>
                  <h3>الخصوم</h3><table><tbody>${bs.liabilities.map(r => `<tr><td>${r.name}</td><td>${money(r.amount, CURRENCY)}</td></tr>`).join('')}</tbody></table>
