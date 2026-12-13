@@ -22,11 +22,19 @@ input, select, textarea {
   color: var(--ink);
   width: 100%;
 }
-/* Focus is a ring on the element itself, in both themes, on everything a keyboard can
-   reach: buttons, links, sidebar links, tabs, chips, inputs. :focus-visible only, so a
-   mouse click does not paint it. A browser without :focus-visible drops the second rule
-   whole and keeps its own ring, so no browser is left with an invisible focus. */
-:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* Focus is one 2px ring on the element itself, on everything a keyboard can reach:
+   buttons, links, sidebar links, tabs, chips, inputs. :focus-visible only, so a mouse
+   click does not paint it, and a browser without :focus-visible drops the second rule
+   whole and keeps its own ring, so no browser is left with an invisible focus.
+
+   The ring has to be visible on the surface it lands on, and this app has two kinds of
+   surface in both themes: the light page and the near-black sidebar. --primary on the
+   page is 6.29:1 against a card and 5.82:1 against the page; on the sidebar it is
+   2.82:1, which is not a ring. So the sidebar takes the inverse ring at 8.90:1, and the
+   dark theme takes --primary-text, 7.34:1 against a dark card. */
+:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+[data-theme='dark'] :focus-visible { outline-color: var(--primary-text); }
+.sidebar :focus-visible { outline-color: var(--ring-inverse); }
 :focus:not(:focus-visible) { outline: none; }
 input:focus, select:focus, textarea:focus { border-color: var(--primary); }
 
