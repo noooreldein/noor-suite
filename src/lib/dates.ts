@@ -17,10 +17,13 @@ export function monthKey(iso: string): string {
   return iso.slice(0, 7);
 }
 
+/** dd/mm/yyyy, zero-padded. A column of 6/12/2026 above 23/11/2026 does not align,
+ *  and a ledger is read by scanning a column. */
 export function fmtDate(iso: string): string {
   if (!iso) return '—';
   const [y, m, d] = iso.split('-').map(Number);
-  return `${d}/${m}/${y}`;
+  if (!y || !m || !d) return iso;
+  return `${String(d).padStart(2, '0')}/${String(m).padStart(2, '0')}/${y}`;
 }
 
 export function daysAgo(iso: string): number {

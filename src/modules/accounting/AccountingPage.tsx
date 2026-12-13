@@ -258,7 +258,9 @@ export function AccountingPage() {
         <StatCard label="الإيرادات (الفترة)" value={money(pl.totalRev)} sub={periodLabel} tone={pl.totalRev > 0.005 ? undefined : 'amber'} />
         <StatCard label="المصروفات (الفترة)" value={money(pl.totalExp)} />
         <StatCard label="صافي الربح" value={money(pl.net)} tone={pl.net < -0.005 ? 'red' : undefined} />
-        <StatCard label="إجمالي الأصول" value={money(bs.totalAssets)} tone={bs.totalAssets < -0.005 ? 'red' : undefined} />
+        <StatCard label="إجمالي الأصول" value={money(bs.totalAssets)}
+          sub={`الخصوم + حقوق الملكية ${money(bs.totalL + bs.totalE)}`}
+          tone={bs.totalAssets < -0.005 ? 'red' : undefined} />
       </div>
 
       <div className="toolbar">
@@ -333,6 +335,22 @@ export function AccountingPage() {
                 ];
               }}
               empty="لا توجد قيود بعد — تُسجَّل القيود تلقائياً مع كل عملية بيع أو شراء أو مرتجع" />
+            {journals.length > 0 && (() => {
+              const dr = journals.reduce((s, j) => s + j.lines.reduce((x, l) => x + (l.debit || 0), 0), 0);
+              const cr = journals.reduce((s, j) => s + j.lines.reduce((x, l) => x + (l.credit || 0), 0), 0);
+              const gap = Math.round((dr - cr) * 100) / 100;
+              return (
+                <div className="row" style={{ justifyContent: 'space-between', padding: '12px 16px', fontWeight: 700, borderTop: '1px solid var(--line)' }}>
+                  <span>إجمالي مدين القيود المعروضة</span>
+                  <span className="mono">{money(dr)}</span>
+                  <span>إجمالي دائنها</span>
+                  <span className="mono">{money(cr)}</span>
+                  <span style={{ color: Math.abs(gap) < 0.01 ? 'var(--ok-ink)' : 'var(--bad-ink)', fontSize: 'var(--t-xs)', fontWeight: 600 }}>
+                    {Math.abs(gap) < 0.01 ? 'الطرفان متساويان ✓' : `فرق ${money(gap)} — القيود مش متوازنة`}
+                  </span>
+                </div>
+              );
+            })()}
           </div>
         </div>
       )}

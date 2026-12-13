@@ -23,12 +23,16 @@ export const DEFAULT_COA: Acct[] = [
   { id: 'acc_1103', code: '1103', name: 'المخزون', type: 'asset', parent: '11' },
   { id: 'acc_1104', code: '1104', name: 'العملاء (مدينون)', type: 'asset', parent: '11' },
   { id: 'acc_1105', code: '1105', name: 'سلف الموظفين', type: 'asset', parent: '11' },
+  // VAT paid on purchases is money the company can claim back, so it is an asset of its
+  // own and not part of what the goods cost. Inventory at net, VAT here.
+  { id: 'acc_1106', code: '1106', name: 'ض.ق.م مشتريات (مدخلات)', type: 'asset', parent: '11' },
   { id: 'acc_12', code: '12', name: 'الأصول الثابتة', type: 'asset', parent: '1', isGroup: true },
   { id: 'acc_1201', code: '1201', name: 'أثاث ومفروشات', type: 'asset', parent: '12' },
   { id: 'acc_1202', code: '1202', name: 'أجهزة ومعدات', type: 'asset', parent: '12' },
   { id: 'acc_2', code: '2', name: 'الخصوم', type: 'liability', isGroup: true },
   { id: 'acc_2101', code: '2101', name: 'الموردون (دائنون)', type: 'liability', parent: '2' },
-  { id: 'acc_2102', code: '2102', name: 'ضريبة القيمة المضافة', type: 'liability', parent: '2' },
+  // VAT charged on sales is money the company holds for the tax authority, never revenue.
+  { id: 'acc_2102', code: '2102', name: 'ض.ق.م مستحقة (مخرجات)', type: 'liability', parent: '2' },
   { id: 'acc_2103', code: '2103', name: 'قروض', type: 'liability', parent: '2' },
   { id: 'acc_3', code: '3', name: 'حقوق الملكية', type: 'equity', isGroup: true },
   { id: 'acc_3101', code: '3101', name: 'رأس المال', type: 'equity', parent: '3' },
@@ -46,6 +50,7 @@ export const DEFAULT_COA: Acct[] = [
 
 export const CODES = {
   CASH: '1101', BANK: '1102', INVENTORY: '1103', RECEIVABLE: '1104',
+  INPUT_VAT: '1106', OUTPUT_VAT: '2102',
   PAYABLE: '2101', RETAINED: '3102', SALES: '4101', OTHER_INCOME: '4102',
   COGS: '5101', OTHER_EXPENSE: '5204',
 };

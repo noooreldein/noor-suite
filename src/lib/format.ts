@@ -38,7 +38,11 @@ export function dateTime(value: string | number | Date): string {
 
 export function dateOnly(value: string | number | Date): string {
   const d = new Date(value);
-  return Number.isFinite(d.getTime()) ? d.toLocaleDateString(AR_LATN, { dateStyle: 'short' }) : '—';
+  // zero-padded: a column of 6/12/2026 above 23/11/2026 does not align, and an eye
+  // scanning a ledger needs the digits to line up
+  return Number.isFinite(d.getTime())
+    ? d.toLocaleDateString(AR_LATN, { day: '2-digit', month: '2-digit', year: 'numeric' })
+    : '—';
 }
 
 export function monthYear(value: string | number | Date): string {
