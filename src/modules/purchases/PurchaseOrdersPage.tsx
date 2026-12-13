@@ -43,10 +43,13 @@ export function PurchaseOrdersPage() {
   const limitRow = data.companySettings?.[0];
   const limit = poLimitOf(limitRow);
   const [limitDraft, setLimitDraft] = useState<string | null>(null);
-  const limitShown = limitDraft ?? String(limit);
+  // unset is empty: a 0 in a money field reads as "a limit of zero" no matter what the
+  // sentence under it says
+  const limitShown = limitDraft ?? (limit > 0 ? String(limit) : '');
   const canApprove = canDo((org?.role ?? null) as Role | null, PO_APPROVER_ROLES as Role[]);
   const saveLimit = () => {
     const v = Math.max(0, Math.round(Number(limitShown) || 0));
+    if (!String(limitShown).trim()) { setLimitDraft(null); return toast('اكتب قيمة الحد، أو سيبها فاضية يعني مفيش موافقة مطلوبة'); }
     if (limitRow) update('companySettings', limitRow.id, { poApprovalLimit: v });
     else add('companySettings', { poApprovalLimit: v });
     setLimitDraft(null);
@@ -165,8 +168,8 @@ export function PurchaseOrdersPage() {
             <div className="row" style={{ gap: 12, alignItems: 'flex-end', flexWrap: 'wrap' }}>
               <div style={{ minWidth: 260 }}>
                 <label className="field">أعلى قيمة تمرّ بدون موافقة ({data.settings?.currency ?? 'ج.م'})</label>
-                <input type="number" min={0} value={limitShown} disabled={!canApprove}
-                  onChange={e => setLimitDraft(e.target.value)} placeholder="0" />
+                <input type="number" min={0} value={limitShown} disabled={!canApprove} placeholder="مفيش حد — كل الأوامر بتمشي"
+                  onChange={e => setLimitDraft(e.target.value)} />
               </div>
               {canApprove && <Button onClick={saveLimit}>تطبيق الحد</Button>}
               <div className="muted" style={{ fontSize: 'var(--t-xs)', flex: 1, minWidth: 220 }}>
@@ -186,7 +189,7 @@ export function PurchaseOrdersPage() {
             render={po => {
               const late = po.status === 'ordered' && po.expectedDate < today();
               return [
-                <b key="n" className="mono">#{po.number}</b>,
+                <b key="n" className="mono" dir="ltr" style={{ unicodeBidi: 'isolate' }}>#{po.number}</b>,
                 data.partners.find(p => p.id === po.supplierId)?.name ?? '—',
                 <span key="d" className="mono">{fmtDate(po.date)}</span>,
                 <span key="e" className="mono" style={late ? { color: 'var(--bad)', fontWeight: 700 } : undefined}>
