@@ -9,6 +9,7 @@ import { today } from '../../lib/dates';
 import { returnVatLines, fromGross } from '../../lib/vat';
 import { stockAfter, MAIN_BRANCH } from '../../lib/branches';
 import { lineBaseQty } from '../../lib/units';
+import { partnerName } from './SalesPage';
 
 export function ReturnModal({ invoiceId, onClose }: { invoiceId: string; onClose: () => void }) {
   const { data, add, update, toast, runOperation, cashBlocked } = useStore();
@@ -60,6 +61,17 @@ export function ReturnModal({ invoiceId, onClose }: { invoiceId: string; onClose
 
   return (
     <Modal title="مرتجع مبيعات" onClose={onClose} width={520}>
+      {/* the document it belongs to, and who gets the credit: a return is money moving
+          away from the sale, so the dialog names what it is undoing before it undoes it */}
+      <div style={{ background: 'var(--bg)', border: '1px solid var(--line)', borderRadius: 8, padding: '8px 10px', marginBottom: 10, fontSize: 'var(--t-sm)' }}>
+        <div className="row" style={{ justifyContent: 'space-between' }}>
+          <span>الفاتورة <b className="mono">{inv.no ?? inv.id}</b></span>
+          <b>{partnerName(data, inv.partnerId)}</b>
+        </div>
+        <div className="muted" style={{ fontSize: 'var(--t-xs)', marginTop: 2 }}>
+          إجمالي الفاتورة {money(inv.total, CURRENCY)} · اترجّع منها قبل كده {money(priorReturns.reduce((s: number, r: any) => s + (r.total ?? 0), 0), CURRENCY)}
+        </div>
+      </div>
       <table style={{ width: '100%', fontSize: 'var(--t-sm)' }}>
         <thead><tr><th style={{ textAlign: 'start' }}>الصنف</th><th>سعر</th><th>متاح للإرجاع</th><th>كمية المرتجع</th></tr></thead>
         <tbody>
@@ -82,9 +94,14 @@ export function ReturnModal({ invoiceId, onClose }: { invoiceId: string; onClose
       <div className="row" style={{ justifyContent: 'space-between', marginTop: 14, fontWeight: 700 }}>
         <span>قيمة المرتجع</span><span className="mono">{money(total, CURRENCY)}</span>
       </div>
+      <p className="muted" style={{ fontSize: 'var(--t-xs)', margin: '4px 0 0' }}>
+        بيتسجل مستند مرتجع بيقلّل اللي على العميل — مش كاش خارج من الدرج. لو رجّعت له فلوس، سجّلها كمصروف من المحاسبة.
+      </p>
+      {/* money leaving: the safe choice is the filled button, the action that moves the
+          balance is the outline one */}
       <div className="modal-actions">
-        <Button variant="outline" onClick={onClose}>إلغاء</Button>
-        <Button onClick={submit}>تسجيل المرتجع</Button>
+        <Button onClick={onClose}>إلغاء</Button>
+        <Button variant="outline" onClick={submit} disabled={total <= 0}>تسجيل المرتجع</Button>
       </div>
     </Modal>
   );

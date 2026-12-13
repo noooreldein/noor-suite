@@ -48,3 +48,10 @@ DROP TRIGGER IF EXISTS ns_quotation_status_activity_t ON public.ns_quotations;
 CREATE TRIGGER ns_quotation_status_activity_t
   AFTER UPDATE OF status ON public.ns_quotations
   FOR EACH ROW EXECUTE FUNCTION public.ns_status_activity('quotation');
+
+-- a purchase order: draft, approved, received, cancelled — the money and the
+-- quantities lock once it is received, so the status change is the record of it
+DROP TRIGGER IF EXISTS ns_po_status_activity_t ON public.ns_purchase_order_docs;
+CREATE TRIGGER ns_po_status_activity_t
+  AFTER UPDATE OF status ON public.ns_purchase_order_docs
+  FOR EACH ROW EXECUTE FUNCTION public.ns_status_activity('purchase_order');

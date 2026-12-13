@@ -64,6 +64,14 @@ ID=$($PSQL -c "select id from public.ns_quotations where org_id='$ORG' limit 1")
 ORDERED=$($PSQL -c "select count(*) from (select at from public.ns_aud_activity where ref='$ID' order by at desc) x")
 [ "$ORDERED" = "1" ]; check $? "the record's own query finds its rows"
 
+# a purchase order: the approval is the row a buyer is asked about
+$PSQL >/dev/null <<SQL
+INSERT INTO public.ns_purchase_order_docs (id, org_id, order_no, status, total) VALUES ('po_1', '$ORG', 'PO-1', 'draft', 4000);
+UPDATE public.ns_purchase_order_docs SET status = 'approved' WHERE id = 'po_1';
+SQL
+PO=$($PSQL -c "select text from public.ns_aud_activity where ref='po_1' and kind='purchase_order'")
+[ "$PO" = "draft → approved" ]; check $? "a purchase order's approval writes its own row"
+
 echo
 if [ "$fails" -ne 0 ]; then echo "$fails check(s) failed"; exit 1; fi
 echo "record-history: all checks passed"
