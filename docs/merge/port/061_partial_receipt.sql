@@ -69,7 +69,7 @@ CREATE POLICY ns_purchase_receipt_lines_write ON public.ns_purchase_receipt_line
 -- The status of an order, from its lines. Never typed.
 CREATE OR REPLACE FUNCTION public.ns_purchase_order_receipt_status(p_org text, p_order text)
 RETURNS text
-LANGUAGE sql STABLE SECURITY DEFINER
+LANGUAGE sql STABLE
 SET search_path TO 'public'
 AS $$
   SELECT CASE
@@ -99,6 +99,16 @@ DECLARE
   v_received numeric;
   v_status text;
 BEGIN
+  -- a definer function that takes a company id must prove the caller belongs to it, or it is
+  -- a door into every company's orders
+  IF NOT EXISTS (
+    SELECT 1 FROM public.ns_orgs_with_roles(ARRAY['owner'::text,'manager'::text,'warehouse'::text]) o
+     WHERE o = p_org
+  ) THEN
+    RAISE EXCEPTION 'not a member of company % with rights to receive', p_org
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+
   IF NOT EXISTS (SELECT 1 FROM public.ns_purchase_order_docs WHERE org_id = p_org AND id = v_order) THEN
     RAISE EXCEPTION 'order % does not exist in company %', v_order, p_org
       USING ERRCODE = 'foreign_key_violation';
