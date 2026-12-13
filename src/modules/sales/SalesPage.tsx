@@ -216,7 +216,8 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
       )}
 
       <div className="kpis">
-        <StatCard label={kind === 'sale' ? 'إجمالي المبيعات' : 'إجمالي المشتريات'} value={money(sum, null)} tone="primary" unit={CURRENCY} />
+        {/* a total is a fact, not emphasis: it stays in ink */}
+        <StatCard label={kind === 'sale' ? 'إجمالي المبيعات' : 'إجمالي المشتريات'} value={money(sum, null)} unit={CURRENCY} />
         <StatCard label="عدد الفواتير" value={all.length} />
         {/* the card reads the same function the rows read, and says which number it is:
             «1 غير مدفوعة» while nothing is late, «1 فات ميعادها» when something is. One
@@ -224,7 +225,10 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
         <StatCard label={overdue.length ? 'فات ميعادها' : 'غير مدفوعة'}
           value={overdue.length || unpaid.length}
           sub={overdue.length ? `من ${unpaid.length} غير مدفوعة` : undefined}
-          tone={overdue.length ? 'red' : undefined} />
+          // amber while it is only money owed and needs chasing, red once something is past
+          // due: the same two tones the dashboard uses, so one product cannot say «needs
+          // chasing» in two colours
+          tone={overdue.length ? 'red' : unpaid.length ? 'amber' : undefined} />
       </div>
 
       <div className="toolbar">

@@ -109,7 +109,10 @@ export function DashboardPage() {
         <StatCard label="صافي الربح" value={ledger ? money(ledger.net, null) : '—'}
           sub={ledger ? `من دفتر الأستاذ — كل الفترات · مصروفات ${money(ledger.exp, CURRENCY)}` : 'يتحدّث بعد ترقية قاعدة البيانات'}
           tone={ledger && ledger.net < -0.005 ? 'red' : 'primary'} unit={ledger ? CURRENCY : undefined} />
-        <StatCard label="فواتير غير مدفوعة" value={unpaidCount} tone="blue" />
+        {/* the same two tones as the sales list: amber is money owed and needs chasing,
+            red is past due. Blue said nothing about the number at all */}
+        <StatCard label="فواتير غير مدفوعة" value={unpaidCount}
+          tone={Number(figs?.overdue_count ?? 0) > 0 ? 'red' : unpaidCount > 0 ? 'amber' : undefined} />
       </div>
 
       <div className="grid-2">
