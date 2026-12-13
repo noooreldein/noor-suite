@@ -49,6 +49,7 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
     const p = data.partners.find(x => x.id === inv.partnerId);
     const sub = inv.items.reduce((s: number, it: any) => s + it.qty * it.price, 0);
     const vat = Math.round(sub * (st?.vatRate ?? 0)) / 100;
+    const partner = (data.partners ?? []).find((x: any) => x.id === inv.partnerId);
     const lines = [
       `*${st?.companyName ?? ''}*`,
       `${kind === 'sale' ? 'فاتورة مبيعات' : 'فاتورة مشتريات'} ${inv.no ?? '#' + shortId(inv.id)} — ${fmtDate(inv.date)}`,
@@ -72,24 +73,25 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
     const st = data.settings;
     const sub = inv.items.reduce((s: number, it: any) => s + it.qty * it.price, 0);
     const vat = Math.round(sub * (st?.vatRate ?? 0)) / 100;
+    const partner = (data.partners ?? []).find((x: any) => x.id === inv.partnerId);
     printHTML('فاتورة', `
       <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #4f46e5;padding-bottom:14px">
         <div>
           <h1 style="margin:0">${st?.companyName ?? ''}</h1>
-          <div class="muted">نظام إدارة الأعمال المتكامل</div>
+          ${st?.etax?.issuer?.id ? `<div class="muted">الرقم الضريبي: ${st.etax.issuer.id}</div>` : ''}
         </div>
         <div style="text-align:left">
           <div style="font-size: var(--t-xl);font-weight:800;color:#4f46e5">${kind === 'sale' ? 'فاتورة مبيعات' : 'فاتورة مشتريات'}</div>
-          <div class="mono muted" style="font-size: var(--t-xs)">${inv.no ?? '#' + shortId(inv.id)}</div>
+          <div class="mono muted" style="font-size: var(--t-xs)">${inv.no ?? `${kind === 'sale' ? 'INV' : 'PUR'}-${new Date(inv.date).getFullYear()}-${shortId(inv.id)}`}</div>
           <div class="muted">${fmtDate(inv.date)}</div>
         </div>
       </div>
       <table style="margin-top:16px;border:none"><tr>
-        <td style="border:none;padding:4px 0"><b>${kind === 'sale' ? 'العميل' : 'المورد'}:</b> ${partnerName(data, inv.partnerId)}</td>
+        <td style="border:none;padding:4px 0"><b>${kind === 'sale' ? 'العميل' : 'المورد'}:</b> ${partnerName(data, inv.partnerId)}${partner ? `<div class="muted">${[partner.taxId ? `الرقم الضريبي: ${partner.taxId}` : '', partner.address ?? ''].filter(Boolean).join(' — ')}</div>` : ''}</td>
         <td style="border:none;padding:4px 0;text-align:left"><b>الحالة:</b> <span style="color:${inv.status === 'paid' ? '#059669' : '#dc2626'};font-weight:700">${inv.status === 'paid' ? 'مدفوعة ✓' : 'غير مدفوعة'}</span></td>
       </tr></table>
       <table><thead><tr><th>م</th><th>الصنف</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th></tr></thead>
-      <tbody>${inv.items.map((it: any, i: number) => `<tr><td>${i + 1}</td><td>${it.name}</td><td>${it.qty}</td><td>${money(it.price)}</td><td>${num(it.qty * it.price)}</td></tr>`).join('')}</tbody></table>
+      <tbody>${inv.items.map((it: any, i: number) => `<tr><td>${i + 1}</td><td>${it.name}</td><td>${it.qty}</td><td>${money(it.price)}</td><td>${money(it.qty * it.price)}</td></tr>`).join('')}</tbody></table>
       <div style="display:flex;justify-content:flex-end;margin-top:16px">
         <table style="width:280px;border:none">
           <tr><td style="border:none;padding:4px 0">الإجمالي قبل الضريبة</td><td style="border:none;padding:4px 0;text-align:left" class="mono">${money(sub)}</td></tr>
