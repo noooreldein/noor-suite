@@ -38,7 +38,7 @@ describe('the model provider boundary', () => {
   });
 
   it('the local provider is honest about being a stub', async () => {
-    const out = await createProvider({ kind: 'local' }).complete({ schema: { type: 'object', properties: { a: { type: 'string' } } } });
+    const out = await createProvider({ kind: 'local' }).complete({ system: 's', user: 'u', schema: { type: 'object', properties: { a: { type: 'string' } } } });
     expect(out.stub).toBe(true);
   });
 });
