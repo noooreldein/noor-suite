@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useStore } from '../../store/AppStore';
 import { Modal } from '../../components/ui/Modal';
 import { Button } from '../../components/ui/Button';
+import { normaliseTaxId, taxIdError } from '../../lib/taxId';
 
 export function PartnerFormModal({ id, onClose }: { id: string | null; onClose: () => void }) {
   const { data, add, update, toast } = useStore();
@@ -35,7 +36,8 @@ export function PartnerFormModal({ id, onClose }: { id: string | null; onClose: 
         <div><label className="field">العنوان</label><input value={form.address} onChange={e => set('address', e.target.value)} /></div>
         {/* companies have one, individuals usually do not — asked here, where the party is
             created, rather than left for the invoice to discover */}
-        <div><label className="field">الرقم الضريبي (اختياري)</label><input value={(form as any).taxId ?? ''} onChange={e => set('taxId', e.target.value)} placeholder="للشركات" /></div>
+        <div><label className="field">الرقم الضريبي (اختياري)</label><input value={(form as any).taxId ?? ''} placeholder="123-456-789" onChange={e => set('taxId', e.target.value)} onBlur={e => { const n = normaliseTaxId(e.target.value); if (n) set('taxId', n); }} />
+          {taxIdError((form as any).taxId ?? '') && <div style={{ color: 'var(--bad-ink)', fontSize: 'var(--t-xs)' }}>{taxIdError((form as any).taxId ?? '')}</div>}</div>
         <div><label className="field">مدة السداد (أيام)</label><input type="number" min={0} value={form.paymentTerms} onChange={e => set('paymentTerms', Number(e.target.value) || 0)} /></div>
         <div><label className="field">ملاحظات</label><input value={form.notes} onChange={e => set('notes', e.target.value)} /></div>
       </div>

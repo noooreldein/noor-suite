@@ -11,6 +11,7 @@ import { readSyncLog, clearSyncLog, logSync } from '../../lib/sync';
 import * as db from '../../lib/db';
 import { LicenseCard } from './LicenseCard';
 import { dateTime } from '../../lib/format';
+import { normaliseTaxId, taxIdError } from '../../lib/taxId';
 
 function CloudStatus() {
   const [email, setEmail] = useState<string | null>(null);
@@ -75,7 +76,12 @@ export function SettingsPage() {
                 sentence that sends a person to a field the product does not have is the
                 defect, so the field is here before the sentence points at it. */}
             <label className="field">الرقم الضريبي للشركة</label>
-            <input value={(form as any).taxId ?? ''} onChange={e => setForm({ ...form, taxId: e.target.value } as any)} placeholder="مثال: 123-456-789" />
+            <input value={(form as any).taxId ?? ''} placeholder="123-456-789"
+              onChange={e => setForm({ ...form, taxId: e.target.value } as any)}
+              onBlur={e => { const n = normaliseTaxId(e.target.value); if (n) setForm({ ...form, taxId: n } as any); }} />
+            {taxIdError((form as any).taxId ?? '') && (
+              <div style={{ color: 'var(--bad-ink)', fontSize: 'var(--t-xs)', marginTop: -4 }}>{taxIdError((form as any).taxId ?? '')}</div>
+            )}
             <div className="muted" style={{ fontSize: 'var(--t-xs)', marginTop: -6, marginBottom: 8 }}>
               بيظهر على كل فاتورة مطبوعة. فاتورة ضريبية بلا رقم ضريبي للبائع مش مستند سليم.
             </div>
