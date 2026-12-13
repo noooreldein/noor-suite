@@ -1,5 +1,6 @@
 import { stockAfter } from '../../lib/branches';
 import * as backend from '../../lib/backend';
+import { enqueue, markAttempt, removeQueued, loadQueue, isStuck, MAX_ATTEMPTS, type QueuedStockDoc } from '../../lib/stockQueue';
 import { today, fmtDate } from '../../lib/dates';
 /** Procurement — purchase orders + supplier price comparison. */
 import { useMemo, useState } from 'react';
@@ -36,7 +37,7 @@ const STATUS: Record<string, { label: string; tone: 'gray' | 'blue' | 'green' | 
 };
 
 export function PurchaseOrdersPage() {
-  const { data, add, update, remove, toast, branch, runOperation, cashBlocked } = useStore();
+  const { data, add, update, remove, toast, branch, runOperation, cashBlocked, patchMany } = useStore();
   const { org } = useOrg();
   const [tab, setTab] = useState('orders');
   // the company's approval limit: 0 means orders go out as before
@@ -95,6 +96,29 @@ export function PurchaseOrdersPage() {
   // the document a write is about, kept so a retry sends the SAME id: the server is
   // idempotent on it, which is what makes retrying safe when the first call may have landed
   const [pendingWrite, setPendingWrite] = useState<Record<string, { kind: 'receive' | 'return'; docId: string; lines: { index: number; qty: number }[] }>>({});
+  // documents that could not reach the server, kept with the id they were born with so a
+  // replay after a reload is the same call and the server answers it as a duplicate
+  const [queued, setQueued] = useState<QueuedStockDoc[]>(() => loadQueue());
+
+  /** Send a queued document again — the same id it was born with, so the server answers a
+   *  document that already landed as a duplicate instead of moving the stock twice. After a
+   *  success the orders are re-read from the server, because the server, not this tab, holds
+   *  the received quantities. */
+  const replay = async (entry: QueuedStockDoc) => {
+    setSavingId(entry.orderId);
+    const res = entry.kind === 'receipt'
+      ? await backend.saveReceipt(entry.doc as any)
+      : await backend.savePurchaseReturn(entry.doc as any);
+    setSavingId(null);
+    if (!res.ok) {
+      setQueued(markAttempt(entry.id, 'الخادم رفض المستند تاني'));
+      return toast('لسه مرفوض — المستند فضل محفوظ بسببه', 'err');
+    }
+    setQueued(removeQueued(entry.id));
+    const orders = await backend.loadPurchaseOrders();
+    if (orders) patchMany('purchaseOrders', orders);
+    toast('المستند وصل — الخادم سجله مرة واحدة');
+  };
 
   const receive = async (po: any, receivedLines: { index: number; qty: number }[]) => {
     const taken = receivedLines.filter(l => l.qty > 0);
@@ -120,10 +144,14 @@ export function PurchaseOrdersPage() {
       const res = await backend.saveReceipt(receipt);
       setSavingId(null);
       if (!res.ok) {
-        // nothing local was applied, so the row still shows what the server holds
+        // nothing local was applied, so the row still shows what the server holds; the
+        // document waits in the queue with the id it was born with
+        setQueued(enqueue({ id: receipt.id, kind: 'receipt', orderId: po.id, doc: receipt }));
+        setQueued(markAttempt(receipt.id, 'الخادم رفض الاستلام'));
         setWriteError(w => ({ ...w, [po.id]: 'الخادم رفض الاستلام — مفيش حاجة اتغيرت. جرّب تاني أو راجع الكميات.' }));
         return;
       }
+      setQueued(removeQueued(receipt.id));
     }
     setPendingWrite(w => { const n = { ...w }; delete n[po.id]; return n; });
 
@@ -188,9 +216,12 @@ export function PurchaseOrdersPage() {
       const res = await backend.savePurchaseReturn(retDoc);
       setSavingId(null);
       if (!res.ok) {
+        setQueued(enqueue({ id: retDoc.id, kind: 'return', orderId: po.id, doc: retDoc }));
+        setQueued(markAttempt(retDoc.id, 'الخادم رفض المرتجع'));
         setWriteError(w => ({ ...w, [po.id]: 'الخادم رفض المرتجع — غالباً الكمية المستلمة اتغيرت على جهاز تاني. مفيش حاجة اتغيرت هنا.' }));
         return;
       }
+      setQueued(removeQueued(retDoc.id));
     }
     setPendingWrite(w => { const n = { ...w }; delete n[po.id]; return n; });
 
@@ -263,6 +294,25 @@ export function PurchaseOrdersPage() {
               </div>
             </div>
           </div>
+        </div>
+      )}
+
+      {tab === 'orders' && queued.length > 0 && (
+        <div className="card" style={{ padding: 12, marginBottom: 12, border: '1px solid var(--warn)', background: 'var(--warn-fill)' }}>
+          <b style={{ fontSize: 'var(--t-sm)', color: 'var(--warn-ink)' }}>{queued.length} مستند مخزون ماوصلش للخادم</b>
+          <div style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)', marginTop: 2 }}>
+            محفوظ بنفس رقم المستند، فلما يتعاد مش هيتسجل مرتين. اللي فشل {MAX_ATTEMPTS} مرات بيتقفل ويفضل هنا بسببه لحد ما حد يراجعه.
+          </div>
+          {queued.map(q => (
+            <div key={q.id} className="row" style={{ justifyContent: 'space-between', fontSize: 'var(--t-xs)', marginTop: 4 }}>
+              <span className="mono" dir="ltr">{q.id}</span>
+              <span>{q.kind === 'receipt' ? 'استلام' : 'مرتجع'} · محاولات: {q.attempts}{isStuck(q) ? ' · متوقف' : ''}</span>
+              <span style={{ color: 'var(--soft)' }}>{q.lastError ?? ''}</span>
+              <button className="btn btn-ghost btn-sm" disabled={savingId === q.orderId} onClick={() => replay(q)}>
+                {savingId === q.orderId ? 'جاري الإرسال…' : 'إعادة المحاولة'}
+              </button>
+            </div>
+          ))}
         </div>
       )}
 
