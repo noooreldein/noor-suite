@@ -826,6 +826,22 @@ export async function loadCompanySettings(): Promise<any[]> {
   }));
 }
 
+/** One record's own history: the rows whose `ref` is that record, newest first.
+ *  The scope is the row policy's job — a caller only ever sees their own company —
+ *  and the filter is the record's, so a history can never be wider than the record
+ *  it belongs to. */
+export async function activityForRecord(ref: string, cap = 100): Promise<any[] | null> {
+  if (getMode() !== 'cloud') return null;
+  const { data, error } = await sb
+    .from('ns_aud_activity')
+    .select('id,at,actor,kind,ref,text,total,doc,doc_type')
+    .eq('ref', ref)
+    .order('at', { ascending: false })
+    .limit(cap);
+  if (error) return null;
+  return data ?? [];
+}
+
 export async function loadActivity(cap: number): Promise<any[]> {
   const { data, error } = await hrScope(sb.from('ns_aud_activity').select('*').order('at', { ascending: false }).limit(cap));
   if (error) throw new Error(error.message);

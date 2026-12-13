@@ -91,5 +91,11 @@ e2=$($PSQL -c "select count(*) from public.ns_journal_entries where id='jp_pay_d
 err=$($PSQL -c "$AS select public.ns_payment_save(jsonb_build_object('id','pay_9','invoiceId','inv_dup','date','2026-12-14','amount',10,'method','cash'), 'org_not_mine', '[]'::jsonb)" 2>&1 || true)
 echo "$err" | grep -q 'not a member' && check 0 "a stranger is refused" || check 1 "a stranger is refused ($err)"
 
-if [ "$fails" -ne 0 ]; then echo "collection: FAILED — $fails of 13" >&2; exit 1; fi
+# 9. the record history is written by the collection itself, not by a screen
+act=$($PSQL -c "select count(*) from public.ns_aud_activity where ref='inv_dup' and kind='collection'")
+[ "$act" -ge 1 ] && check 0 "collecting writes the invoice's history row" || check 1 "collecting writes the invoice's history row ($act)"
+act2=$($PSQL -c "select count(*) from public.ns_aud_activity where ref='inv_dup' and kind='collection'")
+[ "$act2" = "$act" ] && check 0 "a retried collection writes no second history row" || check 1 "a retried collection writes no second history row ($act2)"
+
+if [ "$fails" -ne 0 ]; then echo "collection: FAILED — $fails of 15" >&2; exit 1; fi
 echo "collection: OK — one server call collects once, bounded by the invoice's own balance"

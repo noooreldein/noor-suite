@@ -18,6 +18,7 @@ import { fmtDate, today } from '../../lib/dates';
 import { InvoiceFormModal } from './InvoiceFormModal';
 import { ReturnModal } from './ReturnModal';
 import { CollectModal } from './CollectModal';
+import { RecordHistory } from '../../components/RecordHistory';
 import { taxInvoiceGate } from '../../lib/etax/issuer';
 
 /** The three figures a printed invoice shows, taken from the document itself.
@@ -57,6 +58,7 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
   const [q, setQ] = useState('');
   const [creating, setCreating] = useState(false);
   const [retId, setRetId] = useState<string | null>(null);
+  const [historyId, setHistoryId] = useState<string | null>(null);
   const [printing, setPrinting] = useState<string | null>(null);
   const [collectId, setCollectId] = useState<string | null>(null);
   // collections that could not reach the server, kept with the id they were born with so a
@@ -279,7 +281,9 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
               const d = paymentState(i, today());
               return <Badge key="s" tone={d.tone}>{d.label}</Badge>;
             })(),
-            <div key="a" className="row">
+            // five actions in a fixed column: they wrap rather than pushing the first one
+            // off the table, which is what happened when «سجل» was added
+            <div key="a" className="row" style={{ gap: 4, flexWrap: 'wrap' }}>
               {i.status !== 'paid' && i.kind !== 'return' && <Button size="sm" onClick={() => setCollectId(i.id)}>تحصيل</Button>}
               {kind === 'sale' && i.kind !== 'return' && <Button size="sm" variant="outline" onClick={() => setRetId(i.id)}>مرتجع</Button>}
               {/* a real button, visibly unavailable, that explains itself on the press —
@@ -288,11 +292,17 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
                 title={taxGate.ok ? 'طباعة الفاتورة' : taxGate.reason}
                 style={taxGate.ok ? undefined : { opacity: 0.45, borderStyle: 'dashed' }}>طباعة</Button>
               <Button size="sm" variant="outline" title="مشاركة عبر واتساب" onClick={() => doShare(i.id)}>واتساب</Button>
+              {/* the record's own history, where the record is: who touched this, and when */}
+              <Button size="sm" variant="outline" title="سجل المستند" onClick={() => setHistoryId(i.id)}>سجل</Button>
             </div>,
           ]} />
       </div>
       {creating && <InvoiceFormModal kind={kind} onClose={() => setCreating(false)} />}
       {retId && <ReturnModal invoiceId={retId} onClose={() => setRetId(null)} />}
+      {historyId && (
+        <RecordHistory recordId={historyId} title="المستند"
+          onClose={() => setHistoryId(null)} />
+      )}
       {collectId && (() => {
         const inv = data.invoices.find((x: any) => x.id === collectId);
         if (!inv) return null;

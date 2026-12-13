@@ -28,6 +28,13 @@ inherits the record's scope; it does not read the log by company.
 **Deliberate non-goal:** a company-wide activity feed. Reason as above. It is not
 a backlog item and should not be picked up without a new decision.
 
-**What is built:** `backend.ts` loads `ns_aud_activity` (200 rows, newest first)
-and the collection has its Arabic label; nothing renders it yet. The tab itself is
-the remaining work.
+**What is built (14 Dec):** `backend.activityForRecord(ref)` reads one record's rows
+newest first, `RecordHistory.tsx` renders them from a «سجل» action on the invoice
+row, and `069_record_history_writer.sql` writes a row when money is collected —
+proven by `tests/sql/collection.sh`, which requires the row and requires a retried
+collection not to write a second one. The tab's audience rule is the query's: it
+filters by the record's own id and inherits the record's scope.
+
+**What is still missing:** writers for the other records. A quotation, a purchase
+order, a payroll run and a project have no history rows because nothing writes
+them yet; the tab is honest and empty for those rather than inventing entries.

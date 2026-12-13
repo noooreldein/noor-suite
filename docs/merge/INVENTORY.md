@@ -69,7 +69,7 @@ from a line here to the statement it came from.
 | A failed agent stops the chain and can be retried | present | `engine/run.ts` `retryFrom` |
 | Blueprint assembled from fifteen sections, reviewed | present | `engine/blueprint.ts`, `ns_blueprints` |
 | Staff approve or reject a blueprint | **waiting on work** | the review decision exists in the engine; there is no staff tier to review it (see §4) |
-| Project activity history | **waiting on work** | two tables exist and neither is rendered: `ns_project_activitys` (business app, append-only policy in `002_rls.sql:112`) and `ns_aud_activity` (Suite). The decision in `product-gaps.md` says record-level, so the tab reads the record's own rows |
+| Project activity history | **waiting on work** | the reader and the invoice writer exist (see Activity below); a project has no writer yet, and `ns_project_activitys` is still unread — `ns_aud_activity` is the survivor |
 
 ### Quotations
 
@@ -126,7 +126,7 @@ from a line here to the statement it came from.
 
 | Feature | Status | Evidence / what is missing |
 |---|---|---|
-| A record's own history, visible to whoever sees the record | **waiting on work** | decided 14 Dec; the tab is not built (§4). Two candidate tables, see Projects above |
+| A record's own history, visible to whoever sees the record | **present for invoices** | `RecordHistory.tsx` reads one record's rows (`backend.activityForRecord`, filtered by `ref`); `069_record_history_writer.sql` writes a row when money is collected, and the collection gate proves it. Other records have no writer yet — the tab is honest and empty for them |
 | A company-wide activity feed | **closed by decision** | see §4, deliberate non-goal |
 | Notification switches per topic, off stored only | present | `ns_biz_notifications`, `041_notifications_insert.sql` |
 | Workspace search across the company | present | `GlobalSearch` in the topbar (Ctrl K) |
@@ -181,7 +181,8 @@ settings, and the desktop shell (`src-tauri`).
 
 ### Waiting on work, in the order I would take them
 
-1. Record-level history tab (decided; the audience rule is in `product-gaps.md`).
+1. Record-level history for records other than the invoice: the tab and the reader
+   exist, and only collections write a row so far.
 2. Subscriptions screen — an accepted quotation already creates the row.
 3. Automation: nothing runs the ported `ns_automations` rows.
 4. Approval centre, if the two in-screen approvals are not enough.
