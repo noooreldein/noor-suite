@@ -103,11 +103,11 @@ export function DashboardPage() {
       </div>
 
       {overdue.length > 0 && (
-        <div className="card" style={{ marginTop: 16, border: '1px solid #fca5a5', background: '#fef2f2' }}>
-          <div className="card-head"><h3 style={{ color: '#b91c1c' }}>فواتير متأخرة عن السداد (أكثر من ١٤ يوم)</h3><Badge tone="red">{figs ? num(Number(figs.overdue_count ?? overdue.length)) : overdue.length}</Badge></div>
+        <div className="card" style={{ marginTop: 16, border: '1px solid var(--bad)', background: 'var(--bad-fill)' }}>
+          <div className="card-head"><h3 style={{ color: 'var(--bad-ink)' }}>فواتير متأخرة عن السداد (أكثر من ١٤ يوم)</h3><Badge tone="red">{figs ? num(Number(figs.overdue_count ?? overdue.length)) : overdue.length}</Badge></div>
           <div className="card-body">
             {overdue.map(i => (
-              <div key={i.id} className="row" style={{ justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid #fecaca' }}>
+              <div key={i.id} className="row" style={{ justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--bad)' }}>
                 <span>{i.no ? i.no : '#' + shortId(i.id)} — {i.partner ?? partnerName(data, i.partnerId)}</span>
                 <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                   <b>{money(i.total)}</b>
@@ -120,7 +120,7 @@ export function DashboardPage() {
                 تُعرض أقدم {num(overdue.length)} فاتورة من {num(Number(figs.overdue_count))} — القائمة الكاملة في فواتير المبيعات
               </div>
             )}
-            <button className="btn" style={{ marginTop: 12, border: '1px solid #fca5a5' }} onClick={() => navigate('sales')}>مراجعة فواتير المبيعات</button>
+            <button className="btn" style={{ marginTop: 12, border: '1px solid var(--bad)' }} onClick={() => navigate('sales')}>مراجعة فواتير المبيعات</button>
           </div>
         </div>
       )}

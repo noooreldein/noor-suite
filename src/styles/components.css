@@ -1,6 +1,6 @@
 /* ===== App shell ===== */
 .shell { display: flex; min-height: 100vh; }
-.sidebar { width: 232px; background: var(--sidebar); color: #94a3b8; display: flex; flex-direction: column; position: fixed; top: 0; bottom: 0; inset-inline-end: 0; z-index: 50; padding: 18px 12px; }
+.sidebar { width: 232px; background: var(--sidebar); color: var(--ink-inverse-muted); display: flex; flex-direction: column; position: fixed; top: 0; bottom: 0; inset-inline-end: 0; z-index: 50; padding: 18px 12px; }
 .main-area { flex: 1; min-width: 0; margin-inline-end: 232px; padding: 0 26px 50px; }
 /* Phones: the sidebar is off-canvas, not merely shifted.
    It is pinned with inset-inline-end, which is the LEFT edge in Arabic, so the
@@ -19,15 +19,15 @@
 }
 
 .brand { display: flex; gap: 10px; align-items: center; padding: 10px 10px 18px; }
-.brand-badge { width: 38px; height: 38px; border-radius: var(--r-2); background: var(--primary); color: #fff; font-weight: 800; display: flex; align-items: center; justify-content: center; font-size: var(--t-lg); }
-.brand-name { color: #fff; font-weight: 700; font-size: var(--t-md); }
-.brand-sub { font-size: var(--t-xs); color: #64748b; }
+.brand-badge { width: 38px; height: 38px; border-radius: var(--r-2); background: var(--primary); color: var(--primary-ink); font-weight: 800; display: flex; align-items: center; justify-content: center; font-size: var(--t-lg); }
+.brand-name { color: var(--primary-ink); font-weight: 700; font-size: var(--t-md); }
+.brand-sub { font-size: var(--t-xs); color: var(--ink-inverse-muted); }
 
 .side-links { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
-.side-link { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: var(--r-2); font-size: var(--t-sm); color: #94a3b8; transition: .15s; }
-.side-link:hover { background: rgba(255,255,255,.06); color: #e2e8f0; }
-.side-link.active { background: var(--primary); color: #fff; font-weight: 600; }
-.side-group { font-size: var(--t-xs); color: #475569; padding: 14px 12px 4px; }
+.side-link { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: var(--r-2); font-size: var(--t-sm); color: var(--ink-inverse-muted); transition: .15s; }
+.side-link:hover { background: rgba(255,255,255,.06); color: var(--ink-inverse); }
+.side-link.active { background: var(--primary); color: var(--primary-ink); font-weight: 600; }
+.side-group { font-size: var(--t-xs); color: var(--ink-inverse-faint); padding: 14px 12px 4px; }
 
 .topbar { position: sticky; top: 0; z-index: 40; display: flex; align-items: center; gap: 12px; padding: 14px 0; background: var(--bg); border-bottom: 1px solid var(--line); margin-bottom: 18px; }
 .topbar h1 { font-size: var(--t-lg); }
@@ -41,7 +41,7 @@
 .btn-outline { background: var(--card); border-color: var(--line); color: var(--ink); }
 .btn-outline:hover { border-color: var(--primary); color: var(--primary); }
 .btn-danger { background: var(--bad-fill); color: var(--bad-ink); }
-.btn-danger:hover { background: var(--bad); color: #fff; }
+.btn-danger:hover { background: var(--bad); color: var(--primary-ink); }
 .btn-sm { padding: 5px 11px; font-size: var(--t-xs); border-radius: var(--r-2); }
 .btn:disabled { opacity: .5; cursor: not-allowed; }
 
@@ -68,7 +68,7 @@
 
 /* ===== Modal / overlay ===== */
 .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; z-index: 150; padding: 18px; }
-.modal { background: var(--card); border-radius: var(--r-3); width: 100%; max-width: 560px; max-height: 90vh; overflow-y: auto; padding: 22px; box-shadow: 0 30px 70px rgba(0,0,0,.3); }
+.modal { background: var(--card); border-radius: var(--r-3); width: 100%; max-width: 560px; max-height: 90vh; overflow-y: auto; padding: 22px; box-shadow: var(--shadow-float); }
 .modal h3 { font-size: var(--t-md); margin-bottom: 8px; }
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 @media (max-width: 560px) { .form-grid { grid-template-columns: 1fr; } }
@@ -82,11 +82,11 @@ label.field { font-size: var(--t-xs); font-weight: 600; color: var(--soft); disp
 .searchbox::before { content: '⌕'; position: absolute; inset-inline-start: 10px; top: 50%; transform: translateY(-50%); color: var(--soft); }
 
 .chip { font-size: var(--t-xs); padding: 6px 13px; border-radius: var(--r-pill); border: 1px solid var(--line); background: var(--card); color: var(--soft); }
-.chip.on { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
+.chip.on { background: var(--primary); border-color: var(--primary); color: var(--primary-ink); font-weight: 600; }
 
 /* ===== Toasts ===== */
 .toasts { position: fixed; bottom: 22px; inset-inline-start: 22px; display: flex; flex-direction: column; gap: 8px; z-index: 300; }
-.toast { background: #111827; color: #fff; padding: 11px 18px; border-radius: var(--r-3); font-size: var(--t-xs); box-shadow: 0 12px 30px rgba(0,0,0,.3); animation: t-in .25s; }
+.toast { background: var(--surface-inverse); color: var(--ink-inverse); padding: 11px 18px; border-radius: var(--r-3); font-size: var(--t-xs); box-shadow: var(--shadow-float); animation: t-in .25s; }
 .toast.err { background: var(--bad); }
 @keyframes t-in { from { opacity: 0; transform: translateY(10px); } }
 
@@ -98,8 +98,8 @@ label.field { font-size: var(--t-xs); font-weight: 600; color: var(--soft); disp
 
 /* ===== Onboarding ===== */
 .onboarding { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: var(--bg); padding: 20px; }
-.onb-card { width: 100%; max-width: 440px; background: #fff; border: 1px solid var(--line); border-radius: var(--r-3); padding: 34px 30px; box-shadow: 0 18px 45px rgba(15,23,42,.08); text-align: center; }
-.onb-badge { width: 52px; height: 52px; margin: 0 auto 14px; border-radius: var(--r-2); background: var(--primary); color: #fff; font-size: var(--t-xl); font-weight: 800; display: flex; align-items: center; justify-content: center; }
+.onb-card { width: 100%; max-width: 440px; background: var(--card); border: 1px solid var(--line); border-radius: var(--r-3); padding: 34px 30px; text-align: center; }
+.onb-badge { width: 52px; height: 52px; margin: 0 auto 14px; border-radius: var(--r-2); background: var(--primary); color: var(--primary-ink); font-size: var(--t-xl); font-weight: 800; display: flex; align-items: center; justify-content: center; }
 .onb-title { font-size: var(--t-xl); font-weight: 800; }
 .onb-sub { margin-top: 6px; font-size: var(--t-xs); color: var(--soft); }
 .onb-form { margin-top: 22px; text-align: start; display: flex; flex-direction: column; gap: 12px; }
@@ -125,7 +125,7 @@ label.field { font-size: var(--t-xs); font-weight: 600; color: var(--soft); disp
 .gs-trigger:hover { border-color: var(--primary); color: var(--ink); }
 .gs-kbd { font-family: var(--mono); font-size: var(--t-xs); background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-1); padding: 1px 6px; }
 .gs-overlay { position: fixed; inset: 0; background: rgba(15,23,42,.4); z-index: 100; display: flex; align-items: flex-start; justify-content: center; padding-top: 12vh; }
-.gs-panel { width: 100%; max-width: 520px; background: var(--card); border-radius: var(--r-3); overflow: hidden; box-shadow: 0 24px 60px rgba(15,23,42,.25); border: 1px solid var(--line); }
+.gs-panel { width: 100%; max-width: 520px; background: var(--card); border-radius: var(--r-3); overflow: hidden; box-shadow: var(--shadow-float); border: 1px solid var(--line); }
 .gs-panel input { width: 100%; border: none; outline: none; padding: 15px 18px; font-size: var(--t-sm); font-family: inherit; background: transparent; color: var(--ink); border-bottom: 1px solid var(--line); }
 .gs-list { max-height: 320px; overflow-y: auto; }
 .gs-item { display: flex; align-items: center; gap: 10px; padding: 11px 16px; cursor: pointer; font-size: var(--t-sm); }
@@ -137,7 +137,7 @@ label.field { font-size: var(--t-xs); font-weight: 600; color: var(--soft); disp
 /* ===== Auth tabs ===== */
 .auth-tabs { display: flex; gap: 6px; margin-top: 20px; background: var(--bg); padding: 4px; border-radius: var(--r-3); }
 .auth-tabs button { flex: 1; padding: 8px; border: none; border-radius: var(--r-2); background: transparent; font-family: inherit; font-size: var(--t-xs); font-weight: 600; color: var(--soft); cursor: pointer; }
-.auth-tabs button.active { background: var(--primary); color: #fff; }
+.auth-tabs button.active { background: var(--primary); color: var(--primary-ink); }
 
 /* ===== Top bar at phone widths =====
    The controls used to share one line with the title at any width, so on a phone
@@ -147,7 +147,7 @@ label.field { font-size: var(--t-xs); font-weight: 600; color: var(--soft); disp
 .topbar h1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .topbar-actions { margin-inline-start: auto; display: flex; gap: 10px; align-items: center; flex-wrap: nowrap; }
 .topbar-branch { width: auto; padding: 6px 10px; }
-.demo-chip { background: #fff4d6; color: #7a5b00; border: 1px solid #e8c874; white-space: nowrap; }
+.demo-chip { background: var(--warn-fill); color: var(--warn-ink); border: 1px solid var(--warn); white-space: nowrap; }
 .demo-chip-short { display: none; }
 @media (max-width: 700px) {
   .topbar { flex-wrap: wrap; row-gap: 8px; padding: 10px 0 8px; }

@@ -39,7 +39,11 @@
    state to point at. */
 :root{ --sidebar:#111827; --mono:'JetBrains Mono',monospace;
   /* the focus ring as it lands on the near-black sidebar, 8.90:1 there */
-  --ring-inverse:#a5b4fc; }
+  --ring-inverse:#a5b4fc;
+  /* Ink and surface for the places that are dark in both themes: the sidebar, the toast,
+     the code block. Named by role, not by place — the toast is not the sidebar. */
+  --ink-inverse:#e2e8f0; --ink-inverse-muted:#94a3b8; --ink-inverse-faint:#475569;
+  --surface-inverse:#111827; }
 [data-theme='dark']{
   /* Surfaces are per app: the shared block carries only what every app shares, and a
      dark theme is a set of surfaces, not a set of states. Losing these left dark mode

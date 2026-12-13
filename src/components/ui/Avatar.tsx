@@ -7,10 +7,10 @@ export function Avatar({ name, size = 36, seed = 0 }: { name: string; size?: num
   const i = seed % TONES.length;
   return (
     <span style={{
-      width: size, height: size, borderRadius: size * 0.28,
+      width: size, height: size, borderRadius: 'var(--r-2)',
       background: TONES[i], color: INKS[i], fontWeight: 700,
       display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-      fontSize: size * 0.42,
+      fontSize: 'var(--t-xs)',
     }}>{initials(name)}</span>
   );
 }

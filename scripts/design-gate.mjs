@@ -1,0 +1,121 @@
+#!/usr/bin/env node
+/**
+ * The shape of the design system, checked mechanically.
+ *
+ *   node scripts/design-gate.mjs
+ *
+ * Every check here is one of the faults this pass actually found, so the gate can fail
+ * on the thing that went wrong rather than on a count. It is deliberately not a linter:
+ * it knows the closed sets and nothing else.
+ *
+ * Two findings worth knowing before you change a chart or a size:
+ *
+ *  - `var()` does not resolve in an SVG presentation attribute. `fill={color}` with a
+ *    token renders nothing and looks like a layout bug; it has to be
+ *    `style={{ fill: color }}`. That mistake was made once in this repo already.
+ *  - A figure that moves from a 10px attribute to `--t-xs` moving its box is the correct
+ *    kind of diff: text grew, nothing was re-laid-out. It was the only box that moved in
+ *    178 on the commit that did it.
+ *
+ * Exit 1 on a violation, 2 when the gate cannot run.
+ */
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join, relative } from 'node:path';
+
+const ROOT = new URL('..', import.meta.url).pathname;
+const SRC = join(ROOT, 'src');
+const TOKENS = 'src/styles/theme.css';
+
+/* Separate documents: they are written into a new window or a standalone page and cannot
+   read theme.css, so they carry literal values on purpose. */
+const SEPARATE_DOCUMENTS = ['src/lib/print.ts', 'src/lib/etax/print.ts', 'src/share.ts'];
+
+/* The one animated gradient, and it is loading state. */
+const GRADIENT_ALLOWED = [{ file: 'src/components/ui/Skeleton.tsx', why: 'the loading shimmer' }];
+
+/* Functional white: a QR code on a tinted background stops scanning. */
+const HEX_ALLOWED = [{ file: 'src/lib/etax/qr.ts', why: 'the white behind a QR code' }];
+
+const RADIUS = /^(var\(--r-(1|2|3|pill)\)|50%|0)$/;
+const SHADOW = /^(var\(--shadow-float\)|none)$/;
+const FONT = /^var\(--t-(xs|sm|md|lg|xl|2xl|3xl)\)$/;
+const HEX = /#[0-9a-fA-F]{3,8}\b/;
+
+const files = [];
+const walk = (dir) => {
+  for (const name of readdirSync(dir)) {
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) walk(p);
+    else if (/\.(css|tsx?|mjs)$/.test(name)) files.push(p);
+  }
+};
+walk(SRC);
+
+const problems = [];
+const fail = (file, line, what, value) => problems.push(`${relative(ROOT, file)}:${line}  ${what}  ${value}`);
+
+for (const file of files) {
+  const rel = relative(ROOT, file);
+  if (SEPARATE_DOCUMENTS.includes(rel)) continue;
+  // A hex inside a template literal is a print document being built, not a component
+  // colour: those documents cannot read theme.css. Stripped before scanning, and qr.ts
+  // is the one named exception, because the white behind a QR code is functional.
+  const source = readFileSync(file, 'utf8').replace(/`[\s\S]*?`/g, '``');
+  const lines = source.split('\n');
+  lines.forEach((text, i) => {
+    const line = i + 1;
+    if (rel !== TOKENS && !HEX_ALLOWED.some((h) => h.file === rel)) {
+      const hex = text.match(HEX);
+      if (hex && !text.trim().startsWith('//') && !text.trim().startsWith('*')) fail(file, line, 'hex literal outside the token block', hex[0]);
+    }
+    for (const m of text.matchAll(/border-radius:\s*([^;'"}]+)/g)) {
+      const v = m[1].trim();
+      if (!RADIUS.test(v)) fail(file, line, 'radius outside the closed set', v);
+    }
+    for (const m of text.matchAll(/borderRadius:\s*['"]?([^,'"}]+)/g)) {
+      const v = m[1].trim();
+      if (!RADIUS.test(v)) fail(file, line, 'radius outside the closed set', v);
+    }
+    for (const m of text.matchAll(/box-shadow:\s*([^;'"}]+)/g)) {
+      const v = m[1].trim();
+      if (!SHADOW.test(v)) fail(file, line, 'a second shadow', v);
+    }
+    for (const m of text.matchAll(/font-size:\s*([^;'"}]+)/g)) {
+      const v = m[1].trim();
+      if (!FONT.test(v)) fail(file, line, 'font-size outside the steps', v);
+    }
+    for (const m of text.matchAll(/fontSize:\s*['"]?([^,'"}]+)/g)) {
+      const v = m[1].trim();
+      if (!FONT.test(v) && v !== '0') fail(file, line, 'font-size outside the steps', v);
+    }
+    // sizes written as attributes: <text fontSize="10">
+    for (const m of text.matchAll(/fontSize="([^"]+)"/g)) fail(file, line, 'font-size as an attribute', m[1]);
+    if (/linear-gradient|radial-gradient/.test(text)) {
+      const allowed = GRADIENT_ALLOWED.some((g) => g.file === rel);
+      if (!allowed) fail(file, line, 'a gradient that is not the shimmer', text.trim().slice(0, 60));
+    }
+    if (/letter-spacing/.test(text)) fail(file, line, 'tracking on Arabic text', text.trim().slice(0, 60));
+  });
+}
+
+/* The dark block is asserted by rendering, not by grepping: a stylesheet can carry a
+   [data-theme='dark'] rule that never applies and a grep would pass it. See
+   tests/e2e/dark-mode.mjs. Here we only assert that one exists and sets surfaces. */
+const theme = readFileSync(join(ROOT, TOKENS), 'utf8');
+// There is more than one dark block: the canonical one carries the state pairs and the
+// app-only one carries the surfaces. Read all of them, or this check fails on the file
+// that is right.
+const darkBlocks = [...theme.matchAll(/\[data-theme='dark'\]\s*\{([\s\S]*?)\}/g)].map((m) => m[1]).join('\n');
+if (!darkBlocks) problems.push(`${TOKENS}  no dark block at all`);
+else {
+  for (const surface of ['--bg', '--card', '--ink', '--line']) {
+    if (!darkBlocks.includes(`${surface}:`)) problems.push(`${TOKENS}  no dark block sets ${surface}, so dark mode has no surface for it`);
+  }
+}
+
+if (problems.length) {
+  console.error(`FAIL design: ${problems.length} problem${problems.length === 1 ? '' : 's'}`);
+  for (const p of problems) console.error('  ' + p);
+  process.exit(1);
+}
+console.log(`ok    design: ${files.length} files, radii, shadows, type, gradients and tracking all inside the closed sets`);

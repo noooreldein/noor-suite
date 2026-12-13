@@ -155,7 +155,7 @@ export function EtaxPage() {
           <div className="card" style={{ padding: 12, marginBottom: 12, display: 'flex', gap: 18, flexWrap: 'wrap' }}>
             <div><div className="muted" style={{ fontSize: 'var(--t-xs)' }}>الرقم التسلسلي القادم</div><div className="mono" style={{ fontWeight: 700 }}>{nextSerial}</div></div>
             <div><div className="muted" style={{ fontSize: 'var(--t-xs)' }}>آخر بصمة في السلسلة</div><div className="mono" style={{ fontSize: 'var(--t-xs)' }}>{lastHash ? `${lastHash.slice(0, 18)}…` : '— أول فاتورة'}</div></div>
-            <div><div className="muted" style={{ fontSize: 'var(--t-xs)' }}>الإرسال للمصلحة</div><div style={{ fontWeight: 700, color: '#b45309' }}>مقفول 🔒</div></div>
+            <div><div className="muted" style={{ fontSize: 'var(--t-xs)' }}>الإرسال للمصلحة</div><div style={{ fontWeight: 700, color: 'var(--warn-ink)' }}>مقفول 🔒</div></div>
           </div>
 
           <Table
@@ -262,7 +262,7 @@ function SetupTab({ cfg, patchCfg, checklist, onIssuer }: {
             </select>
           ))}
         </div>
-        <div className="card" style={{ padding: 10, background: '#fffbeb', border: '1px solid #fde68a' }}>
+        <div className="card" style={{ padding: 10, background: 'var(--warn-fill)', border: '1px solid var(--warn)' }}>
           <div style={{ fontWeight: 700, fontSize: 'var(--t-xs)' }}>🔒 الإرسال الحقيقي مقفول</div>
           <div className="muted" style={{ fontSize: 'var(--t-xs)' }}>
             المفتاح بيدور لما يبقى في شهادة ختم إلكتروني (E-Seal) ونظام ERP متسجل على المنظومة.
@@ -405,7 +405,7 @@ function DetailModal({ record, onClose }: { record: EtaxRecord; onClose: () => v
             ))}
           </ol>
           {record.rejection && (
-            <div className="card" style={{ padding: 8, background: '#fef2f2', border: '1px solid #fecaca', fontSize: 'var(--t-xs)' }}>
+            <div className="card" style={{ padding: 8, background: 'var(--bad-fill)', border: '1px solid var(--bad)', fontSize: 'var(--t-xs)' }}>
               رفض المصلحة: <b>{record.rejection.code}</b> — {record.rejection.message}
             </div>
           )}
@@ -419,7 +419,7 @@ function DetailModal({ record, onClose }: { record: EtaxRecord; onClose: () => v
         </div>
       </div>
       <h4 style={{ marginBottom: 4 }}>المستند كما سيُرسل</h4>
-      <pre className="mono" style={{ fontSize: 'var(--t-xs)', maxHeight: 220, overflow: 'auto', background: '#0f172a', color: '#e2e8f0', padding: 10, borderRadius: 'var(--r-2)' }}>
+      <pre className="mono" style={{ fontSize: 'var(--t-xs)', maxHeight: 220, overflow: 'auto', background: 'var(--surface-inverse)', color: 'var(--ink-inverse)', padding: 10, borderRadius: 'var(--r-2)' }}>
 {JSON.stringify(record.document, null, 2)}
       </pre>
     </Modal>

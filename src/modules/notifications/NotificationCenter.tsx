@@ -21,7 +21,7 @@ export function NotificationCenter() {
   return (
     <div style={{ position: 'relative' }}>
       <button className="btn btn-outline" onClick={() => setOpen(o => !o)} style={{ padding: '7px 11px' }}>
-        🔔 {unreadCount > 0 && <span style={{ background: 'var(--bad)', color: '#fff', borderRadius: 'var(--r-pill)', fontSize: 'var(--t-xs)', padding: '1px 6', fontWeight: 700 }}>{unreadCount}</span>}
+        🔔 {unreadCount > 0 && <span style={{ background: 'var(--bad)', color: 'var(--primary-ink)', borderRadius: 'var(--r-pill)', fontSize: 'var(--t-xs)', padding: '1px 6', fontWeight: 700 }}>{unreadCount}</span>}
       </button>
       {open && (
         <div className="card" style={{ position: 'absolute', top: 42, insetInlineEnd: 0, width: 290, zIndex: 100 }}>
