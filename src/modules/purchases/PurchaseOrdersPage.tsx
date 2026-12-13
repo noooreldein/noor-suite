@@ -87,8 +87,13 @@ export function PurchaseOrdersPage() {
   const orders = [...data.purchaseOrders].sort((a, b) => (a.date < b.date ? 1 : -1));
 
   const [receiving, setReceiving] = useState<any | null>(null);
+  // A result that is on the screen before the server has agreed is a claim, not a record.
+  // While the call is in flight the row says it is saving; if the call fails nothing local is
+  // applied and the row says why, so the screen never states something the database refused.
+  const [savingId, setSavingId] = useState<string | null>(null);
+  const [writeError, setWriteError] = useState<Record<string, string>>({});
 
-  const receive = (po: any, receivedLines: { index: number; qty: number }[]) => {
+  const receive = async (po: any, receivedLines: { index: number; qty: number }[]) => {
     const taken = receivedLines.filter(l => l.qty > 0);
     if (!taken.length) return toast('مفيش كمية مستلمة — سجّل اللي وصل فعلاً', 'err');
     const gross = taken.reduce((sum, l) => sum + l.qty * (Number(po.items[l.index]?.cost) || 0), 0);
@@ -97,6 +102,24 @@ export function PurchaseOrdersPage() {
     // cash guard over these lines could never fire. A guard that cannot fail is worse
     // than none — it reads as protection and is decoration.
     const jl = purchaseVatLines({ net: money.net, vat: money.vat, paid: 0 });
+
+    const receipt = {
+      id: `rcv_${Date.now().toString(36)}`, orderId: po.id, date: today(),
+      receivedByName: org?.role ?? '',
+      lines: taken.map(l => ({ orderLineId: String(po.items[l.index].id ?? po.items[l.index].productId), qty: l.qty })),
+    };
+    if (backend.getMode() === 'cloud') {
+      setSavingId(po.id);
+      setWriteError(w => { const n = { ...w }; delete n[po.id]; return n; });
+      const res = await backend.saveReceipt(receipt);
+      setSavingId(null);
+      if (!res.ok) {
+        // nothing local was applied, so the row still shows what the server holds
+        setWriteError(w => ({ ...w, [po.id]: 'الخادم رفض الاستلام — مفيش حاجة اتغيرت. جرّب تاني أو راجع الكميات.' }));
+        return;
+      }
+    }
+
     const done = runOperation(() => {
       const rcvId = add('invoices', {
       kind: 'purchase', partnerId: po.supplierId, date: today(),
@@ -123,15 +146,8 @@ export function PurchaseOrdersPage() {
       const got = taken.find(l => l.index === i);
       return got ? { ...it, receivedQty: (Number(it.receivedQty) || 0) + got.qty } : it;
     });
-    // the receipt is its own record: date, who took delivery, and how much of each line.
-    // The database writes it through ns_purchase_receipt_save, which also refuses more than a
-    // line still owes and computes the status; the local copy keeps the same facts visible.
-    const receipt = {
-      id: `rcv_${Date.now().toString(36)}`, orderId: po.id, date: today(),
-      receivedByName: org?.role ?? '',
-      lines: taken.map(l => ({ orderLineId: String(po.items[l.index].id ?? po.items[l.index].productId), qty: l.qty })),
-    };
-    backend.saveReceipt(receipt).then((r: { ok: boolean }) => { if (!r.ok) toast('الاستلام مااتسجلش على الخادم — هيتعاد', 'err'); });
+    // the receipt is its own record; the server already wrote it above, and this is the local
+    // copy of the same facts
     add('activity' as any, { kind: 'purchase_receipt', orderId: po.id, receipt });
     update('purchaseOrders', po.id, { items, status: receiptStatus(items) });
     });
@@ -146,7 +162,7 @@ export function PurchaseOrdersPage() {
   /** A purchase return against a received order: the goods go back, and the entry says so.
    *  Nothing is erased — the order keeps what it received minus what came back, and the
    *  return is its own document with its own entry. */
-  const returnToSupplier = (po: any, back: { index: number; qty: number }[]) => {
+  const returnToSupplier = async (po: any, back: { index: number; qty: number }[]) => {
     const taken = back.filter(l => l.qty > 0);
     if (!taken.length) return toast('حدد الكميات الراجعة', 'err');
     const gross = taken.reduce((sum, l) => sum + l.qty * (Number(po.items[l.index]?.cost) || 0), 0);
@@ -156,9 +172,18 @@ export function PurchaseOrdersPage() {
       id: `prt_${Date.now().toString(36)}`, orderId: po.id, date: today(), returnedByName: org?.role ?? '',
       lines: taken.map(l => ({ orderLineId: String(po.items[l.index].id ?? po.items[l.index].productId), qty: l.qty })),
     };
-    // the server writes the return first: what can go back is its number, not this screen's
+    if (backend.getMode() === 'cloud') {
+      setSavingId(po.id);
+      setWriteError(w => { const n = { ...w }; delete n[po.id]; return n; });
+      const res = await backend.savePurchaseReturn(retDoc);
+      setSavingId(null);
+      if (!res.ok) {
+        setWriteError(w => ({ ...w, [po.id]: 'الخادم رفض المرتجع — غالباً الكمية المستلمة اتغيرت على جهاز تاني. مفيش حاجة اتغيرت هنا.' }));
+        return;
+      }
+    }
+
     const done = runOperation(() => {
-      backend.savePurchaseReturn(retDoc).then((r: { ok: boolean }) => { if (!r.ok) toast('المرتجع مااتسجلش على الخادم — الكميات هتتراجع بعد التحديث', 'err'); });
       const retId = add('invoices', {
         kind: 'purchase_return', partnerId: po.supplierId, date: today(),
         items: taken.map(l => {
@@ -254,7 +279,7 @@ export function PurchaseOrdersPage() {
                 </span>,
                 <div key="x" className="row">
                   {(po.status === 'ordered' || po.status === 'partially_received') && (
-                    <Button size="sm" onClick={() => setReceiving(po)}>{po.status === 'partially_received' ? 'استلام الباقي' : 'استلام'}</Button>
+                    <Button size="sm" disabled={savingId === po.id} onClick={() => setReceiving(po)}>{po.status === 'partially_received' ? 'استلام الباقي' : 'استلام'}</Button>
                   )}
                   {po.status === 'draft' && <Button size="sm" variant="outline" onClick={() => send(po)}>إرسال</Button>}
                   {po.status === PO_APPROVAL_STATUS && canApprove && <Button size="sm" onClick={() => approve(po)}>موافقة</Button>}
@@ -269,8 +294,10 @@ export function PurchaseOrdersPage() {
                     <Button size="sm" variant="danger" onClick={() => setConfirmId(po.id)}>حذف</Button>
                   </>}
                   {(po.status === 'received' || po.status === 'partially_received') && (
-                    <Button size="sm" variant="outline" onClick={() => setReturning(po)}>مرتجع</Button>
+                    <Button size="sm" variant="outline" disabled={savingId === po.id} onClick={() => setReturning(po)}>مرتجع</Button>
                   )}
+                  {savingId === po.id && <span className="muted" style={{ fontSize: 'var(--t-xs)' }}>جاري الحفظ على الخادم…</span>}
+                  {writeError[po.id] && <span style={{ color: 'var(--bad-ink)', fontSize: 'var(--t-xs)' }}>{writeError[po.id]}</span>}
                   {locked(po) && (
                     <span className="muted" style={{ fontSize: 'var(--t-xs)' }}>
                       {po.status === 'partially_received'
