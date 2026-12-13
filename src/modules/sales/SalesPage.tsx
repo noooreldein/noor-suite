@@ -176,27 +176,26 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
     <>
       {queued.length > 0 && (
         <div className="card" style={{ padding: 12, marginBottom: 12, border: '1px solid var(--warn)', background: 'var(--warn-fill)' }}>
-          <b style={{ fontSize: 'var(--t-sm)', color: 'var(--warn-ink)' }}>{queued.length} تحصيل ماوصلش للخادم</b>
+          <b style={{ fontSize: 'var(--t-sm)', color: 'var(--warn-ink)' }}>{queued.length} تحصيل لم يصل للخادم</b>
           <div style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)', marginTop: 2 }}>
             محفوظ بنفس رقم التحصيل، فلما يتعاد مش هيتحسب مرتين. اللي فشل {MAX_ATTEMPTS} مرات بيتقفل ويفضل هنا بسببه لحد ما حد يراجعه.
           </div>
-          {queued.map(q => (
-            <div key={q.id} className="row" style={{ justifyContent: 'space-between', fontSize: 'var(--t-xs)', marginTop: 4 }}>
-              <span className="mono" dir="ltr">{q.id}</span>
-              <span>محاولات: {q.attempts}{isStuck(q) ? ' · متوقف' : ''}</span>
-              <span style={{ color: 'var(--soft)' }}>{q.lastError ?? ''}</span>
-              <button className="btn btn-ghost btn-sm" onClick={() => replay(q)}>إعادة المحاولة</button>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {!taxGate.ok && (
-        <div className="card" style={{ padding: 12, marginBottom: 12, border: '1px solid var(--warn)', background: 'var(--warn-fill)' }}>
-          <b style={{ fontSize: 'var(--t-sm)', color: 'var(--warn-ink)' }}>الطباعة موقوفة: مفيش رقم ضريبي للشركة</b>
-          <div style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)', marginTop: 2 }}>
-            {taxGate.reason}. لحد ما يتسجل، مش هيطلع مستند ضريبي من هنا — والزر بيقول السبب بدل ما يفضل يبان شغال.
-          </div>
+          {queued.map(q => {
+            const pay = q.doc?.payment ?? {};
+            const inv = data.invoices.find((x: any) => x.id === pay.invoiceId);
+            return (
+              <div key={q.id} className="row" style={{ justifyContent: 'space-between', fontSize: 'var(--t-xs)', marginTop: 4 }}>
+                <span>
+                  <b>{money(pay.amount ?? 0)}</b> على فاتورة{' '}
+                  <b className="mono">{inv?.no ?? shortId(pay.invoiceId ?? '')}</b>
+                  {' — '}{partnerName(data, inv?.partnerId ?? pay.partnerId)}
+                </span>
+                <span>محاولات: {q.attempts}{isStuck(q) ? ' · متوقف' : ''}</span>
+                <span style={{ color: 'var(--soft)' }}>{q.lastError ?? ''}</span>
+                <button className="btn btn-ghost btn-sm" onClick={() => replay(q)}>إعادة المحاولة</button>
+              </div>
+            );
+          })}
         </div>
       )}
 
@@ -234,7 +233,9 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
             <b key="t" className="mono">{money(i.total)}</b>,
             (() => {
               if (i.kind === 'return') return <Badge key="s" tone="amber">مرتجع</Badge>;
-              if (i.status === 'paid') return <Badge key="s" tone="green">مدفوعة</Badge>;
+              // paid is where an invoice is supposed to end up, so it is plain ink: colour
+              // marks a problem, and being paid is not one
+              if (i.status === 'paid') return <Badge key="s" tone="gray">مدفوعة</Badge>;
               // An invoice issued last week and not yet paid is normal, not a problem. Colour
               // marks a problem and nothing else: plain until it is due, amber once it needs
               // chasing, red only after the due date has passed.
@@ -244,9 +245,14 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
             <div key="a" className="row">
               {i.status !== 'paid' && i.kind !== 'return' && <Button size="sm" onClick={() => setCollectId(i.id)}>تحصيل</Button>}
               {kind === 'sale' && i.kind !== 'return' && <Button size="sm" variant="outline" onClick={() => setRetId(i.id)}>مرتجع</Button>}
-              <Button size="sm" variant="outline" onClick={() => doPrint(i.id)}
-                title={taxGate.ok ? 'طباعة الفاتورة' : taxGate.reason}
-                style={taxGate.ok ? undefined : { opacity: 0.55, cursor: 'not-allowed' }}>طباعة</Button>
+              {/* the reason sits beside the control it stops, not in a banner above a list
+                  nobody was trying to print from */}
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap' }}>
+                <Button size="sm" variant="outline" onClick={() => doPrint(i.id)}
+                  title={taxGate.ok ? 'طباعة الفاتورة' : taxGate.reason}
+                  style={taxGate.ok ? undefined : { opacity: 0.55, cursor: 'not-allowed' }}>طباعة</Button>
+                {!taxGate.ok && <span style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>محتاج الرقم الضريبي</span>}
+              </span>
               <Button size="sm" variant="outline" title="مشاركة عبر واتساب" onClick={() => doShare(i.id)}>واتساب</Button>
             </div>,
           ]} />

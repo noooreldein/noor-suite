@@ -83,8 +83,15 @@ export function SettingsPage() {
               <div style={{ color: 'var(--bad-ink)', fontSize: 'var(--t-xs)', marginTop: -4 }}>{taxIdError((form as any).taxId ?? '')}</div>
             )}
             <div className="muted" style={{ fontSize: 'var(--t-xs)', marginTop: -6, marginBottom: 8 }}>
-              بيظهر على كل فاتورة مطبوعة. فاتورة ضريبية بلا رقم ضريبي للبائع مش مستند سليم.
+              بيظهر على كل فاتورة مطبعة. فاتورة ضريبية بلا رقم ضريبي للبائع مش مستند سليم.
             </div>
+            {!String((form as any).taxId ?? '').trim() && (
+              // the fact that it is missing lives here, with the field that fixes it — not as a
+              // standing banner over a list nobody was trying to print from
+              <div style={{ fontSize: 'var(--t-xs)', color: 'var(--warn-ink)', background: 'var(--warn-fill)', border: '1px solid var(--warn)', borderRadius: 6, padding: '6px 8px', marginBottom: 8 }}>
+                الرقم فاضي: زر الطباعة في فواتير المبيعات مقفول وبيقول السبب، ومش هيطلع مستند ضريبي لحد ما يتسجل هنا.
+              </div>
+            )}
             <div className="form-grid">
               <div>
                 <label className="field">العملة</label>

@@ -12,6 +12,7 @@ import { Tabs } from '../../components/ui/Tabs';
 import { SearchBox } from '../../components/ui/SearchBox';
 import { Table } from '../../components/ui/Table';
 import { money, num } from '../../lib/format';
+import { shortId } from '../../lib/id';
 import { PurchaseOrder } from '../../types/entities';
 
 import { purchaseVatLines, purchaseReturnVatLines, fromGross } from '../../lib/vat';
@@ -299,20 +300,34 @@ export function PurchaseOrdersPage() {
 
       {tab === 'orders' && queued.length > 0 && (
         <div className="card" style={{ padding: 12, marginBottom: 12, border: '1px solid var(--warn)', background: 'var(--warn-fill)' }}>
-          <b style={{ fontSize: 'var(--t-sm)', color: 'var(--warn-ink)' }}>{queued.length} مستند مخزون ماوصلش للخادم</b>
+          <b style={{ fontSize: 'var(--t-sm)', color: 'var(--warn-ink)' }}>{queued.length} مستند مخزون لم يصل للخادم</b>
           <div style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)', marginTop: 2 }}>
             محفوظ بنفس رقم المستند، فلما يتعاد مش هيتسجل مرتين. اللي فشل {MAX_ATTEMPTS} مرات بيتقفل ويفضل هنا بسببه لحد ما حد يراجعه.
           </div>
-          {queued.map(q => (
-            <div key={q.id} className="row" style={{ justifyContent: 'space-between', fontSize: 'var(--t-xs)', marginTop: 4 }}>
-              <span className="mono" dir="ltr">{q.id}</span>
-              <span>{q.kind === 'receipt' ? 'استلام' : 'مرتجع'} · محاولات: {q.attempts}{isStuck(q) ? ' · متوقف' : ''}</span>
-              <span style={{ color: 'var(--soft)' }}>{q.lastError ?? ''}</span>
-              <button className="btn btn-ghost btn-sm" disabled={savingId === q.orderId} onClick={() => replay(q)}>
-                {savingId === q.orderId ? 'جاري الإرسال…' : 'إعادة المحاولة'}
-              </button>
-            </div>
-          ))}
+          {queued.map(q => {
+            // the row names the document the way the person knows it — the order, the
+            // supplier and the money — and keeps the internal id only as the key underneath
+            const po = data.purchaseOrders.find((x: any) => x.id === q.orderId);
+            const value = (q.doc?.lines ?? []).reduce((sum: number, l: any) => {
+              const it = po?.items?.find((i: any) => String(i.id) === String(l.orderLineId));
+              return sum + (Number(it?.cost) || 0) * (Number(l.qty) || 0);
+            }, 0);
+            return (
+              <div key={q.id} className="row" style={{ justifyContent: 'space-between', fontSize: 'var(--t-xs)', marginTop: 4 }}>
+                <span>
+                  {q.kind === 'receipt' ? 'استلام' : 'مرتجع'} على أمر{' '}
+                  <b className="mono">{po?.number ?? shortId(q.orderId)}</b>
+                  {po && <> — {data.partners.find((p: any) => p.id === po.supplierId)?.name ?? 'مورد غير معروف'}</>}
+                  {value > 0 && <> · <b>{money(value)}</b></>}
+                </span>
+                <span>محاولات: {q.attempts}{isStuck(q) ? ' · متوقف' : ''}</span>
+                <span style={{ color: 'var(--soft)' }}>{q.lastError ?? ''}</span>
+                <button className="btn btn-ghost btn-sm" disabled={savingId === q.orderId} onClick={() => replay(q)}>
+                  {savingId === q.orderId ? 'جاري الإرسال…' : 'إعادة المحاولة'}
+                </button>
+              </div>
+            );
+          })}
         </div>
       )}
 
