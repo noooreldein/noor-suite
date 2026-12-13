@@ -37,5 +37,12 @@
 /* App-only tokens. Not part of the shared block: the Suite's sidebar and mono face, and
    --blue/--blue-soft, which the state-pair commit deletes once its four uses have a
    state to point at. */
-:root{ --sidebar:#111827; --mono:'JetBrains Mono',monospace; --blue:#2563eb; --blue-soft:#e8effd; }
-[data-theme='dark']{ --sidebar:#0f172a; }
+:root{ --sidebar:#111827; --mono:'JetBrains Mono',monospace; --blue:#2563eb; --blue-soft:#e8effd;
+}
+[data-theme='dark']{
+  /* Surfaces are per app: the shared block carries only what every app shares, and a
+     dark theme is a set of surfaces, not a set of states. Losing these left dark mode
+     with a dark sidebar and a light page. */
+  --bg:#0f172a; --card:#1e293b; --ink:#e5e7eb; --soft:#94a3b8; --line:#334155;
+  --sidebar:#0f172a; --blue-soft:#1e3a8a;
+}
