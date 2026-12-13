@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { vatOf, fromNet, fromGross, saleVatLines, purchaseVatLines, vatDue, vatPositionSentence } from './vat';
+import { vatOf, fromNet, fromGross, saleVatLines, purchaseVatLines, purchaseReturnVatLines, vatDue, vatPositionSentence } from './vat';
 import { CODES, isBalanced } from './accounting';
 
 describe('the three figures of a document', () => {
@@ -86,5 +86,26 @@ describe('the wording of the position', () => {
     expect(s.text).toContain('رصيد دائن مرحّل');
     expect(s.text).not.toContain('مسترد');
     expect(s.text).not.toContain('استرداد');
+  });
+});
+
+describe('a purchase return gives back the goods, the VAT and the debt', () => {
+  const lines = purchaseReturnVatLines({ net: 1000, vat: 140, cashRefunded: false });
+
+  it('balances', () => expect(isBalanced(lines)).toBe(true));
+
+  it('takes the net out of inventory and the VAT back off what we claimed', () => {
+    expect(lines.find(l => l.code === CODES.INVENTORY)?.credit).toBe(1000);
+    expect(lines.find(l => l.code === CODES.INPUT_VAT)?.credit).toBe(140);
+  });
+
+  it('reduces what we owe the supplier by the gross', () => {
+    expect(lines.find(l => l.code === CODES.PAYABLE)?.debit).toBe(1140);
+  });
+
+  it('pays cash instead of reducing the payable when the supplier refunds', () => {
+    const refunded = purchaseReturnVatLines({ net: 1000, vat: 140, cashRefunded: true });
+    expect(refunded.find(l => l.code === CODES.CASH)?.debit).toBe(1140);
+    expect(refunded.find(l => l.code === CODES.PAYABLE)).toBeUndefined();
   });
 });

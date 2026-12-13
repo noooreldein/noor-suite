@@ -111,3 +111,14 @@ export function returnVatLines(doc: { net: number; vat: number; cashRefunded: bo
   }
   return lines;
 }
+
+/** A purchase return: the goods go back, the net leaves inventory, the VAT we claimed comes
+ *  back off the input account, and what we still owe the supplier drops by the gross. */
+export function purchaseReturnVatLines(doc: { net: number; vat: number; cashRefunded: boolean }): JLine[] {
+  const lines: JLine[] = [
+    { code: CODES.INVENTORY, debit: 0, credit: doc.net },
+    ...(doc.vat > CENT ? [{ code: CODES.INPUT_VAT, debit: 0, credit: doc.vat }] : []),
+    { code: doc.cashRefunded ? CODES.CASH : CODES.PAYABLE, debit: doc.net + doc.vat, credit: 0 },
+  ];
+  return lines;
+}

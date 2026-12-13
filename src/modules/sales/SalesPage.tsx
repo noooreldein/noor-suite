@@ -77,7 +77,8 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
 
   const sum = all.reduce((s, i) => s + i.total, 0);
   const unpaid = all.filter(i => i.status === 'unpaid');
-  const overdue = unpaid.filter(i => String(i.dueDate ?? '') && String(i.dueDate) < today());
+  // the same function the rows use, so the card and the list cannot disagree about one date
+  const overdue = unpaid.filter(i => paymentState(i, today()).tone === 'red');
 
   const taxGate = taxInvoiceGate(data.settings as any);
 
@@ -162,10 +163,12 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
       <div className="kpis">
         <StatCard label={kind === 'sale' ? 'إجمالي المبيعات' : 'إجمالي المشتريات'} value={money(sum)} sub="جنيه" tone="primary" />
         <StatCard label="عدد الفواتير" value={all.length} />
-        {/* an unpaid count is not a problem until something is overdue — the colour belongs
-            to the ones that are past their date, not to the fact that people owe money */}
-        <StatCard label="غير مدفوعة" value={unpaid.length}
-          sub={overdue.length ? `${overdue.length} فات ميعادها` : undefined}
+        {/* the card reads the same function the rows read, and says which number it is:
+            «1 غير مدفوعة» while nothing is late, «1 فات ميعادها» when something is. One
+            invoice, one reading, whichever surface you look at. */}
+        <StatCard label={overdue.length ? 'فات ميعادها' : 'غير مدفوعة'}
+          value={overdue.length || unpaid.length}
+          sub={overdue.length ? `من ${unpaid.length} غير مدفوعة` : undefined}
           tone={overdue.length ? 'red' : undefined} />
       </div>
 

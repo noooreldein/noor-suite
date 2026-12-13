@@ -13,7 +13,7 @@ import { Table } from '../../components/ui/Table';
 import { money, num } from '../../lib/format';
 import { PurchaseOrder } from '../../types/entities';
 
-import { purchaseVatLines, fromGross } from '../../lib/vat';
+import { purchaseVatLines, purchaseReturnVatLines, fromGross } from '../../lib/vat';
 import { poLimitOf, poStatusFor, PO_APPROVAL_STATUS, PO_APPROVER_ROLES, receiptStatus, outstandingOf, supplierPrices } from '../../lib/purchases';
 import { packOf, factorOf, unitLabel, toBaseQty, baseUnitName } from '../../lib/units';
 import type { UnitKey } from '../../lib/units';
@@ -141,6 +141,48 @@ export function PurchaseOrdersPage() {
     })) === 'received' ? 'الأمر بالكامل' : 'الجزء اللي وصل'} — المخزون اتحدث ✓`); });
   };
 
+  const [returning, setReturning] = useState<any | null>(null);
+
+  /** A purchase return against a received order: the goods go back, and the entry says so.
+   *  Nothing is erased — the order keeps what it received minus what came back, and the
+   *  return is its own document with its own entry. */
+  const returnToSupplier = (po: any, back: { index: number; qty: number }[]) => {
+    const taken = back.filter(l => l.qty > 0);
+    if (!taken.length) return toast('حدد الكميات الراجعة', 'err');
+    const gross = taken.reduce((sum, l) => sum + l.qty * (Number(po.items[l.index]?.cost) || 0), 0);
+    const split = fromGross(gross, Number(data.settings?.vatRate ?? 0));
+    const jl = purchaseReturnVatLines({ net: split.net, vat: split.vat, cashRefunded: false });
+    const done = runOperation(() => {
+      const retId = add('invoices', {
+        kind: 'purchase_return', partnerId: po.supplierId, date: today(),
+        items: taken.map(l => {
+          const it = po.items[l.index];
+          return { productId: it.productId, name: it.name, qty: l.qty, price: it.cost, unit: it.unit, factor: it.factor, baseQty: toBaseQty(l.qty, Number(it.factor) || 1) };
+        }),
+        subtotal: -split.net, vat: -split.vat, total: -split.total,
+        status: 'returned', note: `مرتجع أمر شراء #${po.number}`,
+      });
+      taken.forEach(l => {
+        const it = po.items[l.index];
+        const prod = data.products.find((x: any) => x.id === it.productId);
+        const out = toBaseQty(l.qty, Number(it.factor) || 1);
+        if (prod) update('products', it.productId, stockAfter(prod, branch, -out));
+        add('stockMoves', { type: 'return', productId: it.productId, name: it.name, delta: -out, ref: retId });
+      });
+      add('journals', { date: today(), note: `مرتجع مشتريات — أمر #${po.number}`, ref: retId, source: 'return', lines: jl });
+      const items = po.items.map((it: any, i: number) => {
+        const got = taken.find(l => l.index === i);
+        return got ? { ...it, receivedQty: Math.max(0, (Number(it.receivedQty) || 0) - got.qty) } : it;
+      });
+      update('purchaseOrders', po.id, {
+        items,
+        status: receiptStatus(items),
+        returns: [...(po.returns ?? []), { date: today(), ref: retId, lines: taken.map(l => ({ name: po.items[l.index].name, qty: l.qty })) }],
+      });
+    });
+    done.then(r => { if (r.status === 'applied') toast('تم تسجيل المرتجع — الكميات رجعت من المخزون والقيد اتسجل ✓'); });
+  };
+
   // supplier price comparison for a product (from past purchase invoices)
   // the comparison lives in src/lib/purchases.ts, where a test can hold it to comparing the
   // same unit — a carton of 12 against a piece is not a price comparison
@@ -220,6 +262,9 @@ export function PurchaseOrdersPage() {
                     <Button size="sm" variant="outline" onClick={() => setEditing(po.id)}>تعديل</Button>
                     <Button size="sm" variant="danger" onClick={() => setConfirmId(po.id)}>حذف</Button>
                   </>}
+                  {(po.status === 'received' || po.status === 'partially_received') && (
+                    <Button size="sm" variant="outline" onClick={() => setReturning(po)}>مرتجع</Button>
+                  )}
                   {locked(po) && (
                     <span className="muted" style={{ fontSize: 'var(--t-xs)' }}>
                       {po.status === 'partially_received'
@@ -264,6 +309,8 @@ export function PurchaseOrdersPage() {
           </div>
         </div>
       )}
+
+      {returning && <ReturnModal po={returning} onClose={() => setReturning(null)} onReturn={(lines) => { const po = returning; setReturning(null); returnToSupplier(po, lines); }} />}
 
       {receiving && <ReceiveModal po={receiving} onClose={() => setReceiving(null)} onReceive={(lines) => { const po = receiving; setReceiving(null); receive(po, lines); }} />}
 
@@ -427,6 +474,43 @@ function ReceiveModal({ po, onClose, onReceive }: { po: any; onClose: () => void
       <div className="modal-actions">
         <Button variant="outline" onClick={onClose}>إلغاء</Button>
         <Button disabled={!!over || nothing} onClick={() => onReceive(rows.map((r: any) => ({ index: r.i, qty: r.typed })))}>تسجيل الاستلام</Button>
+      </div>
+    </Modal>
+  );
+}
+
+/** What goes back to the supplier, line by line, never more than arrived. */
+function ReturnModal({ po, onClose, onReturn }: { po: any; onClose: () => void; onReturn: (lines: { index: number; qty: number }[]) => void }) {
+  const [qty, setQty] = useState<Record<number, string>>({});
+  const rows = (po.items ?? []).map((it: any, i: number) => {
+    const received = Number(it.receivedQty) || 0;
+    return { it, i, received, typed: Number(qty[i]) || 0 };
+  });
+  const over = rows.find((r: any) => r.typed > r.received);
+  const nothing = rows.every((r: any) => r.typed <= 0);
+
+  return (
+    <Modal title={`مرتجع من أمر الشراء #${po.number}`} onClose={onClose} width={620}>
+      <p style={{ fontSize: 'var(--t-sm)', color: 'var(--soft)' }}>
+        اللي رجع للمورد بيتسجل كمستند مرتجع بقيده — الأمر بيفضل زي ما هو ناقص الكمية اللي رجعت.
+      </p>
+      <table style={{ width: '100%', fontSize: 'var(--t-sm)' }}>
+        <thead><tr><th>الصنف</th><th>المستلم</th><th style={{ width: 110 }}>يرجع</th></tr></thead>
+        <tbody>
+          {rows.map((r: any) => (
+            <tr key={r.i}>
+              <td>{r.it.name}</td>
+              <td className="mono">{r.received}</td>
+              <td><input type="number" min={0} max={r.received} value={qty[r.i] ?? ''} style={{ width: 90 }}
+                onChange={e => setQty({ ...qty, [r.i]: e.target.value })} /></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {over && <p style={{ color: 'var(--bad-ink)', fontSize: 'var(--t-xs)' }}>أكبر من المستلم: {over.it.name} — المستلم {over.received}</p>}
+      <div className="modal-actions">
+        <Button variant="outline" onClick={onClose}>إلغاء</Button>
+        <Button disabled={!!over || nothing} onClick={() => onReturn(rows.map((r: any) => ({ index: r.i, qty: r.typed })))}>تسجيل المرتجع</Button>
       </div>
     </Modal>
   );
