@@ -72,8 +72,10 @@ export function PurchaseOrdersPage() {
 
   const receive = (po: any) => {
     const money = fromGross(Number(po.total) || 0, Number(data.settings?.vatRate ?? 0));
+    // no cash check here: a receipt on credit moves inventory and payables only, so a
+    // cash guard over these lines could never fire. A guard that cannot fail is worse
+    // than none — it reads as protection and is decoration.
     const jl = purchaseVatLines({ net: money.net, vat: money.vat, paid: 0 });
-    if (cashBlocked(jl)) return;
     const done = runOperation(() => {
       const rcvId = add('invoices', {
       kind: 'purchase', partnerId: po.supplierId, date: today(),
