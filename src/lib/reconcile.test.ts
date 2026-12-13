@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { matchLine, matchStatement, parseStatementCsv, type MatchablePayment } from './reconcile';
+import { matchLine, matchStatement, parseStatementCsv, lineKey, type MatchablePayment } from './reconcile';
 
 const pay = (over: Partial<MatchablePayment> = {}): MatchablePayment => ({
   id: 'p1', date: '2026-12-10', amount: 1000, reference: 'TRF-1', partnerName: 'مؤسسة الدلتا', ...over,
@@ -115,5 +115,65 @@ describe('reading a bank CSV', () => {
   it('says so when the file is empty', () => {
     const { skipped } = parseStatementCsv('   ');
     expect(skipped[0].why).toContain('فاضي');
+  });
+});
+
+describe('a settled payment is not offered again', () => {
+  const paid = [
+    { id: 'pay_1', date: '2026-12-10', amount: 18000, reference: 'TRF-100', reconciledAt: '2026-12-11T09:00:00Z', reconciledRef: 'TRF-100' },
+    { id: 'pay_2', date: '2026-12-11', amount: 2500 },
+  ];
+
+  it('skips a payment already matched to a statement line', () => {
+    const line = { id: 'l1', date: '2026-12-10', amount: 18000, description: 'حوالة', reference: 'TRF-100' };
+    const out = matchLine(line, paid as any);
+    expect(out.kind).toBe('unmatched');
+  });
+
+  it('still matches the payment that is open', () => {
+    const line = { id: 'l2', date: '2026-12-11', amount: 2500, description: 'شيك', reference: '' };
+    expect(matchLine(line, paid as any).kind).toBe('matched');
+  });
+
+  it('keeps the same statement line from claiming two payments', () => {
+    const lines = [{ id: 'a', date: '2026-12-11', amount: 2500, description: 'شيك' }];
+    const two = [{ id: 'p1', date: '2026-12-11', amount: 2500 }, { id: 'p2', date: '2026-12-11', amount: 2500 }];
+    const report = matchStatement(lines as any, two as any);
+    // two candidates of the same amount is a decision, not a match
+    expect(report.matched).toBe(0);
+    expect(report.unmatched).toBe(1);
+  });
+});
+
+describe('the suggestion rule fires on a real statement', () => {
+  // the collection was taken ten days before the statement line: too far for the
+  // amount+date rule, but the description names the customer and one payment of that
+  // amount belongs to them, so it is offered and not applied
+  const payments = [{ id: 'pay_9', date: '2026-12-05', amount: 6000, partnerName: 'مكتبة المستقبل' }];
+  const line = { id: 'l9', date: '2026-12-15', amount: 6000, description: 'تحويل من مكتبة المستقبل', reference: '' };
+
+  it('offers it as a suggestion naming the payment', () => {
+    const out = matchLine(line, payments as any);
+    expect(out.kind).toBe('suggested');
+    if (out.kind === 'suggested') {
+      expect(out.paymentId).toBe('pay_9');
+      expect(out.rule).toBe('amount+partner');
+    }
+  });
+
+  it('never counts a suggestion as matched', () => {
+    const report = matchStatement([line] as any, payments as any);
+    expect(report.matched).toBe(0);
+    expect(report.suggested).toBe(1);
+  });
+});
+
+describe('the match is written against something traceable', () => {
+  it('uses the bank reference when the line has one', () => {
+    expect(lineKey({ id: 'x', date: '2026-12-10', amount: 18000, description: '', reference: 'TRF-100' })).toBe('TRF-100');
+  });
+  it('falls back to the line own facts when it does not', () => {
+    expect(lineKey({ id: 'x', date: '2026-12-10', amount: 18000, description: 'حوالة', reference: '' }))
+      .toBe('2026-12-10|18000.00|حوالة');
   });
 });

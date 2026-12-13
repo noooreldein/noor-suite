@@ -31,6 +31,12 @@ export interface MatchablePayment {
   amount: number;
   reference?: string;
   partnerName?: string;
+  /** the invoice this collection settles, so the screen can say what it matched */
+  invoiceId?: string;
+  /** set once a statement line has been matched to it: a settled payment is not
+   *  offered again, which is what made the same line match twice before */
+  reconciledAt?: string;
+  reconciledRef?: string;
 }
 
 export type MatchOutcome =
@@ -56,7 +62,9 @@ export function matchLine(
   payments: MatchablePayment[],
   used: Set<string> = new Set(),
 ): MatchOutcome {
-  const open = payments.filter((p) => !used.has(p.id));
+  // a payment already reconciled to a statement line is closed: matching it again
+  // would let two lines claim one collection, and the second import would undo the first
+  const open = payments.filter((p) => !used.has(p.id) && !p.reconciledAt);
 
   // 1. the reference the customer quoted
   if (line.reference && norm(line.reference)) {
@@ -88,6 +96,18 @@ export function matchLine(
 
   // 4. nothing, and that is an answer
   return { kind: 'unmatched', why: 'مفيش تحصيل مطابق — السطر يفضل غير مطابق' };
+}
+
+/** The identity of a statement line, for the record.
+ *
+ * A match is written against the bank's own reference when the line carries one, and
+ * against the line's own facts when it does not — so the payment can always be traced
+ * back to the paper it was matched to, six months later, by someone who was not there.
+ */
+export function lineKey(line: StatementLine): string {
+  const ref = (line.reference ?? '').trim();
+  if (ref) return ref;
+  return `${line.date}|${Number(line.amount || 0).toFixed(2)}|${(line.description ?? '').trim()}`;
 }
 
 export interface MatchReport {

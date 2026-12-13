@@ -31,6 +31,10 @@ export interface Payment {
   takenBy?: string;
   note?: string;
   createdAt: string;
+  /** when the bank statement line was matched to this payment — set once, by hand */
+  reconciledAt?: string;
+  /** the bank's own reference for that line: the link back to the paper */
+  reconciledRef?: string;
 }
 
 export interface PaymentInput {

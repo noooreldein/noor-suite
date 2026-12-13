@@ -1,21 +1,26 @@
 /**
- * Bank reconciliation: paste a statement, see what it matches.
+ * Bank reconciliation: paste a statement, see what it matches, and record the match.
  *
  * The screen shows the four rules at work and nothing else: a line is either matched to
  * one payment, offered as a suggestion the accountant must confirm, or left unmatched
- * with the reason. It never applies a suggestion and never drops a line — an import that
- * silently loses four lines reconciles to a wrong figure and nobody can say which four.
+ * with the reason. It never applies a suggestion by itself and never drops a line — an
+ * import that silently loses four lines reconciles to a wrong figure and nobody can say
+ * which four.
+ *
+ * A matched row says which payment it matched and which rule fired, because the row has
+ * to be auditable six months later by someone who was not there. Confirming writes the
+ * match against the payment, so the next import does not offer the same collection again.
  */
 import { useMemo, useState } from 'react';
 import { Button } from '../../components/ui/Button';
 import { money } from '../../lib/format';
-import { parseStatementCsv, matchStatement, type MatchOutcome } from '../../lib/reconcile';
+import { parseStatementCsv, matchStatement, lineKey, type MatchOutcome, type StatementLine, type MatchablePayment } from '../../lib/reconcile';
 import { useStore } from '../../store/AppStore';
 
-const label = (o: MatchOutcome): { text: string; tone: 'ok' | 'warn' | 'bad' } => {
-  if (o.kind === 'matched') return { text: o.rule === 'reference' ? 'مطابق بالمرجع' : 'مطابق بالمبلغ والتاريخ', tone: 'ok' };
-  if (o.kind === 'suggested') return { text: 'اقتراح — يحتاج تأكيد', tone: 'warn' };
-  return { text: o.why, tone: 'bad' };
+const RULE_TEXT: Record<string, string> = {
+  reference: 'المرجع مطابق',
+  'amount+date': 'المبلغ والتاريخ مطابقان',
+  'amount+partner': 'المبلغ والاسم مطابقان',
 };
 
 const SAMPLE = `Date,Amount,Description,Reference
@@ -24,16 +29,22 @@ const SAMPLE = `Date,Amount,Description,Reference
 `;
 
 export function ReconcilePanel() {
-  const { data } = useStore();
+  const { data, update, toast } = useStore();
   const [csv, setCsv] = useState(SAMPLE);
   const [run, setRun] = useState(false);
+  // what this session has already written: a reconciled payment drops out of the open
+  // list, so the line would read "unmatched" a second after being matched without this
+  const [written, setWritten] = useState<Record<string, string>>({});
 
-  const payments = useMemo(
+  const payments: MatchablePayment[] = useMemo(
     () => (data.payments ?? []).map((p: any) => ({
       id: p.id,
       date: p.date,
       amount: Number(p.amount) || 0,
       reference: p.reference,
+      invoiceId: p.invoiceId,
+      reconciledAt: p.reconciledAt,
+      reconciledRef: p.reconciledRef,
       partnerName: (data.partners ?? []).find((x: any) => x.id === p.partnerId)?.name,
     })),
     [data.payments, data.partners],
@@ -41,6 +52,55 @@ export function ReconcilePanel() {
 
   const parsed = useMemo(() => (run ? parseStatementCsv(csv) : null), [run, csv]);
   const report = useMemo(() => (parsed ? matchStatement(parsed.lines, payments) : null), [parsed, payments]);
+  // The summary counts what the table shows. A line confirmed a second ago drops out of
+  // the open payments, so counting from the matcher alone would call it unmatched — a
+  // screen that says "2 unmatched" right after recording a match is the kind of number
+  // that teaches an accountant not to trust the page.
+  const counts = useMemo(() => {
+    const c = { matched: 0, suggested: 0, unmatched: 0 };
+    for (const r of report?.results ?? []) {
+      const done = written[lineKey(r.line)];
+      if (done || r.outcome.kind === 'matched') c.matched += 1;
+      else if (r.outcome.kind === 'suggested') c.suggested += 1;
+      else c.unmatched += 1;
+    }
+    return c;
+  }, [report, written]);
+
+  const confirm = (line: StatementLine, paymentId: string) => {
+    const key = lineKey(line);
+    update('payments', paymentId, { reconciledAt: new Date().toISOString(), reconciledRef: key });
+    setWritten((w) => ({ ...w, [key]: paymentId }));
+    toast('تم تسجيل المطابقة ✓');
+  };
+
+  const paymentOf = (id?: string) => payments.find((p) => p.id === id);
+  // the invoice's own number, not its internal id: a row an auditor reads has to name
+  // the document the way the document is named
+  const invoiceNo = (id?: string) => (data.invoices ?? []).find((i: any) => i.id === id)?.no ?? id;
+
+  const describe = (p: MatchablePayment): string => {
+    const who = p.partnerName ?? 'عميل غير مسمّى';
+    const inv = p.invoiceId ? ` · ${invoiceNo(p.invoiceId)}` : '';
+    return `تحصيل ${who} بتاريخ ${p.date} بمبلغ ${money(p.amount)}${inv}`;
+  };
+
+  const cell = (line: StatementLine, outcome: MatchOutcome) => {
+    const done = written[lineKey(line)];
+    if (done) {
+      const p = paymentOf(done);
+      return { text: `مسجَّل ✓ — ${p ? describe(p) : done}`, tone: 'ok' as const };
+    }
+    if (outcome.kind === 'matched') {
+      const p = paymentOf(outcome.paymentId);
+      return { text: `${RULE_TEXT[outcome.rule]} — ${p ? describe(p) : outcome.paymentId}`, tone: 'ok' as const };
+    }
+    if (outcome.kind === 'suggested') {
+      const p = paymentOf(outcome.paymentId);
+      return { text: `اقتراح (${RULE_TEXT[outcome.rule]}) — ${p ? describe(p) : outcome.paymentId}`, tone: 'warn' as const };
+    }
+    return { text: outcome.why, tone: 'bad' as const };
+  };
 
   return (
     <div>
@@ -50,7 +110,7 @@ export function ReconcilePanel() {
         <div className="row" style={{ marginTop: 10 }}>
           <Button onClick={() => setRun(true)}>تحليل الكشف</Button>
           {report && <span style={{ color: 'var(--soft)', fontSize: 'var(--t-xs)' }}>
-            {report.matched} مطابق · {report.suggested} اقتراح · {report.unmatched} غير مطابق
+            {counts.matched} مطابق · {counts.suggested} اقتراح · {counts.unmatched} غير مطابق
           </span>}
         </div>
       </div>
@@ -66,19 +126,28 @@ export function ReconcilePanel() {
         <div className="card">
           <table>
             <thead>
-              <tr><th>التاريخ</th><th>المبلغ</th><th>البيان</th><th>المرجع</th><th>النتيجة</th></tr>
+              <tr><th>التاريخ</th><th>المبلغ</th><th>البيان</th><th>المرجع</th><th>المطابقة</th><th /></tr>
             </thead>
             <tbody>
               {report.results.map(({ line, outcome }) => {
-                const l = label(outcome);
+                const c = cell(line, outcome);
+                const open = !written[lineKey(line)] && (outcome.kind === 'matched' || outcome.kind === 'suggested');
                 return (
                   <tr key={line.id}>
-                    <td className="mono">{line.date}</td>
-                    <td className="mono">{money(line.amount)}</td>
+                    <td className="mono" style={{ whiteSpace: 'nowrap' }}>{line.date}</td>
+                    <td className="mono" style={{ whiteSpace: 'nowrap' }}>{money(line.amount)}</td>
                     <td>{line.description || '—'}</td>
-                    <td className="mono">{line.reference || '—'}</td>
-                    <td style={{ color: l.tone === 'ok' ? 'var(--ok-ink)' : l.tone === 'warn' ? 'var(--warn-ink)' : 'var(--bad-ink)', fontSize: 'var(--t-xs)' }}>
-                      {l.text}
+                    <td className="mono" style={{ whiteSpace: 'nowrap' }}>{line.reference || '—'}</td>
+                    <td style={{ color: c.tone === 'ok' ? 'var(--ok-ink)' : c.tone === 'warn' ? 'var(--warn-ink)' : 'var(--bad-ink)', fontSize: 'var(--t-xs)' }}>
+                      {c.text}
+                    </td>
+                    <td>
+                      {open && outcome.kind === 'matched' && (
+                        <Button size="sm" onClick={() => confirm(line, outcome.paymentId)}>تأكيد التسوية</Button>
+                      )}
+                      {open && outcome.kind === 'suggested' && (
+                        <Button size="sm" variant="outline" onClick={() => confirm(line, outcome.paymentId)}>قبول الاقتراح</Button>
+                      )}
                     </td>
                   </tr>
                 );

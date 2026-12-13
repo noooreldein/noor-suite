@@ -96,8 +96,20 @@ echo "$err" | grep -qi 'reference_required\|check constraint' && check 0 "a tran
 err=$($PSQL -c "INSERT INTO ns_payments (id, org_id, invoice_id, paid_on, amount, method, reference) VALUES ('pay_9', '$ORG', 'inv_pay_3', '2026-12-12', 5, 'bank', 'trf-9001')" 2>&1 || true)
 echo "$err" | grep -qi 'reference_unique\|duplicate key' && check 0 "a duplicate reference is refused, case and spaces included" || check 1 "a duplicate reference is refused ($err)"
 
+# 7. a match is assigned once: it can be recorded, and then it cannot be re-pointed
+$PSQL -c "UPDATE ns_payments SET reconciled_at = now(), reconciled_ref = 'TRF-9001' WHERE org_id = '$ORG' AND id = 'pay_2'" >/dev/null
+got=$($PSQL -c "select reconciled_ref from ns_payments where org_id = '$ORG' and id = 'pay_2'")
+[ "$got" = "TRF-9001" ] && check 0 "a statement line can be recorded against a payment ($got)" || check 1 "a statement line can be recorded against a payment ($got)"
+
+err=$($PSQL -c "UPDATE ns_payments SET reconciled_ref = 'TRF-OTHER' WHERE org_id = '$ORG' AND id = 'pay_2'" 2>&1 || true)
+echo "$err" | grep -q 'already reconciled' && check 0 "a reconciled payment cannot be pointed at a different line" || check 1 "a reconciled payment cannot be pointed at a different line ($err)"
+
+# 8. half a match is not a match
+err=$($PSQL -c "UPDATE ns_payments SET reconciled_at = now(), reconciled_ref = NULL WHERE org_id = '$ORG' AND id = 'pay_1'" 2>&1 || true)
+echo "$err" | grep -qi 'reconciled_pair\|check constraint' && check 0 "a date with no reference is refused" || check 1 "a date with no reference is refused ($err)"
+
 if [ "$fails" -ne 0 ]; then
-  echo "payments: FAILED — $fails of 11" >&2
+  echo "payments: FAILED — $fails of 13" >&2
   exit 1
 fi
-echo "payments: OK — a collection lands with its entry, partial leaves a balance, and the database refuses the rest"
+echo "payments: OK — a collection lands with its entry, partial leaves a balance, a match is assigned once, and the database refuses the rest"
