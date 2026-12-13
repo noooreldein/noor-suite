@@ -115,7 +115,7 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
         <table style="width:280px;border:none">
           <tr><td style="border:none;padding:4px 0">الإجمالي قبل الضريبة (${st?.currency ?? ''})</td><td style="border:none;padding:4px 0;text-align:left" class="mono">${money(fig.net)}</td></tr>
           <tr><td style="border:none;padding:4px 0">ضريبة (${st?.vatRate ?? 0}%) (${st?.currency ?? ''})</td><td style="border:none;padding:4px 0;text-align:left" class="mono">${money(fig.vat)}</td></tr>
-          <tr style="font-weight:800;font-size: var(--t-md)"><td style="border:none;border-top:2px solid #4f46e5;padding:8px 0;color:#4f46e5">${inv.status === 'paid' ? 'الإجمالي' : 'الإجمالي المستحق'}</td><td style="border:none;border-top:2px solid #4f46e5;padding:8px 0;text-align:left" class="mono">${money(fig.total)}</td></tr>
+          <tr style="font-weight:800;font-size: var(--t-md)"><td style="border:none;border-top:2px solid #4f46e5;padding:8px 0;color:#4f46e5">${inv.status === 'paid' ? 'الإجمالي' : 'الإجمالي المستحق'} (${st?.currency ?? ''})</td><td style="border:none;border-top:2px solid #4f46e5;padding:8px 0;text-align:left" class="mono">${money(fig.total)}</td></tr>
         </table>
       </div>
       <div style="display:flex;justify-content:space-between;margin-top:48px">

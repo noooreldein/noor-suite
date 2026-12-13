@@ -71,6 +71,14 @@ export function SettingsPage() {
           <div className="card-body">
             <label className="field">اسم الشركة</label>
             <input value={form.companyName} onChange={e => setForm({ ...form, companyName: e.target.value })} />
+            {/* The printed invoice names this number, and says so when it is missing. A
+                sentence that sends a person to a field the product does not have is the
+                defect, so the field is here before the sentence points at it. */}
+            <label className="field">الرقم الضريبي للشركة</label>
+            <input value={(form as any).taxId ?? ''} onChange={e => setForm({ ...form, taxId: e.target.value } as any)} placeholder="مثال: 123-456-789" />
+            <div className="muted" style={{ fontSize: 'var(--t-xs)', marginTop: -6, marginBottom: 8 }}>
+              بيظهر على كل فاتورة مطبوعة. فاتورة ضريبية بلا رقم ضريبي للبائع مش مستند سليم.
+            </div>
             <div className="form-grid">
               <div>
                 <label className="field">العملة</label>
