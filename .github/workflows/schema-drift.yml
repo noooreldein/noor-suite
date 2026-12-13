@@ -20,6 +20,7 @@ on:
       - 'tests/sql/branch-reference-guards.sh'
       - 'tests/sql/apply-op-branch-refusal.sh'
       - 'tests/sql/invoice-reference-fks.sh'
+      - 'tests/sql/closed-period.sh'
       - '.github/workflows/schema-drift.yml'
   workflow_dispatch:
 
@@ -62,3 +63,5 @@ jobs:
         run: sh tests/sql/purchase-order-function.sh
       - name: Deleting a parent does not orphan its children
         run: sh tests/sql/parent-references.sh
+      - name: A closed period refuses a posting, and reopening it is recorded
+        run: sh tests/sql/closed-period.sh

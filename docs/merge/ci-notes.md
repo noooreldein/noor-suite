@@ -288,3 +288,22 @@ Rule for the next person adding a screen: decide the module's roles and the tabl
 read policy in the same change, and add the role to the matrix. Granting a ported
 table's read to "everyone in the company" is the default that caused this; it is
 only right for data every role genuinely needs (products, branches, partners).
+
+### The schema dump and the pg_dump that produced it
+`docs/supabase-schema.sql` is a dump, and a dump is only updatable by the tool that
+wrote it. The committed file had been produced by pg_dump 18: it carries 872
+`pg_attver=` attributes that pg_dump 14 does not emit. Regenerating it with 14
+rewrote 1,748 lines that say exactly the same thing, which is churn nobody can review.
+
+The rule from here:
+- Regenerate with the same major version as the committed file. `pg_dump --version`
+  first; if it is a different major, stop and find the right one rather than
+  committing a rewrite.
+- When the tool genuinely cannot be had, the dump-only commit proves its own
+  innocence: normalise both files the way `tests/sql/schema-drift.sh` normalises them
+  (drop `\restrict`, strip ` SET (pg_attver=…)`, drop `--` separators, the SET and
+  pg_catalog preamble and blank lines, trim trailing spaces), diff those, and put that
+  diff in the commit message. It should be empty, or contain only the schema change
+  you expect. `0ad28f3` is the worked example: 4,688 normalised lines each, empty diff.
+- Never hand-edit the file. Its header says GENERATED and the drift test will not
+  catch a hand edit that happens to be valid SQL.
