@@ -52,12 +52,34 @@ const provider = await listen((req, res) => {
   });
 });
 
-// --- fake PostgREST: only the member org answers a row ------------------------
+// --- fake PostgREST: membership, and the daily budget it counts ---------------
+// The budget here allows exactly one call for the day, so the second call must be
+// refused before the provider is reached.
+const BUDGET = 1;
+let budgetUsed = 0;
+let budgetHits = 0;
 const rest = await listen((req, res) => {
   const url = new URL(req.url, 'http://x');
+  res.writeHead(200, { 'content-type': 'application/json' });
+  if (url.pathname === '/rpc/ns_ai_budget_take') {
+    let raw = '';
+    req.on('data', c => { raw += c; });
+    req.on('end', () => {
+      budgetHits++;
+      let body = {};
+      try { body = JSON.parse(raw); } catch {}
+      const org = String(body.p_org || '');
+      if (org !== MEMBER_ORG) return res.end(JSON.stringify({ ok: false, code: 'not_a_member' }));
+      if (budgetUsed < BUDGET) {
+        budgetUsed++;
+        return res.end(JSON.stringify({ ok: true, limit: BUDGET, used: budgetUsed }));
+      }
+      return res.end(JSON.stringify({ ok: false, code: 'budget_exhausted', limit: BUDGET, used: budgetUsed }));
+    });
+    return;
+  }
   const org = url.searchParams.get('org_id') || '';
   const rows = org === `eq.${MEMBER_ORG}` ? [{ org_id: MEMBER_ORG, role: 'owner' }] : [];
-  res.writeHead(200, { 'content-type': 'application/json' });
   res.end(JSON.stringify(rows));
 });
 
@@ -138,6 +160,19 @@ try {
   check(r.status === 200 && done.ok === true, 'a member gets one completion');
   check(done.json?.summary === 'ok' && done.stub === false, 'the JSON the model returned is parsed and it is not marked stub');
   check(providerHits === 1, 'exactly one provider call');
+
+  // 4b. the day's budget is spent: the next call is refused BEFORE the provider
+  const before = providerHits;
+  r = await fetch(`${configured.base}/ai/complete`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token()}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ org_id: MEMBER_ORG, user: 'answer again' }),
+  });
+  const refused = await r.json();
+  check(r.status === 429 && refused.code === 'budget_exhausted', 'a spent budget is refused with 429 budget_exhausted');
+  check(providerHits === before, 'the refusal happens before the provider call, not after it');
+  check(refused.limit === 1 && refused.used === 1, 'the refusal says how much was allowed and how much was used');
+  check(budgetHits === 2, 'the budget is taken once per call, in the database');
 
   // 5. the key travels on the server side only
   check(providerAuth === `Bearer ${KEY}`, 'the provider received the key in its own header');

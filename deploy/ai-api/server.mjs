@@ -31,6 +31,10 @@ const AI_API_KEY = process.env.AI_API_KEY || '';
 const AI_TIMEOUT_MS = Number(process.env.AI_TIMEOUT_MS || 120000);
 const AI_MAX_INPUT_CHARS = Number(process.env.AI_MAX_INPUT_CHARS || 60000);
 const AI_MAX_OUTPUT_TOKENS = Number(process.env.AI_MAX_OUTPUT_TOKENS || 4000);
+// Our own cap, not the provider's. A count of model calls per company per day, held in
+// the database so a restart does not reset it, taken before the call rather than counted
+// after it. 0 or unset-ish means no cap, which is only sane on a local model.
+const AI_DAILY_CALL_BUDGET = Number(process.env.AI_DAILY_CALL_BUDGET ?? 100);
 
 const configured = AI_PROVIDER === 'openai-compatible' && Boolean(AI_BASE_URL) && Boolean(AI_MODEL);
 
@@ -85,6 +89,25 @@ function readBody(req, limit = 1024 * 1024) {
     req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
     req.on('error', reject);
   });
+}
+
+/** Spends one call from the company's day. Atomic in the database, so two runners
+ *  cannot both see the last call as available. Fails closed: if the budget cannot be
+ *  checked, nothing is spent. */
+async function takeBudget(token, orgId) {
+  try {
+    const r = await fetch(`${REST}/rpc/ns_ai_budget_take`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ p_org: orgId, p_limit: AI_DAILY_CALL_BUDGET }),
+    });
+    if (!r.ok) return { ok: false, code: 'budget_unavailable' };
+    const body = await r.json().catch(() => null);
+    if (!body || typeof body !== 'object') return { ok: false, code: 'budget_unavailable' };
+    return body;
+  } catch {
+    return { ok: false, code: 'budget_unavailable' };
+  }
 }
 
 /** One completion against the configured provider. The only place the key is read. */
@@ -163,6 +186,18 @@ const server = http.createServer(async (req, res) => {
 
   if (!configured) {
     return json(res, 503, { ok: false, code: 'no_provider', error: 'AI_PROVIDER is not configured on this deployment' });
+  }
+
+  // Before the call, never after: a cap that is checked afterwards has already spent
+  // the money it was meant to stop.
+  const budget = await takeBudget(token, orgId);
+  if (!budget.ok) {
+    if (budget.code === 'budget_exhausted') {
+      return json(res, 429, { ok: false, code: 'budget_exhausted', limit: budget.limit, used: budget.used,
+        error: `daily model budget spent (${budget.used}/${budget.limit})` });
+    }
+    // an unreachable budget is a refusal too: no count, no spend
+    return json(res, 503, { ok: false, code: budget.code || 'budget_unavailable' });
   }
   const user = String(body.user || '');
   if (!user) return json(res, 400, { ok: false, error: 'user prompt is required' });

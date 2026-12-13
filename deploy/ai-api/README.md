@@ -48,6 +48,17 @@ not name one: read the provider's current terms before promising a customer
 anything. `deploy/.env` is git-ignored and is never committed; a key pasted into
 a chat, an issue or a commit is a key that has to be revoked.
 
+## The cap we hold
+
+`AI_DAILY_CALL_BUDGET` (default `100`) is a count of model calls per company per
+day, taken **before** the call. The count lives in the database
+(`ns_ai_usage`, written only by `ns_ai_budget_take`), so restarting the runner
+does not reset it, and two runners cannot both spend the last call. When the day
+is spent the runner answers `429 budget_exhausted` and never reaches the provider.
+
+`0` means no cap, which is only sane for a local model. If the budget cannot be
+read at all, the call is refused — an unreachable count is not a licence to spend.
+
 ## The contract
 
 `POST /ai/complete`, `Authorization: Bearer <supabase access token>`, body
@@ -59,6 +70,8 @@ a chat, an issue or a commit is a key that has to be revoked.
 | `401 unauthorized` | no session, or a token that does not verify against `JWT_SECRET` |
 | `403 not_a_member` | a valid session, but not a member of `org_id` |
 | `503 no_provider` | this deployment has no provider configured; the app falls back to its stub |
+| `429 budget_exhausted` | the company has used its day's calls; `{limit, used}` says how many |
+| `503 budget_unavailable` | the count could not be read, so nothing was spent |
 | `413 prompt too large` | over `AI_MAX_INPUT_CHARS` (default 60 000) |
 | `502` | the provider failed or timed out; the message is truncated and never contains the key |
 
@@ -75,4 +88,12 @@ Starts a fake provider and a fake PostgREST, then requires: no session is 401 an
 never reaches the provider; a non-member is 403; no provider is 503 with
 `no_provider`; a member gets one parsed completion marked `stub: false`; the key
 reaches the provider in its own header and never appears in the request body.
-No key, no network, no spend.
+No key, no network, no spend. It also spends a one-call budget and requires the
+next call to be refused with `budget_exhausted` **before** the provider is
+reached — the count in the fake PostgREST goes up once per call, so the assertion
+is about ordering, not just the status code.
+
+`tests/sql/ai-budget.sh` proves the database side: the third call of a two-call day
+is refused, another company has its own budget, the count is a row so a fresh
+session still sees it, a cap of `0` means no cap, and a caller outside the company
+cannot spend its budget.
