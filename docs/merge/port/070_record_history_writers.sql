@@ -32,7 +32,10 @@ BEGIN
   INSERT INTO public.ns_aud_activity (id, org_id, user_id, at, actor, kind, ref, text, total, doc, doc_type)
   VALUES ('act_' || v_kind || '_' || NEW.id::text || '_' || v_seq, NEW.org_id, NULL, now(), NULL, v_kind, NEW.id::text,
           COALESCE(OLD.status, '—') || ' → ' || COALESCE(NEW.status, '—'),
-          COALESCE(NEW.total, 0), NEW.id::text, v_kind)
+          -- the amount is read through the row as json, because the tables this fires on
+          -- do not all have a `total` column and a trigger that names one that is missing
+          -- fails at the first project
+          COALESCE((to_jsonb(NEW)->>'total')::numeric, 0), NEW.id::text, v_kind)
   ON CONFLICT (org_id, id) DO NOTHING;
   RETURN NEW;
 END $$;
@@ -48,6 +51,13 @@ DROP TRIGGER IF EXISTS ns_quotation_status_activity_t ON public.ns_quotations;
 CREATE TRIGGER ns_quotation_status_activity_t
   AFTER UPDATE OF status ON public.ns_quotations
   FOR EACH ROW EXECUTE FUNCTION public.ns_status_activity('quotation');
+
+-- a project: draft, submitted, analyzing, needs_input, completed, archived — the states a
+-- customer asks about when a brief seems stuck
+DROP TRIGGER IF EXISTS ns_project_status_activity_t ON public.ns_projects;
+CREATE TRIGGER ns_project_status_activity_t
+  AFTER UPDATE OF status ON public.ns_projects
+  FOR EACH ROW EXECUTE FUNCTION public.ns_status_activity('project');
 
 -- a purchase order: draft, approved, received, cancelled — the money and the
 -- quantities lock once it is received, so the status change is the record of it

@@ -81,7 +81,10 @@ export function ReturnModal({ invoiceId, onClose }: { invoiceId: string; onClose
               <td className="mono">{money(l.price, CURRENCY)}</td>
               <td style={{ textAlign: 'center' }}>{l.max}</td>
               <td style={{ textAlign: 'center' }}>
-                <input type="number" style={{ width: 70 }} min={0} max={l.max} value={l.q}
+                {/* empty until someone types: a 0 sitting there reads as a decided value
+                    and has to be selected before it can be replaced */}
+                <input type="number" style={{ width: 70 }} min={0} max={l.max} placeholder="الكمية"
+                  value={qtys[l.productId] === undefined ? '' : qtys[l.productId]}
                   disabled={l.max === 0}
                   onChange={e => setQtys(q => ({ ...q, [l.productId]: Math.min(Number(e.target.value) || 0, l.max) }))} />
               </td>

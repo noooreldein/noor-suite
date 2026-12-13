@@ -286,10 +286,11 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
               return <Badge key="s" tone={d.tone}>{d.label}</Badge>;
             })(),
             // five actions in a fixed column: they wrap rather than pushing the first one
-            // off the table, which is what happened when «سجل» was added
+            // off the table, and the order is by how often a row needs it — collect when
+            // there is something to collect, then print, send, the record's history, and
+            // the return last, because a return is the rarest and it moves money back out
             <div key="a" className="row" style={{ gap: 4, flexWrap: 'wrap' }}>
               {i.status !== 'paid' && i.kind !== 'return' && <Button size="sm" onClick={() => setCollectId(i.id)}>تحصيل</Button>}
-              {kind === 'sale' && i.kind !== 'return' && <Button size="sm" variant="outline" onClick={() => setRetId(i.id)}>مرتجع</Button>}
               {/* a real button, visibly unavailable, that explains itself on the press —
                   not a sentence repeated on every row where a control sits */}
               <Button size="sm" variant="outline" onClick={() => doPrint(i.id)}
@@ -298,6 +299,7 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
               <Button size="sm" variant="outline" title="مشاركة عبر واتساب" onClick={() => doShare(i.id)}>واتساب</Button>
               {/* the record's own history, where the record is: who touched this, and when */}
               <Button size="sm" variant="outline" title="سجل المستند" onClick={() => setHistoryId(i.id)}>سجل</Button>
+              {kind === 'sale' && i.kind !== 'return' && <Button size="sm" variant="outline" onClick={() => setRetId(i.id)}>مرتجع</Button>}
             </div>,
           ]} />
       </div>

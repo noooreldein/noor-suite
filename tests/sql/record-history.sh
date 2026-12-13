@@ -72,6 +72,14 @@ SQL
 PO=$($PSQL -c "select text from public.ns_aud_activity where ref='po_1' and kind='purchase_order'")
 [ "$PO" = "draft → approved" ]; check $? "a purchase order's approval writes its own row"
 
+# a project: the status a customer asks about when a brief seems stuck
+$PSQL >/dev/null <<SQL
+INSERT INTO public.ns_projects (org_id, name, status) VALUES ('$ORG', 'مشروع', 'draft');
+UPDATE public.ns_projects SET status = 'analyzing' WHERE org_id = '$ORG';
+SQL
+PJ=$($PSQL -c "select count(*) from public.ns_aud_activity where kind='project' and text='draft → analyzing'")
+[ "$PJ" = "1" ]; check $? "a project moving into analysis writes its own row"
+
 echo
 if [ "$fails" -ne 0 ]; then echo "$fails check(s) failed"; exit 1; fi
 echo "record-history: all checks passed"
