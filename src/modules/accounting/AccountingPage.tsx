@@ -8,7 +8,7 @@ import { Badge } from '../../components/ui/Badge';
 import { Table } from '../../components/ui/Table';
 import { StatCard } from '../../components/ui/StatCard';
 import { Modal } from '../../components/ui/Modal';
-import { num, money } from '../../lib/format';
+import { num, money, pluralAr } from '../../lib/format';
 import { DateField } from '../../components/ui/DateField';
 import { fmtDate, today } from '../../lib/dates';
 import { download, toCSV } from '../../lib/csv';
@@ -20,7 +20,7 @@ import type { Role } from '../../lib/permissions';
 import {
   Account, AccountType, Journal, JLine,
   DEFAULT_COA, TYPE_LABEL, CODES, CASH_CODES,
-  trialBalance, incomeStatement, balanceSheet, incomeStatementFromMv, balanceSheetFromMv, closingEntry, isBalanced, expenseLines,
+  trialBalance, incomeStatement, balanceSheet, incomeStatementFromMv, balanceSheetFromMv, closingEntry, isBalanced, expenseLines, byEntryDate,
 } from '../../lib/accounting';
 
 type Tab = 'journal' | 'accounts' | 'trial' | 'income' | 'balance' | 'reconcile';
@@ -63,8 +63,11 @@ export function AccountingPage() {
     () => accounts.filter(a => !a.isGroup && a.type === 'expense'),
     [accounts]
   );
+  // A general journal is chronological. The old comparator returned 1 for both
+  // a.date < b.date and a.date > b.date, so the list kept insertion order and 14/10
+  // sat between 3/12 and 25/11.
   const localJournals = useMemo(
-    () => [...(data.journals as Journal[])].sort((a, b) => (a.date < b.date ? 1 : a.date === b.date ? (a.createdAt ?? '') < (b.createdAt ?? '') ? 1 : -1 : 1)),
+    () => [...(data.journals as Journal[])].sort(byEntryDate),
     [data.journals]);
 
   // The journal is a ledger, not a window: it asks the database for a page and
@@ -168,6 +171,15 @@ export function AccountingPage() {
   }, [tb, bs]);
 
   const acctName = (code: string) => accounts.find(a => a.code === code)?.name ?? code;
+  // An entry's value is the debit side, which equals the credit side. For an entry
+  // raised by an invoice that is not the invoice's value — a sale of 64,000 whose goods
+  // cost 54,000 carries 118,000 of debits — so the document's own figure is printed
+  // beside it rather than left to be inferred.
+  const docValue = (ref?: string) => {
+    if (!ref) return undefined;
+    const inv = (data.invoices ?? []).find((i: any) => i.id === ref);
+    return inv ? Number(inv.total) || 0 : undefined;
+  };
   const cur = settings.currency ?? 'ج.م';
 
   // ---------- manual journal ----------
@@ -284,7 +296,9 @@ export function AccountingPage() {
 
       {tab === 'journal' && (
         <div className="card">
-          <div className="card-head"><h3>اليومية العامة <span className="muted">{journalTotal > journals.length ? `(آخر ${num(journals.length)} من ${money(journalTotal)} قيد)` : `(${money(journalTotal)} قيد)`}</span></h3>
+          <div className="card-head"><h3>اليومية العامة <span className="muted">{journalTotal > journals.length
+              ? `(آخر ${num(journals.length)} من ${num(journalTotal)} ${pluralAr(journalTotal, 'قيد', 'قيود')})`
+              : `(${num(journalTotal)} ${pluralAr(journalTotal, 'قيد', 'قيود')})`}</span></h3>
             {jpage && jpage.total > journals.length && (
               <Button variant="outline" size="sm" disabled={jloading} onClick={loadOlderJournals}>قيود أقدم</Button>
             )}
@@ -294,17 +308,28 @@ export function AccountingPage() {
             }))))}>CSV</Button>
           </div>
           <div className="card-body" style={{ padding: 0 }}>
-            <Table widths={['90px', '90px', '', '110px', '']} cols={['التاريخ', 'المصدر', 'البيان', 'القيمة', 'أطراف القيد']} rows={journals}
+            <Table widths={['90px', '80px', '', '', '', '']} cols={['التاريخ', 'المصدر', 'البيان', 'مدين', 'دائن', 'قيمة القيد']} rows={journals}
               render={j => {
-                const total = j.lines.reduce((s, l) => s + l.debit, 0);
+                // A debit and a credit printed the same way carry no information, and the
+                // old «القيمة» column printed the sum of the debits — for a sale that is
+                // cash plus cost of goods, roughly double the invoice, which reads as
+                // revenue the company never earned. Each side has its own column now, and
+                // the entry's value is the debit side, which equals the credit side.
+                const debits = j.lines.filter(l => (l.debit || 0) > 0);
+                const credits = j.lines.filter(l => (l.credit || 0) > 0);
                 return [
                   <span key="d" className="mono">{fmtDate(j.date)}</span>,
                   <Badge key="s" tone={j.source === 'manual' ? 'primary' : j.source === 'closing' ? 'amber' : 'gray'}>{SOURCE_LABEL[j.source] ?? j.source}</Badge>,
-                  <span key="n">{j.note}{j.ref ? <span className="muted" style={{ fontSize: 'var(--t-xs)' }}> #{String(j.ref).slice(-6)}</span> : null}</span>,
-                  <b key="t" className="mono">{money(total)}</b>,
-                  <span key="l" style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>
-                    {j.lines.map((l, i) => `${l.debit ? '' : '← '}${acctName(l.code)}${l.debit ? ` (${money(l.debit)})` : ` (${money(l.credit)})`}`).join(' · ')}
+                  <span key="n">{j.note}{j.ref ? <span className="muted" style={{ fontSize: 'var(--t-xs)' }}> #{String(j.ref).slice(-6)}</span> : null}
+                    {docValue(j.ref) ? <span className="muted" style={{ fontSize: 'var(--t-xs)' }}> · قيمة الفاتورة {money(docValue(j.ref)!)}</span> : null}
                   </span>,
+                  <span key="dr" style={{ fontSize: 'var(--t-xs)' }}>
+                    {debits.map((l, i) => <div key={i}>{acctName(l.code)} <b className="mono">{money(l.debit)}</b></div>)}
+                  </span>,
+                  <span key="cr" style={{ fontSize: 'var(--t-xs)' }}>
+                    {credits.map((l, i) => <div key={i}>{acctName(l.code)} <b className="mono">{money(l.credit)}</b></div>)}
+                  </span>,
+                  <span key="t" className="mono" style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>{money(j.lines.reduce((s, l) => s + (l.debit || 0), 0))}</span>,
                 ];
               }}
               empty="لا توجد قيود بعد — تُسجَّل القيود تلقائياً مع كل عملية بيع أو شراء أو مرتجع" />

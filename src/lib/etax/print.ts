@@ -114,6 +114,18 @@ export function invoiceBodyHtml(record: EtaxRecord, opts: PrintOptions = {}): st
   </div>`;
 }
 
+/**
+ * The type floor for anything that reaches paper.
+ *
+ * 10.5px is 7.9pt at the 96dpi CSS assumes, and 8pt is the smallest an invoice can be
+ * set in and still be read on a printout by someone who is not looking for it: a tax
+ * inspector, a customer at a counter, an accountant filing it. Below that the numbers
+ * are technically present and practically not. Everything that prints is at or above
+ * this floor — the unit test reads this stylesheet and fails on any size under it, so
+ * the rule cannot quietly drift as styles are added.
+ */
+export const PRINT_TYPE_FLOOR_PX = 10.5;
+
 export const INVOICE_STYLES = `
   @page { size: A4; margin: 12mm 10mm; }
   * { box-sizing: border-box; }
@@ -128,7 +140,7 @@ export const INVOICE_STYLES = `
   .serial { font-size: 13px; font-weight: 700; }
   .parties { display: flex; justify-content: space-between; gap: 18px; margin: 12px 0 8px; }
   .parties .state { text-align: left; flex: 0 0 auto; }
-  .label { font-size: 10px; color: #64748b; text-transform: uppercase; letter-spacing: .04em; }
+  .label { font-size: 10.5px; color: #64748b; text-transform: uppercase; letter-spacing: .04em; }
   table { width: 100%; border-collapse: collapse; }
   table.lines { table-layout: fixed; margin-top: 4px; }
   th, td { padding: 6px 6px; text-align: right; border-bottom: 1px solid #e2e8f0; font-size: 11.5px; vertical-align: top; }
@@ -138,7 +150,7 @@ export const INVOICE_STYLES = `
   .code { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 10.5px; word-break: break-all; }
   .desc { word-break: break-word; }
   .muted { color: #64748b; font-size: 10.5px; }
-  .tiny { font-size: 9px; }
+  .tiny { font-size: 10.5px; }
   .hash { word-break: break-all; text-align: center; }
   .mono { font-family: 'JetBrains Mono', ui-monospace, monospace; }
   .foot { display: flex; gap: 16px; margin-top: 12px; align-items: flex-start; }

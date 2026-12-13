@@ -94,6 +94,17 @@ export function cashIssue(accounts: Acct[], journals: Journal[], lines: JLine[])
   return null;
 }
 
+/** Journal order: newest first, and chronological within a day.
+ *
+ * The screen used to compare with `a.date < b.date ? 1 : ... : 1`, which returns 1 for
+ * both directions, so the list kept whatever order the rows arrived in — 14/10 sat
+ * between 3/12 and 25/11. This is a function rather than an inline sort so a test can
+ * catch the sign, which is the only thing that was ever wrong with it.
+ */
+export function byEntryDate(a: { date: string; createdAt?: string }, b: { date: string; createdAt?: string }): number {
+  return b.date.localeCompare(a.date) || (b.createdAt ?? '').localeCompare(a.createdAt ?? '');
+}
+
 export interface TrialRow { code: string; name: string; type: AccountType; opening: number; debit: number; credit: number; closing: number }
 
 export function trialBalance(accounts: Acct[], journals: Journal[], from?: string, to?: string) {

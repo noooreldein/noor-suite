@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { matchLine, matchStatement, parseStatementCsv, lineKey, type MatchablePayment } from './reconcile';
+import { matchLine, matchStatement, parseStatementCsv, lineKey, ruleSentence, type MatchablePayment } from './reconcile';
 
 const pay = (over: Partial<MatchablePayment> = {}): MatchablePayment => ({
   id: 'p1', date: '2026-12-10', amount: 1000, reference: 'TRF-1', partnerName: 'مؤسسة الدلتا', ...over,
@@ -175,5 +175,54 @@ describe('the match is written against something traceable', () => {
   it('falls back to the line own facts when it does not', () => {
     expect(lineKey({ id: 'x', date: '2026-12-10', amount: 18000, description: 'حوالة', reference: '' }))
       .toBe('2026-12-10|18000.00|حوالة');
+  });
+});
+
+describe('the row names the rule that ran, not the rule that usually runs', () => {
+  const payments = [
+    { id: 'p_ref', date: '2026-12-13', amount: 12000, reference: 'TRF-100' },
+    { id: 'p_amt', date: '2026-12-13', amount: 2500 },
+    { id: 'p_nam', date: '2026-12-05', amount: 6000, partnerName: 'مكتبة المستقبل' },
+  ];
+
+  it('says "reference" only when the reference matched', () => {
+    const out = matchLine({ id: 'a', date: '2026-12-13', amount: 12000, description: '', reference: 'TRF-100' }, payments as any);
+    expect(out.kind).toBe('matched');
+    if (out.kind === 'matched') {
+      expect(ruleSentence(out.rule)).toContain('المرجع');
+      expect(ruleSentence(out.rule)).not.toContain('التاريخ');
+    }
+  });
+
+  it('says "amount and date" only when those matched', () => {
+    const out = matchLine({ id: 'b', date: '2026-12-14', amount: 2500, description: '' }, payments as any);
+    expect(out.kind).toBe('matched');
+    if (out.kind === 'matched') {
+      expect(ruleSentence(out.rule)).toContain('المبلغ والتاريخ');
+      expect(ruleSentence(out.rule)).not.toContain('المرجع');
+    }
+  });
+
+  it('says "the name in the description" only when the name matched', () => {
+    const out = matchLine({ id: 'c', date: '2026-12-28', amount: 6000, description: 'تحويل من مكتبة المستقبل' }, payments as any);
+    expect(out.kind).toBe('suggested');
+    if (out.kind === 'suggested') {
+      expect(ruleSentence(out.rule)).toContain('الاسم');
+      expect(ruleSentence(out.rule)).not.toContain('التاريخ');
+    }
+  });
+});
+
+describe('a suggestion is checked against what the invoice still owes', () => {
+  it('is not offered when other collections already settled the invoice', () => {
+    const settled = [{ id: 'p_x', date: '2026-12-05', amount: 6000, partnerName: 'مكتبة المستقبل', invoiceTotal: 6000, invoiceOtherPaid: 6000 }];
+    const out = matchLine({ id: 'l', date: '2026-12-28', amount: 6000, description: 'تحويل من مكتبة المستقبل' }, settled as any);
+    expect(out.kind).toBe('unmatched');
+    if (out.kind === 'unmatched') expect(out.why).toContain('الفاتورة متسدة');
+  });
+
+  it('is offered while the invoice can still take it', () => {
+    const open = [{ id: 'p_y', date: '2026-12-05', amount: 6000, partnerName: 'مكتبة المستقبل', invoiceTotal: 18000, invoiceOtherPaid: 12000 }];
+    expect(matchLine({ id: 'l2', date: '2026-12-28', amount: 6000, description: 'تحويل من مكتبة المستقبل' }, open as any).kind).toBe('suggested');
   });
 });

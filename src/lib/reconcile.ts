@@ -37,6 +37,10 @@ export interface MatchablePayment {
    *  offered again, which is what made the same line match twice before */
   reconciledAt?: string;
   reconciledRef?: string;
+  /** what the invoice was for, and what was already collected against it before this
+   *  payment — so a suggestion can be checked against a balance, not only a shape */
+  invoiceTotal?: number;
+  invoiceOtherPaid?: number;
 }
 
 export type MatchOutcome =
@@ -83,15 +87,24 @@ export function matchLine(
     return { kind: 'unmatched', why: `${near.length} تحصيلات بنفس المبلغ خلال ${WINDOW_DAYS} أيام — يحتاج قرار` };
   }
 
-  // 3. a name in the description, offered and never applied
-  const byName = open.filter((p) => p.partnerName && norm(line.description).includes(norm(p.partnerName)) && sameMoney(p.amount, line.amount));
+  // 3. a name in the description, offered and never applied — and only while the invoice
+  //    it belongs to can still take the money. A payment whose invoice was already
+  //    settled by other collections is not a candidate for this line, and the row says
+  //    so in words rather than going quiet.
+  const named = open.filter((p) => p.partnerName && norm(line.description).includes(norm(p.partnerName)) && sameMoney(p.amount, line.amount));
+  const settled = named.filter((p) => p.invoiceTotal != null
+    && (Number(p.invoiceOtherPaid) || 0) + p.amount > Number(p.invoiceTotal) + CENT);
+  const byName = named.filter((p) => !settled.includes(p));
   if (byName.length === 1) {
     return {
       kind: 'suggested',
       paymentId: byName[0].id,
       rule: 'amount+partner',
-      why: `المبلغ والاسم يطابقان تحصيل ${byName[0].partnerName} — اقتراح يحتاج تأكيد`,
+      why: `الاسم في البيان يطابق تحصيل ${byName[0].partnerName} — اقتراح يحتاج تأكيد`,
     };
+  }
+  if (!byName.length && settled.length) {
+    return { kind: 'unmatched', why: 'الفاتورة متسدة — التحصيل ده مش بيقفل رصيد، فمش معروض كاقتراح' };
   }
 
   // 4. nothing, and that is an answer
@@ -108,6 +121,23 @@ export function lineKey(line: StatementLine): string {
   const ref = (line.reference ?? '').trim();
   if (ref) return ref;
   return `${line.date}|${Number(line.amount || 0).toFixed(2)}|${(line.description ?? '').trim()}`;
+}
+
+/** What a rule is called on screen, in one place.
+ *
+ * The row used to describe the rule that usually fires rather than the one that ran, so a
+ * line matched by amount and date was labelled «المرجع مطابق» and a suggestion by name was
+ * labelled «المبلغ والتاريخ». The label is derived from the rule the matcher returned, and
+ * a test asserts each sentence names its own rule and no other.
+ */
+export const RULE_SENTENCE: Record<string, string> = {
+  reference: 'المرجع مطابق',
+  'amount+date': 'المبلغ والتاريخ مطابقان',
+  'amount+partner': 'الاسم في البيان والمبلغ مطابقان',
+};
+
+export function ruleSentence(rule: string): string {
+  return RULE_SENTENCE[rule] ?? rule;
 }
 
 export interface MatchReport {

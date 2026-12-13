@@ -14,14 +14,9 @@
 import { useMemo, useState } from 'react';
 import { Button } from '../../components/ui/Button';
 import { money } from '../../lib/format';
-import { parseStatementCsv, matchStatement, lineKey, type MatchOutcome, type StatementLine, type MatchablePayment } from '../../lib/reconcile';
+import { dateOnly } from '../../lib/format';
+import { parseStatementCsv, matchStatement, lineKey, ruleSentence, type MatchOutcome, type StatementLine, type MatchablePayment } from '../../lib/reconcile';
 import { useStore } from '../../store/AppStore';
-
-const RULE_TEXT: Record<string, string> = {
-  reference: 'المرجع مطابق',
-  'amount+date': 'المبلغ والتاريخ مطابقان',
-  'amount+partner': 'المبلغ والاسم مطابقان',
-};
 
 const SAMPLE = `Date,Amount,Description,Reference
 2026-12-10,18000,حوالة من مؤسسة الدلتا,TRF-100
@@ -36,19 +31,28 @@ export function ReconcilePanel() {
   // list, so the line would read "unmatched" a second after being matched without this
   const [written, setWritten] = useState<Record<string, string>>({});
 
-  const payments: MatchablePayment[] = useMemo(
-    () => (data.payments ?? []).map((p: any) => ({
-      id: p.id,
-      date: p.date,
-      amount: Number(p.amount) || 0,
-      reference: p.reference,
-      invoiceId: p.invoiceId,
-      reconciledAt: p.reconciledAt,
-      reconciledRef: p.reconciledRef,
-      partnerName: (data.partners ?? []).find((x: any) => x.id === p.partnerId)?.name,
-    })),
-    [data.payments, data.partners],
-  );
+  const payments: MatchablePayment[] = useMemo(() => {
+    const all = (data.payments ?? []) as any[];
+    return all.map((p: any) => {
+      const inv = (data.invoices ?? []).find((i: any) => i.id === p.invoiceId);
+      const otherPaid = all
+        .filter((x: any) => x.invoiceId === p.invoiceId && x.id !== p.id)
+        .reduce((s: number, x: any) => s + (Number(x.amount) || 0), 0);
+      return {
+        id: p.id,
+        date: p.date,
+        amount: Number(p.amount) || 0,
+        reference: p.reference,
+        invoiceId: p.invoiceId,
+        reconciledAt: p.reconciledAt,
+        reconciledRef: p.reconciledRef,
+        partnerName: (data.partners ?? []).find((x: any) => x.id === p.partnerId)?.name,
+        // a suggestion has to be checked against what the invoice still owes
+        invoiceTotal: inv ? Number(inv.total) || 0 : undefined,
+        invoiceOtherPaid: otherPaid,
+      };
+    });
+  }, [data.payments, data.partners, data.invoices]);
 
   const parsed = useMemo(() => (run ? parseStatementCsv(csv) : null), [run, csv]);
   const report = useMemo(() => (parsed ? matchStatement(parsed.lines, payments) : null), [parsed, payments]);
@@ -82,7 +86,8 @@ export function ReconcilePanel() {
   const describe = (p: MatchablePayment): string => {
     const who = p.partnerName ?? 'عميل غير مسمّى';
     const inv = p.invoiceId ? ` · ${invoiceNo(p.invoiceId)}` : '';
-    return `تحصيل ${who} بتاريخ ${p.date} بمبلغ ${money(p.amount)}${inv}`;
+    const due = p.invoiceTotal != null ? ` · متبقي على الفاتورة ${money(Math.max(0, p.invoiceTotal - (p.invoiceOtherPaid ?? 0)))}` : '';
+    return `تحصيل ${who} بتاريخ ${dateOnly(p.date)} بمبلغ ${money(p.amount)}${inv}${due}`;
   };
 
   const cell = (line: StatementLine, outcome: MatchOutcome) => {
@@ -93,11 +98,11 @@ export function ReconcilePanel() {
     }
     if (outcome.kind === 'matched') {
       const p = paymentOf(outcome.paymentId);
-      return { text: `${RULE_TEXT[outcome.rule]} — ${p ? describe(p) : outcome.paymentId}`, tone: 'ok' as const };
+      return { text: `${ruleSentence(outcome.rule)} — ${p ? describe(p) : outcome.paymentId}`, tone: 'ok' as const };
     }
     if (outcome.kind === 'suggested') {
       const p = paymentOf(outcome.paymentId);
-      return { text: `اقتراح (${RULE_TEXT[outcome.rule]}) — ${p ? describe(p) : outcome.paymentId}`, tone: 'warn' as const };
+      return { text: `اقتراح (${ruleSentence(outcome.rule)}) — ${p ? describe(p) : outcome.paymentId}`, tone: 'warn' as const };
     }
     return { text: outcome.why, tone: 'bad' as const };
   };
@@ -134,7 +139,7 @@ export function ReconcilePanel() {
                 const open = !written[lineKey(line)] && (outcome.kind === 'matched' || outcome.kind === 'suggested');
                 return (
                   <tr key={line.id}>
-                    <td className="mono" style={{ whiteSpace: 'nowrap' }}>{line.date}</td>
+                    <td className="mono" style={{ whiteSpace: 'nowrap' }}>{dateOnly(line.date)}</td>
                     <td className="mono" style={{ whiteSpace: 'nowrap' }}>{money(line.amount)}</td>
                     <td>{line.description || '—'}</td>
                     <td className="mono" style={{ whiteSpace: 'nowrap' }}>{line.reference || '—'}</td>
