@@ -19,6 +19,7 @@ import { InvoiceFormModal } from './InvoiceFormModal';
 import { ReturnModal } from './ReturnModal';
 import { CollectModal } from './CollectModal';
 import { RecordHistory } from '../../components/RecordHistory';
+import { RowMenu, type RowAction } from '../../components/ui/RowMenu';
 import { taxInvoiceGate } from '../../lib/etax/issuer';
 
 /** The three figures a printed invoice shows, taken from the document itself.
@@ -75,7 +76,7 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
     const mq = window.matchMedia('(max-width: 560px)');
     const on = () => setNarrow(mq.matches);
     mq.addEventListener('change', on);
-    return () => mq.removeEventListener('change', on);
+  return () => mq.removeEventListener('change', on);
   }, []);
 
   const [loadingMore, setLoadingMore] = useState(false);
@@ -188,6 +189,19 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
     toast(saved.duplicate ? 'التحصيل كان اتسجل — مفيش حاجة اتضاعفت' : 'التحصيل وصل — الخادم سجله مرة واحدة');
   };
 
+  // one list of actions, used by the button row and by the phone menu: two renderings,
+  // one definition, so they cannot drift apart
+  const rowActions = (i: any): (RowAction & { primary?: boolean; muted?: boolean })[] => [
+    ...(i.status !== 'paid' && i.kind !== 'return'
+      ? [{ label: 'تحصيل', onClick: () => setCollectId(i.id), primary: true }] : []),
+    { label: 'طباعة', onClick: () => doPrint(i.id), muted: !taxGate.ok,
+      title: taxGate.ok ? 'طباعة الفاتورة' : taxGate.reason },
+    { label: 'واتساب', onClick: () => doShare(i.id), title: 'مشاركة عبر واتساب' },
+    { label: 'سجل', onClick: () => setHistoryId(i.id), title: 'سجل المستند' },
+    ...(kind === 'sale' && i.kind !== 'return'
+      ? [{ label: 'مرتجع', onClick: () => setRetId(i.id), dangerous: true }] : []),
+  ];
+
   return (
     <>
       {queued.length > 0 && (
@@ -247,7 +261,7 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
         <Table cols={narrow
           ? ['الجهة', 'الإجمالي', 'الحالة', '']
           : ['الرقم', 'الجهة', 'التاريخ', 'الأصناف', 'الإجمالي', 'الحالة', '']}
-          widths={narrow ? ['38%', '26%', '16%', ''] : undefined} rows={rows}
+          widths={narrow ? ['36%', '25%', '15%', '24%'] : undefined} rows={rows}
           noteFor={(i: any) => {
             if (!refusedPrint || refusedPrint.id !== i.id) return null;
             return (
@@ -285,21 +299,17 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
               const d = paymentState(i, today());
               return <Badge key="s" tone={d.tone}>{d.label}</Badge>;
             })(),
-            // five actions in a fixed column: they wrap rather than pushing the first one
-            // off the table, and the order is by how often a row needs it — collect when
-            // there is something to collect, then print, send, the record's history, and
-            // the return last, because a return is the rarest and it moves money back out
-            <div key="a" className="row" style={{ gap: 4, flexWrap: 'wrap' }}>
-              {i.status !== 'paid' && i.kind !== 'return' && <Button size="sm" onClick={() => setCollectId(i.id)}>تحصيل</Button>}
-              {/* a real button, visibly unavailable, that explains itself on the press —
-                  not a sentence repeated on every row where a control sits */}
-              <Button size="sm" variant="outline" onClick={() => doPrint(i.id)}
-                title={taxGate.ok ? 'طباعة الفاتورة' : taxGate.reason}
-                style={taxGate.ok ? undefined : { opacity: 0.45, borderStyle: 'dashed' }}>طباعة</Button>
-              <Button size="sm" variant="outline" title="مشاركة عبر واتساب" onClick={() => doShare(i.id)}>واتساب</Button>
-              {/* the record's own history, where the record is: who touched this, and when */}
-              <Button size="sm" variant="outline" title="سجل المستند" onClick={() => setHistoryId(i.id)}>سجل</Button>
-              {kind === 'sale' && i.kind !== 'return' && <Button size="sm" variant="outline" onClick={() => setRetId(i.id)}>مرتجع</Button>}
+            // the actions are one list: a row of buttons where there is room, one «⋯»
+            // menu on a phone, where a row of five is either clipped or behind a swipe
+            // that nobody reads as a control
+            <div key="a" className="row actions-cell" style={{ gap: 4, flexWrap: 'wrap' }}>
+              {narrow
+                ? <RowMenu actions={rowActions(i)} />
+                : rowActions(i).map(a => (
+                  <Button key={a.label} size="sm" variant={a.primary ? undefined : 'outline'}
+                    disabled={a.disabled} title={a.title} onClick={a.onClick}
+                    style={a.muted ? { opacity: 0.45, borderStyle: 'dashed' } : undefined}>{a.label}</Button>
+                ))}
             </div>,
           ]} />
       </div>

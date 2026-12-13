@@ -226,6 +226,18 @@ label.field { font-size: var(--t-xs); font-weight: 600; color: var(--soft); disp
   .board-hint { display: block; font-size: var(--t-xs); color: var(--soft); padding: 0 2px 6px; }
 }
 
+/* An actions cell that scrolls with the table is an actions cell a phone never sees.
+   Pinned to the inline-start edge of the scroller, the control stays where the thumb
+   is even when the row is wide. */
+@media (max-width: 560px) {
+  .tbl-scroll .actions-cell {
+    position: sticky;
+    inset-inline-start: 0;
+    background: var(--card);
+    box-shadow: 6px 0 8px -8px rgba(0, 0, 0, 0.35);
+  }
+}
+
 /* Four columns have to fit a 390px phone: the identity of the row, who it is for, what it is
    worth and whether it needs chasing. Tighter cells are what buys the fourth. */
 @media (max-width: 560px) {
