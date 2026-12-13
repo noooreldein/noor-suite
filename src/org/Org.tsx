@@ -1,5 +1,5 @@
 /** Organization context — active workspace, role, members. Cloud mode only. */
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import * as backend from '../lib/backend';
 import { useStore } from '../store/AppStore';
 import type { Role } from '../lib/permissions';
@@ -54,6 +54,34 @@ export function OrgProvider({ children }: { children: React.ReactNode }) {
 
   const refresh = useCallback(async () => { await loadWorkspace(); }, [loadWorkspace]);
 
+  // A cheap dirty check, no registry: every field on the page is snapshotted when the
+  // workspace finishes loading, and the switch asks only if one of them has changed since.
+  // Fields that appear later are not in the snapshot and do not raise the question — a
+  // missed prompt is better than a prompt that always fires, because a prompt people learn
+  // to dismiss protects nothing.
+  const snapshot = useRef<WeakMap<Element, string>>(new WeakMap());
+  useEffect(() => {
+    if (!ready) return;
+    const map = new WeakMap<Element, string>();
+    document.querySelectorAll('input, textarea, select').forEach(el => {
+      const f = el as HTMLInputElement;
+      map.set(el, f.type === 'checkbox' || f.type === 'radio' ? String(f.checked) : f.value);
+    });
+    snapshot.current = map;
+  }, [ready]);
+
+  const anythingUnsaved = () => {
+    let dirty = false;
+    document.querySelectorAll('input, textarea, select').forEach(el => {
+      const f = el as HTMLInputElement;
+      const before = snapshot.current.get(el);
+      if (before === undefined) return;
+      const now = f.type === 'checkbox' || f.type === 'radio' ? String(f.checked) : f.value;
+      if (now !== before) dirty = true;
+    });
+    return dirty;
+  };
+
   const switchOrg = useCallback((id: string) => {
     // The reload is the safety mechanism, not a shortcut: it is what guarantees no
     // component keeps rendering the previous company's rows after the switch. Do not
@@ -64,8 +92,10 @@ export function OrgProvider({ children }: { children: React.ReactNode }) {
     // Because it reloads, unsaved work is lost, so it asks first. The question is
     // unconditional because the app has no registry of dirty forms yet; the honest fix
     // is for each form to register itself and for this to ask only when one is dirty.
-    const ok = window.confirm('التبديل بين الشركات بيعيد تحميل الصفحة — أي بيانات مش محفوظة هتضيع. تكمّل؟');
-    if (!ok) return;
+    if (anythingUnsaved()) {
+      const ok = window.confirm('في بيانات مكتوبة ومش محفوظة — التبديل بيعيد تحميل الصفحة وهتضيع. تكمّل؟');
+      if (!ok) return;
+    }
     localStorage.setItem(LS_KEY, id);
     location.reload();
   }, []);
