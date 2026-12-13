@@ -13,7 +13,7 @@ import { money, num } from '../../lib/format';
 import { shortId } from '../../lib/id';
 import { download, toCSV } from '../../lib/csv';
 import { printHTML } from '../../lib/print';
-import { fmtDate } from '../../lib/dates';
+import { fmtDate, today } from '../../lib/dates';
 import { InvoiceFormModal } from './InvoiceFormModal';
 import { ReturnModal } from './ReturnModal';
 import { CollectModal } from './CollectModal';
@@ -26,6 +26,21 @@ import { taxInvoiceGate } from '../../lib/etax/issuer';
  * document's own subtotal and VAT are the source now; only a row written before the
  * columns existed falls back to splitting its total.
  */
+/** What the status cell says, and how loudly.
+ *  Plain until the invoice is due, amber once it is worth chasing, red only when the due date
+ *  has passed — otherwise every fresh invoice arrives in the problem colour and the colour
+ *  stops meaning anything. */
+export function paymentState(inv: any, todayIso: string): { label: string; tone: 'gray' | 'amber' | 'red' } {
+  if (inv?.status === 'paid') return { label: 'مدفوعة', tone: 'gray' };
+  const label = inv?.status === 'partial' ? 'جزئي' : 'غير مدفوعة';
+  const due = String(inv?.dueDate ?? '');
+  if (!due) return { label, tone: 'gray' };
+  if (due < todayIso) return { label: `${label} — فات ميعادها`, tone: 'red' };
+  const days = Math.round((Date.parse(due) - Date.parse(todayIso)) / 86400000);
+  if (days <= 3) return { label: `${label} — تستحق ${fmtDate(due)}`, tone: 'amber' };
+  return { label, tone: 'gray' };
+}
+
 function figuresOf(inv: any, rate: number): { net: number; vat: number; total: number; legacy: boolean } {
   const total = Number(inv.total) || 0;
   if (inv.subtotal != null && inv.vat != null && Math.abs(Number(inv.subtotal) + Number(inv.vat) - total) < 0.005) {
@@ -62,6 +77,9 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
 
   const sum = all.reduce((s, i) => s + i.total, 0);
   const unpaid = all.filter(i => i.status === 'unpaid');
+  const overdue = unpaid.filter(i => String(i.dueDate ?? '') && String(i.dueDate) < today());
+
+  const taxGate = taxInvoiceGate(data.settings as any);
 
   const doShare = (id: string) => {
     const inv = data.invoices.find(i => i.id === id)!;
@@ -132,10 +150,23 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
 
   return (
     <>
+      {!taxGate.ok && (
+        <div className="card" style={{ padding: 12, marginBottom: 12, border: '1px solid var(--warn)', background: 'var(--warn-fill)' }}>
+          <b style={{ fontSize: 'var(--t-sm)', color: 'var(--warn-ink)' }}>الطباعة موقوفة: مفيش رقم ضريبي للشركة</b>
+          <div style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)', marginTop: 2 }}>
+            {taxGate.reason}. لحد ما يتسجل، مش هيطلع مستند ضريبي من هنا — والزر بيقول السبب بدل ما يفضل يبان شغال.
+          </div>
+        </div>
+      )}
+
       <div className="kpis">
         <StatCard label={kind === 'sale' ? 'إجمالي المبيعات' : 'إجمالي المشتريات'} value={money(sum)} sub="جنيه" tone="primary" />
         <StatCard label="عدد الفواتير" value={all.length} />
-        <StatCard label="غير مدفوعة" value={unpaid.length} tone={unpaid.length ? 'red' : 'green'} />
+        {/* an unpaid count is not a problem until something is overdue — the colour belongs
+            to the ones that are past their date, not to the fact that people owe money */}
+        <StatCard label="غير مدفوعة" value={unpaid.length}
+          sub={overdue.length ? `${overdue.length} فات ميعادها` : undefined}
+          tone={overdue.length ? 'red' : undefined} />
       </div>
 
       <div className="toolbar">
@@ -158,11 +189,21 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
             <span key="d" className="mono">{fmtDate(i.date)}</span>,
             <span key="c">{i.items.length}</span>,
             <b key="t" className="mono">{money(i.total)}</b>,
-            <Badge key="s" tone={i.kind === 'return' ? 'amber' : i.status === 'paid' ? 'green' : i.status === 'partial' ? 'amber' : 'red'}>{i.kind === 'return' ? 'مرتجع' : i.status === 'paid' ? 'مدفوعة' : i.status === 'partial' ? 'جزئي' : 'غير مدفوعة'}</Badge>,
+            (() => {
+              if (i.kind === 'return') return <Badge key="s" tone="amber">مرتجع</Badge>;
+              if (i.status === 'paid') return <Badge key="s" tone="green">مدفوعة</Badge>;
+              // An invoice issued last week and not yet paid is normal, not a problem. Colour
+              // marks a problem and nothing else: plain until it is due, amber once it needs
+              // chasing, red only after the due date has passed.
+              const d = paymentState(i, today());
+              return <Badge key="s" tone={d.tone}>{d.label}</Badge>;
+            })(),
             <div key="a" className="row">
               {i.status !== 'paid' && i.kind !== 'return' && <Button size="sm" onClick={() => setCollectId(i.id)}>تحصيل</Button>}
               {kind === 'sale' && i.kind !== 'return' && <Button size="sm" variant="outline" onClick={() => setRetId(i.id)}>مرتجع</Button>}
-              <Button size="sm" variant="outline" onClick={() => doPrint(i.id)}>طباعة</Button>
+              <Button size="sm" variant="outline" onClick={() => doPrint(i.id)}
+                title={taxGate.ok ? 'طباعة الفاتورة' : taxGate.reason}
+                style={taxGate.ok ? undefined : { opacity: 0.55, cursor: 'not-allowed' }}>طباعة</Button>
               <Button size="sm" variant="outline" title="مشاركة عبر واتساب" onClick={() => doShare(i.id)}>واتساب</Button>
             </div>,
           ]} />
