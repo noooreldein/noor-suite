@@ -38,7 +38,7 @@ export function LimitBanner({ children, cta = true }: { children: React.ReactNod
   return (
     <div style={{
       background: '#fdf3e2', border: '1px solid #f4dfb8', color: '#8a5b0c',
-      borderRadius: 10, padding: '10px 12px', fontSize: 'var(--t-xs)', display: 'flex',
+      borderRadius: 'var(--r-2)', padding: '10px 12px', fontSize: 'var(--t-xs)', display: 'flex',
       gap: 10, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12,
     }}>
       <span style={{ flex: 1 }}>{children}</span>

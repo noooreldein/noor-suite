@@ -73,7 +73,7 @@ export function Sidebar({ route, onNavigate }: Props) {
           </button>
         </div>
       </aside>
-      <button className="burger" style={{ position: 'fixed', bottom: 18, insetInlineEnd: 18, zIndex: 60, background: 'var(--primary)', color: '#fff', border: 'none', borderRadius: 999, width: 44, height: 44, fontSize: 'var(--t-lg)' }} onClick={() => setOpen(o => !o)}>☰</button>
+      <button className="burger" style={{ position: 'fixed', bottom: 18, insetInlineEnd: 18, zIndex: 60, background: 'var(--primary)', color: '#fff', border: 'none', borderRadius: 'var(--r-pill)', width: 44, height: 44, fontSize: 'var(--t-lg)' }} onClick={() => setOpen(o => !o)}>☰</button>
     </>
   );
 }

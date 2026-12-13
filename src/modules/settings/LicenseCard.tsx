@@ -56,11 +56,11 @@ export function LicenseCard() {
         </div>
 
         <div className="form-grid" style={{ marginBottom: 12 }}>
-          <div className="row" style={{ justifyContent: 'space-between', background: 'var(--bg)', padding: '9px 12px', borderRadius: 8 }}>
+          <div className="row" style={{ justifyContent: 'space-between', background: 'var(--bg)', padding: '9px 12px', borderRadius: 'var(--r-2)' }}>
             <span style={{ fontSize: 'var(--t-xs)' }}>المستخدمين</span>
             <b>{seats === null ? 'بلا حد' : `${Math.min(seatsUsed, seats)} من ${seats}`}</b>
           </div>
-          <div className="row" style={{ justifyContent: 'space-between', background: 'var(--bg)', padding: '9px 12px', borderRadius: 8 }}>
+          <div className="row" style={{ justifyContent: 'space-between', background: 'var(--bg)', padding: '9px 12px', borderRadius: 'var(--r-2)' }}>
             <span style={{ fontSize: 'var(--t-xs)' }}>الفروع</span>
             <b>{branches === null ? 'بلا حد' : `${Math.min(branchesUsed, branches)} من ${branches}`}</b>
           </div>

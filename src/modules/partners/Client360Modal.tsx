@@ -70,7 +70,7 @@ export function Client360Modal({ id, onClose }: { id: string; onClose: () => voi
         )}
       </div>
 
-      {p.notes && <div style={{ background: 'var(--bg)', borderRadius: 8, padding: 10, marginBottom: 12, fontSize: 'var(--t-xs)' }}>{p.notes}</div>}
+      {p.notes && <div style={{ background: 'var(--bg)', borderRadius: 'var(--r-2)', padding: 10, marginBottom: 12, fontSize: 'var(--t-xs)' }}>{p.notes}</div>}
 
       <h4 style={{ margin: '0 0 8px' }}>تاريخ الفواتير</h4>
       <div className="card-body" style={{ maxHeight: 260, overflow: 'auto', padding: 0 }}>

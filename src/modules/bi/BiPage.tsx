@@ -140,7 +140,7 @@ export function BiPage() {
               placeholder='اكتب سؤالاً مثل: أكثر منتج مبيعاً؟ — من المتأخر في السداد؟ — ما توقعات الشهر القادم؟' />
             <button className="btn" onClick={ask}>اسأل</button>
           </div>
-          {answer && <div style={{ marginTop: 10, background: 'var(--bg)', borderRadius: 8, padding: 12 }}>
+          {answer && <div style={{ marginTop: 10, background: 'var(--bg)', borderRadius: 'var(--r-2)', padding: 12 }}>
             <b>{answer}</b>
           </div>}
         </div>

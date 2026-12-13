@@ -419,7 +419,7 @@ function DetailModal({ record, onClose }: { record: EtaxRecord; onClose: () => v
         </div>
       </div>
       <h4 style={{ marginBottom: 4 }}>المستند كما سيُرسل</h4>
-      <pre className="mono" style={{ fontSize: 'var(--t-xs)', maxHeight: 220, overflow: 'auto', background: '#0f172a', color: '#e2e8f0', padding: 10, borderRadius: 8 }}>
+      <pre className="mono" style={{ fontSize: 'var(--t-xs)', maxHeight: 220, overflow: 'auto', background: '#0f172a', color: '#e2e8f0', padding: 10, borderRadius: 'var(--r-2)' }}>
 {JSON.stringify(record.document, null, 2)}
       </pre>
     </Modal>

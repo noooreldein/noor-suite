@@ -138,7 +138,7 @@ export function SettingsPage() {
                     <Button variant="outline" onClick={clearPw}>إلغاء القفل</Button>
                   </>
                 ) : <span style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>النظام مفتوح — عيّن كلمة مرور لطلبها عند كل تشغيل</span>}
-                <input type="password" value={pw} onChange={e => setPw(e.target.value)} placeholder="كلمة مرور جديدة" style={{ padding: '8px 10px', border: '1px solid var(--line)', borderRadius: 8 }} />
+                <input type="password" value={pw} onChange={e => setPw(e.target.value)} placeholder="كلمة مرور جديدة" style={{ padding: '8px 10px', border: '1px solid var(--line)', borderRadius: 'var(--r-2)' }} />
                 <Button onClick={savePw}>{settings?.passwordHash ? 'تغيير' : 'تعيين'}</Button>
               </div>
             </div>
@@ -167,7 +167,7 @@ export function SettingsPage() {
             <p style={{ color: 'var(--soft)', margin: '6px 0 16px' }}>نظام إدارة أعمال متكامل مبني بـ React + TypeScript بدون أي مكتبات إضافية.</p>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
               {countRows.map(([label, count]) => (
-                <div key={label as string} className="row" style={{ justifyContent: 'space-between', background: 'var(--bg)', padding: '8px 12px', borderRadius: 8, fontSize: 'var(--t-xs)' }}>
+                <div key={label as string} className="row" style={{ justifyContent: 'space-between', background: 'var(--bg)', padding: '8px 12px', borderRadius: 'var(--r-2)', fontSize: 'var(--t-xs)' }}>
                   <span>{label}</span><b>{count as number}</b>
                 </div>
               ))}

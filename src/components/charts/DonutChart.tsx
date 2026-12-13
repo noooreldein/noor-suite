@@ -28,7 +28,7 @@ export function DonutChart({ data, size = 160 }: { data: Datum[]; size?: number 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         {data.map((d, i) => (
           <div key={d.label} className="row" style={{ gap: 7, fontSize: 'var(--t-xs)' }}>
-            <span style={{ width: 10, height: 10, borderRadius: 3, background: d.color ?? PALETTE[i % PALETTE.length] }} />
+            <span style={{ width: 10, height: 10, borderRadius: 'var(--r-1)', background: d.color ?? PALETTE[i % PALETTE.length] }} />
             <span>{d.label}</span>
             <span className="mono" style={{ color: 'var(--soft)' }}>{d.value}</span>
           </div>

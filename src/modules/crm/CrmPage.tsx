@@ -130,9 +130,9 @@ export function CrmPage() {
             return (
               <div key={s.key} style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
                 <span style={{ width: 90, fontSize: 'var(--t-xs)' }}>{s.label}</span>
-                <div style={{ flex: 1, background: 'var(--bg)', borderRadius: 6, height: 18 }}>
-                  <div style={{ width: pct + '%', height: '100%', borderRadius: 6,
-                    background: s.tone === 'green' ? 'var(--ok)' : s.tone === 'red' ? 'var(--bad)' : s.tone === 'amber' ? 'var(--warn)' : s.tone === 'blue' ? 'var(--blue)' : 'var(--soft)' }} />
+                <div style={{ flex: 1, background: 'var(--bg)', borderRadius: 'var(--r-1)', height: 18 }}>
+                  <div style={{ width: pct + '%', height: '100%', borderRadius: 'var(--r-1)',
+                    background: s.tone === 'green' ? 'var(--ok)' : s.tone === 'red' ? 'var(--bad)' : s.tone === 'amber' ? 'var(--warn)' : s.tone === 'blue' ? 'var(--primary)' : 'var(--soft)' }} />
                 </div>
                 <b style={{ width: 70, textAlign: 'left' }}>{n} ({pct}%)</b>
               </div>

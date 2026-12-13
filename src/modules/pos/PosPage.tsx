@@ -171,7 +171,7 @@ export function PosPage() {
             <button key={p.id} className="card" style={{ padding: 14, textAlign: 'start', border: '1px solid var(--line)', background: 'var(--card)', color: 'var(--ink)' }}
               disabled={bstock(p, branch) === 0} onClick={() => addToCart(p.id)}>
               <div className="row" style={{ justifyContent: 'space-between' }}>
-                <span style={{ width: 34, height: 34, borderRadius: 9, background: 'var(--primary-soft)', color: 'var(--primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700 }}>{initials(p.name)}</span>
+                <span style={{ width: 34, height: 34, borderRadius: 'var(--r-2)', background: 'var(--primary-soft)', color: 'var(--primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700 }}>{initials(p.name)}</span>
                 {(() => { const bs = bstock(p, branch); return bs === 0 ? <Badge tone="red">نفد في الفرع</Badge> : bs <= p.minStock ? <Badge tone="amber">{bs}</Badge> : <Badge tone="green">{bs}</Badge>; })()}
               </div>
               <div style={{ fontWeight: 600, fontSize: 'var(--t-xs)', marginTop: 8 }}>{p.name}</div>
