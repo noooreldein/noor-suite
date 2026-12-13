@@ -68,7 +68,7 @@ left=$($PSQL -c "select public.ns_invoice_outstanding('$ORG', 'inv_pay_1', 1000)
 [ "$left" = "600.00" ] && check 0 "400 of 1,000 leaves 600 outstanding ($left)" || check 1 "400 of 1,000 leaves 600 outstanding ($left)"
 
 # 3. the rest settles it
-$PSQL -c "INSERT INTO ns_payments (id, org_id, invoice_id, paid_on, amount, method) VALUES ('pay_2', '$ORG', 'inv_pay_1', '2026-12-11', 600, 'bank')" >/dev/null
+$PSQL -c "INSERT INTO ns_payments (id, org_id, invoice_id, paid_on, amount, method, reference) VALUES ('pay_2', '$ORG', 'inv_pay_1', '2026-12-11', 600, 'bank', 'TRF-9001')" >/dev/null
 left=$($PSQL -c "select public.ns_invoice_outstanding('$ORG', 'inv_pay_1', 1000)")
 [ "$left" = "0.00" ] || [ "$left" = "0" ] && check 0 "the balance is settled ($left)" || check 1 "the balance is settled ($left)"
 
@@ -90,8 +90,14 @@ echo "$err" | grep -qi 'amount_is_money\|check constraint' && check 0 "a negativ
 err=$($PSQL -c "INSERT INTO ns_payments (id, org_id, invoice_id, paid_on, amount, method) VALUES ('pay_7', '$ORG', 'inv_pay_3', '2026-12-12', 5, 'favours')" 2>&1 || true)
 echo "$err" | grep -qi 'method_known\|check constraint' && check 0 "an unknown payment method is refused" || check 1 "an unknown payment method is refused"
 
+err=$($PSQL -c "INSERT INTO ns_payments (id, org_id, invoice_id, paid_on, amount, method) VALUES ('pay_8', '$ORG', 'inv_pay_3', '2026-12-12', 5, 'bank')" 2>&1 || true)
+echo "$err" | grep -qi 'reference_required\|check constraint' && check 0 "a transfer with no reference is refused, because nothing could match it" || check 1 "a transfer with no reference is refused ($err)"
+
+err=$($PSQL -c "INSERT INTO ns_payments (id, org_id, invoice_id, paid_on, amount, method, reference) VALUES ('pay_9', '$ORG', 'inv_pay_3', '2026-12-12', 5, 'bank', 'trf-9001')" 2>&1 || true)
+echo "$err" | grep -qi 'reference_unique\|duplicate key' && check 0 "a duplicate reference is refused, case and spaces included" || check 1 "a duplicate reference is refused ($err)"
+
 if [ "$fails" -ne 0 ]; then
-  echo "payments: FAILED — $fails of 9" >&2
+  echo "payments: FAILED — $fails of 11" >&2
   exit 1
 fi
 echo "payments: OK — a collection lands with its entry, partial leaves a balance, and the database refuses the rest"
