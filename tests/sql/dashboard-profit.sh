@@ -31,6 +31,7 @@ SQL
 $PSQL -f deploy/db/10-supabase-compat.sql >/dev/null
 $PSQL -f docs/supabase-schema.sql >/dev/null
 $PSQL -f docs/merge/port/065_dashboard_net_profit.sql >/dev/null
+$PSQL -f docs/merge/port/066_net_profit_monthly.sql >/dev/null
 cleanup() { psql -q -d postgres -c "drop database if exists $DB" >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 
@@ -84,6 +85,11 @@ rev=(0+rows.get('4100',(0,0))[1]-rows.get('4100',(0,0))[0])
 exp=(rows.get('5100',(0,0))[0]-rows.get('5100',(0,0))[1])+(rows.get('5200',(0,0))[0]-rows.get('5200',(0,0))[1])
 print('%.2f'%(rev-exp))")
 [ "$AGREE" = "$(num net_profit)" ]; check $? "the dashboard figure equals the income statement built from the trial balance"
+
+# the reports page shows the same figure per month, so it must agree with the card
+MONTHLY=$($PSQL -c "$AS select public.ns_net_profit_monthly(6)::text")
+MNET=$(printf '%s' "$MONTHLY" | python3 -c "import json,sys;rows=json.load(sys.stdin);print('%.2f'%float(rows[-1]['net']) if rows else 'none')")
+[ "$MNET" = "-600.00" ]; check $? "the monthly series carries the same net for the same month"
 
 echo
 if [ "$fails" -ne 0 ]; then echo "$fails check(s) failed"; exit 1; fi

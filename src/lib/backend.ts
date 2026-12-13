@@ -990,6 +990,14 @@ export async function agingReportRemote(asOf?: string): Promise<any | null> {
 }
 
 /** The trial balance, summed in SQL over every journal entry. */
+/** The ledger's net per month — the same computation as the income statement, grouped
+ *  by month in the database so a browser holding a window cannot answer it. */
+export async function netProfitMonthly(months = 6): Promise<any[] | null> {
+  const { data, error } = await sb.rpc('ns_net_profit_monthly', { p_months: months });
+  if (error || !Array.isArray(data)) return null;
+  return data;
+}
+
 export async function trialBalanceRemote(from?: string, to?: string): Promise<any | null> {
   const { data, error } = await sb.rpc('ns_trial_balance', { p_from: from || null, p_to: to || null });
   if (error || !data) return null;

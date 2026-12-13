@@ -6,6 +6,7 @@ import { Table } from '../../components/ui/Table';
 import { agingReport, statementFor, dueDateFor } from '../../lib/receivables';
 import { today } from '../../lib/dates';
 import { BarChart } from '../../components/charts/BarChart';
+import { incomeStatement } from '../../lib/accounting';
 import { LineChart } from '../../components/charts/LineChart';
 import { DonutChart } from '../../components/charts/DonutChart';
 import { StatCard } from '../../components/ui/StatCard';
@@ -73,6 +74,34 @@ export function ReportsPage() {
   const profitSeries = useMemo(() => monthlySales.map((s, i) => ({
     label: s.label, value: s.value - monthlyPurchases[i].value,
   })), [monthlySales, monthlyPurchases]);
+
+  // A margin is not a profit, so the page shows both rather than letting one stand in
+  // for the other. The net comes from the ledger — ns_net_profit_monthly, the same
+  // accounts and lines the income statement and the dashboard's card read — and in the
+  // demo from incomeStatement() month by month, which is that same computation.
+  const [ledgerNet, setLedgerNet] = useState<{ label: string; value: number }[] | null>(null);
+  useEffect(() => {
+    let alive = true;
+    if (backend.getMode() !== 'cloud') { setLedgerNet(null); return; }
+    backend.netProfitMonthly(6).then(rows => {
+      if (!alive || !rows) return;
+      const byMonth = new Map<string, number>(rows.map((r: any) => [r.month, Number(r.net ?? 0)]));
+      setLedgerNet(lastMonths(6).map(k => ({ label: monthName(k), value: byMonth.get(k) ?? 0 })));
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, [data.journals.length]);
+
+  const netSeries = useMemo(() => {
+    if (ledgerNet) return ledgerNet;
+    if (backend.getMode() === 'cloud') return null;
+    const keys = lastMonths(6);
+    return keys.map(k => {
+      const [y, m] = k.split('-').map(Number);
+      const first = `${k}-01`;
+      const last = `${k}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`;
+      return { label: monthName(k), value: incomeStatement(data.accounts as any, data.journals as any, first, last).net };
+    });
+  }, [ledgerNet, data.accounts, data.journals]);
 
   const printSales = () => printHTML('تقرير المبيعات', `
     <h1>تقرير المبيعات — ${data.settings.companyName}</h1>
@@ -176,6 +205,23 @@ export function ReportsPage() {
             <div className="card"><div className="card-head"><h3>المبيعات الشهرية (ج.م)</h3></div><div className="card-body"><BarChart data={monthlySales} /></div></div>
             <div className="card"><div className="card-head"><h3>هامش المبيعات الشهري (مبيعات − مشتريات)</h3></div><div className="card-body"><LineChart data={profitSeries} /></div></div>
           </div>
+          {/* the two words side by side, each saying where it comes from, so neither can be
+              read as the other: a margin is invoices, the net is the books */}
+          <div className="card mt"><div className="card-head"><h3>صافي الربح الشهري (دفتر الأستاذ) — ج.م</h3></div><div className="card-body">
+            {netSeries
+              ? <>
+                  {/* a line shows a trend; the figure has to be readable too */}
+                  <div className="row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
+                    <span style={{ fontSize: 'var(--t-sm)' }}>آخر شهر مسجّل: <b className="mono">{netSeries[netSeries.length - 1].label}</b></span>
+                    <b className="mono" style={{ color: netSeries[netSeries.length - 1].value < -0.005 ? 'var(--bad)' : 'var(--ink)' }}>
+                      {money(netSeries[netSeries.length - 1].value, CURRENCY)}
+                    </b>
+                  </div>
+                  <LineChart data={netSeries} />
+                </>
+              : <div className="empty">صافي الربح الشهري بيتحدّث من دفتر الأستاذ بعد ترقية قاعدة البيانات — الهامش فوق محسوب من الفواتير ومش نفس الرقم.</div>}
+            <p className="row-note">الهامش فوق = فواتير بيع ناقص فواتير شراء. الصافي هنا = إيرادات ومصروفات دفتر الأستاذ، المرتبات جوّاها.</p>
+          </div></div>
         </>
       )}
 

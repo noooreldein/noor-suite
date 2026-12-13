@@ -107,7 +107,7 @@ export function DashboardPage() {
             A cost is an ordinary cost, so it stays in ink. */}
         <StatCard label="المشتريات" value={money(spend, null)} sub="فواتير الشراء" unit={CURRENCY} />
         <StatCard label="صافي الربح" value={ledger ? money(ledger.net, null) : '—'}
-          sub={ledger ? `من دفتر الأستاذ · مصروفات ${money(ledger.exp, CURRENCY)}` : 'يتحدّث بعد ترقية قاعدة البيانات'}
+          sub={ledger ? `من دفتر الأستاذ — كل الفترات · مصروفات ${money(ledger.exp, CURRENCY)}` : 'يتحدّث بعد ترقية قاعدة البيانات'}
           tone={ledger && ledger.net < -0.005 ? 'red' : 'primary'} unit={ledger ? CURRENCY : undefined} />
         <StatCard label="فواتير غير مدفوعة" value={unpaidCount} tone="blue" />
       </div>

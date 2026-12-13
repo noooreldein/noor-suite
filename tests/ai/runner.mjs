@@ -1,0 +1,151 @@
+/**
+ * The model runner, exercised against fakes.
+ *
+ *   node tests/ai/runner.mjs
+ *
+ * There is no key here and nothing is spent: a fake provider stands in for the model
+ * and a fake PostgREST stands in for the membership check. What is proven is the
+ * contract the app depends on, which no screen can show:
+ *
+ *   1. no session            → 401, and no provider call is made
+ *   2. a session, not a member → 403
+ *   3. a member, no provider  → 503 code no_provider (the app runs its stub)
+ *   4. a member, configured   → 200 with parsed JSON, stub false
+ *   5. the provider is the only place the key appears: the request the browser sends
+ *      carries no key, and the provider receives it in its own Authorization header
+ */
+import http from 'node:http';
+import crypto from 'node:crypto';
+import { spawn } from 'node:child_process';
+
+const SECRET = 'test-secret-not-a-real-one';
+const MEMBER_ORG = 'org_member';
+const OTHER_ORG = 'org_other';
+const KEY = 'sk-test-key-never-real';
+
+let fails = 0;
+const check = (ok, label) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}`); if (!ok) fails++; };
+
+function listen(handler) {
+  return new Promise(resolve => {
+    const s = http.createServer(handler);
+    s.listen(0, '127.0.0.1', () => resolve(s));
+  });
+}
+const portOf = s => s.address().port;
+
+// --- fake provider: answers one JSON object, records what it was sent ---------
+let providerHits = 0;
+let providerAuth = null;
+let providerBody = null;
+const provider = await listen((req, res) => {
+  let raw = '';
+  req.on('data', c => { raw += c; });
+  req.on('end', () => {
+    providerHits++;
+    providerAuth = req.headers.authorization || null;
+    providerBody = raw;
+    const content = JSON.stringify({ summary: 'ok', findings: [] });
+    const body = JSON.stringify({ choices: [{ message: { content } }] });
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(body);
+  });
+});
+
+// --- fake PostgREST: only the member org answers a row ------------------------
+const rest = await listen((req, res) => {
+  const url = new URL(req.url, 'http://x');
+  const org = url.searchParams.get('org_id') || '';
+  const rows = org === `eq.${MEMBER_ORG}` ? [{ org_id: MEMBER_ORG, role: 'owner' }] : [];
+  res.writeHead(200, { 'content-type': 'application/json' });
+  res.end(JSON.stringify(rows));
+});
+
+function token(sub = 'user-1') {
+  const h = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
+  const p = Buffer.from(JSON.stringify({ sub, exp: Math.floor(Date.now() / 1000) + 600 })).toString('base64url');
+  const s = crypto.createHmac('sha256', SECRET).update(`${h}.${p}`).digest('base64url');
+  return `${h}.${p}.${s}`;
+}
+
+async function startRunner(env) {
+  const child = spawn(process.execPath, ['deploy/ai-api/server.mjs'], {
+    env: { ...process.env, PORT: '0', JWT_SECRET: SECRET, POSTGREST_URL: `http://127.0.0.1:${portOf(rest)}`, ...env },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const port = await new Promise((resolve, reject) => {
+    let out = '';
+    child.stdout.on('data', d => {
+      out += d;
+      const m = out.match(/on :(\d+)/);
+      if (m) resolve(Number(m[1]));
+    });
+    child.stderr.on('data', d => process.stderr.write(d));
+    child.on('exit', code => reject(new Error(`runner exited ${code}`)));
+  });
+  return { child, base: `http://127.0.0.1:${port}` };
+}
+
+const configured = await startRunner({
+  AI_PROVIDER: 'openai-compatible',
+  AI_BASE_URL: `http://127.0.0.1:${portOf(provider)}`,
+  AI_MODEL: 'fake-model',
+  AI_API_KEY: KEY,
+});
+const bare = await startRunner({ AI_PROVIDER: 'none' });
+
+try {
+  const health = await (await fetch(`${configured.base}/ai/health`)).json();
+  check(health.configured === true && health.provider === 'openai-compatible', 'health says a provider is configured');
+  check(!JSON.stringify(health).includes(KEY), 'health never echoes the key');
+
+  // 1. no session
+  let r = await fetch(`${configured.base}/ai/complete`, { method: 'POST', body: JSON.stringify({ user: 'hi' }) });
+  check(r.status === 401, 'no session is refused with 401');
+  check(providerHits === 0, 'a refused call never reaches the provider');
+
+  // 2. a session that is not a member of the company
+  r = await fetch(`${configured.base}/ai/complete`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token()}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ org_id: OTHER_ORG, user: 'hi' }),
+  });
+  check(r.status === 403, 'a caller outside the company is refused with 403');
+  check(providerHits === 0, 'a non-member never reaches the provider');
+
+  // 3. a member, but this deployment has no provider
+  r = await fetch(`${bare.base}/ai/complete`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token()}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ org_id: MEMBER_ORG, user: 'hi' }),
+  });
+  const noProv = await r.json();
+  check(r.status === 503 && noProv.code === 'no_provider', 'no provider is 503 code no_provider, not a fake answer');
+
+  // 4. a member with a provider: one completion, parsed
+  r = await fetch(`${configured.base}/ai/complete`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token()}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ org_id: MEMBER_ORG, system: 'be brief', user: 'answer', schema: { type: 'object' } }),
+  });
+  const done = await r.json();
+  check(r.status === 200 && done.ok === true, 'a member gets one completion');
+  check(done.json?.summary === 'ok' && done.stub === false, 'the JSON the model returned is parsed and it is not marked stub');
+  check(providerHits === 1, 'exactly one provider call');
+
+  // 5. the key travels on the server side only
+  check(providerAuth === `Bearer ${KEY}`, 'the provider received the key in its own header');
+  check(!providerBody.includes(KEY), 'the completion body never contains the key');
+
+  // a malformed schema answer still comes back as text rather than throwing
+  check(typeof done.raw === 'string' && done.raw.length > 0, 'the raw answer is returned beside the parsed one');
+} finally {
+  configured.child.kill();
+  bare.child.kill();
+  provider.close();
+  rest.close();
+}
+
+console.log('');
+if (fails) { console.log(`${fails} check(s) failed`); process.exit(1); }
+console.log('ai runner: all checks passed');
