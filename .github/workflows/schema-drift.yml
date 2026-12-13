@@ -21,6 +21,8 @@ on:
       - 'tests/sql/apply-op-branch-refusal.sh'
       - 'tests/sql/invoice-reference-fks.sh'
       - 'tests/sql/closed-period.sh'
+      - 'tests/sql/payments.sh'
+      - 'docs/merge/port/055_payments.sql'
       - '.github/workflows/schema-drift.yml'
   workflow_dispatch:
 
@@ -65,3 +67,5 @@ jobs:
         run: sh tests/sql/parent-references.sh
       - name: A closed period refuses a posting, and reopening it is recorded
         run: sh tests/sql/closed-period.sh
+      - name: A collection lands with its entry, and the database refuses the rest
+        run: sh tests/sql/payments.sh
