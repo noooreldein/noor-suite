@@ -7,7 +7,8 @@ import { StatCard } from '../../components/ui/StatCard';
 import { BarChart } from '../../components/charts/BarChart';
 import { DonutChart } from '../../components/charts/DonutChart';
 import { Badge } from '../../components/ui/Badge';
-import { money, num, CURRENCY} from '../../lib/format';
+import { money, num, CURRENCY } from '../../lib/format';
+import { incomeStatement } from '../../lib/accounting';
 import { shortId } from '../../lib/id';
 import { partnerName } from '../sales/SalesPage';
 import { lastMonths, monthKey, monthName, fmtDate } from '../../lib/dates';
@@ -30,7 +31,24 @@ export function DashboardPage() {
 
   const revenue = figs ? Number(figs.revenue ?? 0) : sales.reduce((s, i) => s + i.total, 0);
   const spend = figs ? Number(figs.spend ?? 0) : purchases.reduce((s, i) => s + i.total, 0);
-  const profit = revenue - spend;
+
+  // Profit is a statement about the books, so it comes from the books. This card used to
+  // print sales minus purchases and call it «صافي الربح», while the accounting page printed
+  // revenue minus expenses — salaries included — under the same name. Two screens, one word,
+  // and the optimistic one was here. Same function the accounting page uses, same call:
+  // ns_dashboard_figures carries the ledger's net (065_dashboard_net_profit.sql), and in the
+  // local demo the client-side income statement is the same computation.
+  const ledger = useMemo(() => {
+    if (figs && figs.net_profit !== undefined && figs.net_profit !== null) {
+      return { net: Number(figs.net_profit), exp: Number(figs.ledger_expenses ?? 0) };
+    }
+    if (backend.getMode() !== 'cloud') {
+      const pl = incomeStatement(data.accounts, data.journals);
+      return { net: pl.net, exp: pl.totalExp };
+    }
+    // cloud, but the database has not run the migration: say so rather than invent a number
+    return null;
+  }, [figs, data.accounts, data.journals]);
   const unpaidCount = figs ? Number(figs.unpaid_count ?? 0) : data.invoices.filter(i => i.status === 'unpaid').length;
 
   const monthly = useMemo(() => {
@@ -81,10 +99,13 @@ export function DashboardPage() {
   return (
     <>
       <div className="kpis">
-        <StatCard label="إيرادات المبيعات" value={money(revenue, null)} unit={CURRENCY} />
-        {/* a cost is an ordinary cost: it is not a problem, so it stays in ink */}
-        <StatCard label="المشتريات" value={money(spend, null)} unit={CURRENCY} />
-        <StatCard label="صافي الربح" value={money(profit, null)} tone={profit >= 0 ? 'primary' : 'red'} unit={CURRENCY} />
+        <StatCard label="إيرادات المبيعات" value={money(revenue, null)} sub="فواتير البيع" tone="primary" unit={CURRENCY} />
+        {/* invoice purchases, not the ledger's expenses: named so it is not read as total spend.
+            A cost is an ordinary cost, so it stays in ink. */}
+        <StatCard label="المشتريات" value={money(spend, null)} sub="فواتير الشراء" unit={CURRENCY} />
+        <StatCard label="صافي الربح" value={ledger ? money(ledger.net, null) : '—'}
+          sub={ledger ? `من دفتر الأستاذ · مصروفات ${money(ledger.exp, CURRENCY)}` : 'يتحدّث بعد ترقية قاعدة البيانات'}
+          tone={ledger && ledger.net < -0.005 ? 'red' : 'primary'} unit={ledger ? CURRENCY : undefined} />
         <StatCard label="فواتير غير مدفوعة" value={unpaidCount} tone="blue" />
       </div>
 
