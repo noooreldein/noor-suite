@@ -10,6 +10,8 @@
 # while a child exists and succeeds when it does not. It also checks that a child
 # in one company cannot name a parent in another.
 set -eu
+
+. "$(dirname "$0")/_preflight.sh"
 DB=parent_refs
 PSQL="psql -q -v ON_ERROR_STOP=1 -d $DB"
 

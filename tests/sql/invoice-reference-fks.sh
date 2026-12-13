@@ -11,6 +11,8 @@
 # show a constraint name. This test proves both halves: the keys refuse, and the
 # legacy rows are still there.
 set -eu
+
+. "$(dirname "$0")/_preflight.sh"
 : "${PGHOST:=127.0.0.1}"; export PGHOST
 : "${PGUSER:=postgres}"; export PGUSER
 : "${PGPASSWORD:=postgres}"; export PGPASSWORD

@@ -15,6 +15,8 @@
 # than on a customer's screen.
 set -eu
 
+
+. "$(dirname "$0")/_preflight.sh"
 RETIRED="ns_invoices ns_work_orders ns_employees ns_leaves ns_advances ns_partners ns_products"
 
 # ns_apply_op names the tables the client may send in an operation, in a permission
@@ -22,6 +24,8 @@ RETIRED="ns_invoices ns_work_orders ns_employees ns_leaves ns_advances ns_partne
 # entries for retired tables are refused by that same matrix, so they are listed
 # here as a decision rather than left as an oversight.
 ALLOWED="ns_apply_op"
+
+require_suite_schema
 
 echo "dead-table-refs: functions and triggers naming a retired table"
 hits=$(psql -qtA -v ON_ERROR_STOP=1 -v retired="$RETIRED" -v allowed="$ALLOWED" <<'SQL'

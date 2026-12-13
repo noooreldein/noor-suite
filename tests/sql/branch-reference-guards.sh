@@ -10,6 +10,8 @@
 # This fails if a guard is pointed back at ns_branches, and it proves both
 # directions: a branch that exists is accepted, a branch that does not is refused.
 set -eu
+
+. "$(dirname "$0")/_preflight.sh"
 : "${PGHOST:=127.0.0.1}"; export PGHOST
 : "${PGUSER:=postgres}"; export PGUSER
 : "${PGPASSWORD:=postgres}"; export PGPASSWORD

@@ -10,6 +10,8 @@
 # line tables with a total equal to its lines, and a delete has to reach the
 # table the screen reads.
 set -eu
+
+. "$(dirname "$0")/_preflight.sh"
 DB=po_guard
 PSQL="psql -q -v ON_ERROR_STOP=1 -d $DB"
 

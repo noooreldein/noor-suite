@@ -11,6 +11,8 @@
 # Everything it needs is created inside one transaction and rolled back, so it
 # runs on an empty database as well as on a seeded one.
 set -eu
+
+. "$(dirname "$0")/_preflight.sh"
 : "${PGHOST:=127.0.0.1}"; export PGHOST
 : "${PGUSER:=postgres}"; export PGUSER
 : "${PGPASSWORD:=postgres}"; export PGPASSWORD

@@ -8,6 +8,8 @@
 # branch through an operation today, so this was a trap; this test makes sure it
 # stays a closed one, and that the engine still writes what it should.
 set -eu
+
+. "$(dirname "$0")/_preflight.sh"
 : "${PGHOST:=127.0.0.1}"; export PGHOST
 : "${PGUSER:=postgres}"; export PGUSER
 : "${PGPASSWORD:=postgres}"; export PGPASSWORD

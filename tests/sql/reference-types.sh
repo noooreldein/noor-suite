@@ -16,6 +16,8 @@
 # Run this against a database built from the dump plus every migration — that is
 # the schema a customer gets, not the one in anybody's head.
 set -eu
+
+. "$(dirname "$0")/_preflight.sh"
 : "${PGDATABASE:?set PGDATABASE to the database built from the dump and the migrations}"
 
 echo "reference-types: every *_id column against the id of the table it names"

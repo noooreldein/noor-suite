@@ -11,6 +11,8 @@
 # The dump is the definition a fresh install uses; the migrations are the record
 # of how it got there. They must agree, or one of them is lying to somebody.
 set -eu
+
+. "$(dirname "$0")/_preflight.sh"
 PSQL="psql -q -v ON_ERROR_STOP=1"
 DUMP_A=drift_a
 DUMP_B=drift_b

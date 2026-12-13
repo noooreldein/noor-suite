@@ -8,6 +8,8 @@
 # so a function that takes a company id without checking is a door around the
 # cross-company guarantee. This fails the build if one appears.
 set -eu
+
+. "$(dirname "$0")/_preflight.sh"
 n=$(psql -qtA -v ON_ERROR_STOP=1 <<'SQL'
 WITH fn AS (
   SELECT p.oid, p.proname, pg_get_function_identity_arguments(p.oid) AS args,

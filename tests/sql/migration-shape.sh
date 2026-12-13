@@ -16,6 +16,8 @@
 # the class before a customer does.
 set -eu
 
+
+. "$(dirname "$0")/_preflight.sh"
 DIR=${1:-docs/merge/port}
 fail=0
 
