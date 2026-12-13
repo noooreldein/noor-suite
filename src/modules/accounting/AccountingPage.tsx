@@ -12,6 +12,7 @@ import { num, money } from '../../lib/format';
 import { fmtDate, today } from '../../lib/dates';
 import { download, toCSV } from '../../lib/csv';
 import { printHTML } from '../../lib/print';
+import { ReconcilePanel } from './ReconcilePanel';
 import { useOrg } from '../../org/Org';
 import { canDo, MANAGER_UP } from '../../lib/permissions';
 import type { Role } from '../../lib/permissions';
@@ -21,7 +22,7 @@ import {
   trialBalance, incomeStatement, balanceSheet, incomeStatementFromMv, balanceSheetFromMv, closingEntry, isBalanced, expenseLines,
 } from '../../lib/accounting';
 
-type Tab = 'journal' | 'accounts' | 'trial' | 'income' | 'balance';
+type Tab = 'journal' | 'accounts' | 'trial' | 'income' | 'balance' | 'reconcile';
 
 const TABS: { key: Tab; label: string }[] = [
   { key: 'journal', label: 'اليومية العامة' },
@@ -29,6 +30,7 @@ const TABS: { key: Tab; label: string }[] = [
   { key: 'trial', label: 'ميزان المراجعة' },
   { key: 'income', label: 'قائمة الدخل' },
   { key: 'balance', label: 'الميزانية العمومية' },
+  { key: 'reconcile', label: 'التسوية البنكية' },
 ];
 
 const SOURCE_LABEL: Record<string, string> = {
@@ -357,6 +359,8 @@ export function AccountingPage() {
           </div>
         </div>
       )}
+
+      {tab === 'reconcile' && <ReconcilePanel />}
 
       {tab === 'balance' && (
         <div className="grid-2">
