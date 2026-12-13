@@ -1,16 +1,33 @@
 # Product gaps found during the merge
 
 Things that work but no customer can see, or that the merged app never finished.
-Each one is a product decision, not a port task.
+Each one is a product decision, not a port task. A gap closed by a decision is
+different from a gap nobody got to, and this file says which one it is.
 
-## The activity log is written and never shown
+## The activity log is written and never shown — DECIDED, record-level history
+
 `ns_aud_activity` has rows and every screen that writes an audit entry still
 writes one (a cancelled payroll run, for example). No screen in the app renders
-the log: not settings, not the dashboard, not accounting. So the app records what
-happened and nobody can read it.
+the log.
 
-The question it raises: should there be an activity screen at all, or do those
-entries belong inside each record's own history (this invoice's changes, this
-employee's changes)? A company-wide log answers "who touched this", but it also
-hands every manager a feed of everything everyone did, which is a different
-promise than a history tab on a record. Decide before building either one.
+**Decision (owner, 14 Dec 2026):** build the record-level history, not a
+company-wide feed.
+
+The question a business actually asks is «who touched this invoice», and that is
+answered where the invoice is. A company-wide feed is a different product: it
+hands every manager a running list of everything everyone did, it needs a
+permission model of its own that nobody has designed, and in something sold to
+other companies it is the feature that gets you asked who can see whom. If it is
+ever wanted it arrives as its own screen with its own permission, not as a
+default that came free with an audit table.
+
+**Audience rule for the tab:** a record's history is visible to whoever can see
+the record, and no wider. That means the query filters by the record's own id and
+inherits the record's scope; it does not read the log by company.
+
+**Deliberate non-goal:** a company-wide activity feed. Reason as above. It is not
+a backlog item and should not be picked up without a new decision.
+
+**What is built:** `backend.ts` loads `ns_aud_activity` (200 rows, newest first)
+and the collection has its Arabic label; nothing renders it yet. The tab itself is
+the remaining work.
