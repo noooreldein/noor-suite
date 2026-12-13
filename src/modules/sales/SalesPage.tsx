@@ -95,7 +95,9 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
       <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #4f46e5;padding-bottom:14px">
         <div>
           <h1 style="margin:0">${st?.companyName ?? ''}</h1>
-          ${st?.etax?.issuer?.id ? `<div class="muted">الرقم الضريبي: ${st.etax.issuer.id}</div>` : ''}
+          ${(() => { const id = st?.etax?.issuer?.id ?? (st as any)?.taxId ?? ''; return id
+            ? `<div class="muted">الرقم الضريبي: ${id}</div>`
+            : `<div class="muted" style="color:#b45309">الرقم الضريبي: غير مُسجَّل — أضفه من الإعدادات، فاتورة ضريبية بلا رقم ضريبي للبائع مش مستند سليم</div>`; })()}
         </div>
         <div style="text-align:left">
           <div style="font-size: var(--t-xl);font-weight:800;color:#4f46e5">${kind === 'sale' ? 'فاتورة مبيعات' : 'فاتورة مشتريات'}</div>
@@ -104,16 +106,16 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
         </div>
       </div>
       <table style="margin-top:16px;border:none"><tr>
-        <td style="border:none;padding:4px 0"><b>${kind === 'sale' ? 'العميل' : 'المورد'}:</b> ${partnerName(data, inv.partnerId)}${partner ? `<div class="muted">${[partner.taxId ? `الرقم الضريبي: ${partner.taxId}` : '', partner.address ?? ''].filter(Boolean).join(' — ')}</div>` : ''}</td>
+        <td style="border:none;padding:4px 0"><b>${kind === 'sale' ? 'العميل' : 'المورد'}:</b> ${partnerName(data, inv.partnerId)}${partner ? `<div class="muted">${[partner.taxId ? `الرقم الضريبي: ${partner.taxId}` : 'الرقم الضريبي: غير مُسجَّل', partner.address ?? ''].filter(Boolean).join(' — ')}</div>` : ''}</td>
         <td style="border:none;padding:4px 0;text-align:left"><b>الحالة:</b> <span style="color:${inv.status === 'paid' ? '#059669' : '#dc2626'};font-weight:700">${inv.status === 'paid' ? 'مدفوعة ✓' : 'غير مدفوعة'}</span></td>
       </tr></table>
-      <table><thead><tr><th>م</th><th>الصنف</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th></tr></thead>
+      <table><thead><tr><th>م</th><th>الصنف</th><th>الكمية</th><th>سعر الوحدة (شامل الضريبة)</th><th>الإجمالي (شامل الضريبة)</th></tr></thead>
       <tbody>${inv.items.map((it: any, i: number) => `<tr><td>${i + 1}</td><td>${it.name}</td><td>${it.qty}</td><td>${money(it.price)}</td><td>${money(it.qty * it.price)}</td></tr>`).join('')}</tbody></table>
       <div style="display:flex;justify-content:flex-end;margin-top:16px">
         <table style="width:280px;border:none">
-          <tr><td style="border:none;padding:4px 0">الإجمالي قبل الضريبة</td><td style="border:none;padding:4px 0;text-align:left" class="mono">${money(fig.net)}</td></tr>
-          <tr><td style="border:none;padding:4px 0">ضريبة (${st?.vatRate ?? 0}%)</td><td style="border:none;padding:4px 0;text-align:left" class="mono">${money(fig.vat)}</td></tr>
-          <tr style="font-weight:800;font-size: var(--t-md)"><td style="border:none;border-top:2px solid #4f46e5;padding:8px 0;color:#4f46e5">الإجمالي المستحق</td><td style="border:none;border-top:2px solid #4f46e5;padding:8px 0;text-align:left" class="mono">${money(fig.total)} ${st?.currency ?? ''}</td></tr>
+          <tr><td style="border:none;padding:4px 0">الإجمالي قبل الضريبة (${st?.currency ?? ''})</td><td style="border:none;padding:4px 0;text-align:left" class="mono">${money(fig.net)}</td></tr>
+          <tr><td style="border:none;padding:4px 0">ضريبة (${st?.vatRate ?? 0}%) (${st?.currency ?? ''})</td><td style="border:none;padding:4px 0;text-align:left" class="mono">${money(fig.vat)}</td></tr>
+          <tr style="font-weight:800;font-size: var(--t-md)"><td style="border:none;border-top:2px solid #4f46e5;padding:8px 0;color:#4f46e5">${inv.status === 'paid' ? 'الإجمالي' : 'الإجمالي المستحق'}</td><td style="border:none;border-top:2px solid #4f46e5;padding:8px 0;text-align:left" class="mono">${money(fig.total)}</td></tr>
         </table>
       </div>
       <div style="display:flex;justify-content:space-between;margin-top:48px">

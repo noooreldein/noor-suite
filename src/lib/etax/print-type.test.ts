@@ -8,6 +8,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { INVOICE_STYLES, PRINT_TYPE_FLOOR_PX } from './print';
+import { PRINT_STYLES } from '../../lib/print';
 
 const sizes = [...INVOICE_STYLES.matchAll(/font-size:\s*([\d.]+)px/g)].map(m => Number(m[1]));
 
@@ -19,6 +20,13 @@ describe('the printed invoice type floor', () => {
   it('sets nothing below the floor', () => {
     const under = sizes.filter(s => s < PRINT_TYPE_FLOOR_PX);
     expect(under, `sizes under ${PRINT_TYPE_FLOOR_PX}px: ${under.join(', ')}`).toEqual([]);
+  });
+
+  it('holds the same floor in the plain print documents, not only the tax invoice', () => {
+    const plain = [...PRINT_STYLES.matchAll(/font-size:\s*([\d.]+)px/g)].map(m => Number(m[1]));
+    expect(plain.length).toBeGreaterThan(2);
+    const under = plain.filter(s => s < PRINT_TYPE_FLOOR_PX);
+    expect(under, `plain print sizes under ${PRINT_TYPE_FLOOR_PX}px: ${under.join(', ')}`).toEqual([]);
   });
 
   it('states the floor in points, so the number means something on paper', () => {
