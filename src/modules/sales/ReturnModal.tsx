@@ -1,6 +1,7 @@
 /** Sales return flow — restock items, log moves, negative invoice. */
 import { useMemo, useState } from 'react';
 import { useStore } from '../../store/AppStore';
+import { nextInvoiceNo } from '../../lib/invoiceNumber';
 import { Modal } from '../../components/ui/Modal';
 import { Button } from '../../components/ui/Button';
 import { money, num } from '../../lib/format';
@@ -37,6 +38,7 @@ export function ReturnModal({ invoiceId, onClose }: { invoiceId: string; onClose
     if (cashBlocked(jl)) return;
     const done = runOperation(() => {
       const retId = add('invoices', {
+      no: nextInvoiceNo(data.invoices, 'return', new Date().getFullYear()),
       kind: 'return', originalId: invoiceId, partnerId: inv.partnerId, date: today(),
       items: picked.map((l: any) => ({ productId: l.productId, name: l.name, qty: l.q, price: l.price })),
       total: -total, status: 'returned', note: reason || 'مرتجع مبيعات',

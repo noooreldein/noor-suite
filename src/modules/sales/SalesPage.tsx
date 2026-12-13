@@ -84,7 +84,7 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
         </div>
         <div style="text-align:left">
           <div style="font-size: var(--t-xl);font-weight:800;color:#4f46e5">${kind === 'sale' ? 'فاتورة مبيعات' : 'فاتورة مشتريات'}</div>
-          <div class="mono muted" style="font-size: var(--t-xs)">${inv.no ?? `${kind === 'sale' ? 'INV' : 'PUR'}-${new Date(inv.date).getFullYear()}-${shortId(inv.id)}`}</div>
+          <div class="mono muted" style="font-size: var(--t-xs)">${inv.no ?? 'بدون رقم'}</div>
           <div class="muted">${fmtDate(inv.date)}</div>
         </div>
       </div>

@@ -10,6 +10,7 @@ import { branchDeltas } from '../lib/branches';
 import { cashIssue, type Acct, type JLine, type Journal } from '../lib/accounting';
 import { uid } from '../lib/id';
 import { Collection, Settings } from '../types/core';
+import { backfillNumbers } from '../lib/invoiceNumber';
 
 export interface Toast { id: string; msg: string; kind: 'ok' | 'err' }
 
@@ -55,7 +56,12 @@ const Ctx = createContext<StoreCtx>(null as any);
 export function AppStoreProvider({ children, seedFn }: { children: React.ReactNode; seedFn: () => db.DBData }) {
   const [data, setData] = useState<db.DBData>(() => {
     const loaded = db.load();
-    return loaded.settings ? loaded : db.empty();
+    const base = loaded.settings ? loaded : db.empty();
+    // Rows created before invoice numbers existed get one here, once, and keep it.
+    // A number derived at print time would change with the row and never match the
+    // statement the customer quotes it from.
+    const numbered = backfillNumbers(base.invoices ?? []);
+    return numbered.changed ? { ...base, invoices: numbered.invoices } : base;
   });
   const [cloud, setCloud] = useState(false);
   const [branch, setBranchState] = useState<string>(() => localStorage.getItem('ns_branch') || 'main');

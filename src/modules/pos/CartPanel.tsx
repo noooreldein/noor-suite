@@ -2,6 +2,7 @@ import { bstock, stockAfter } from '../../lib/branches';
 /** POS cart + checkout flow — multi-payment, shift-bound, stock-move logged. */
 import { useMemo, useState } from 'react';
 import { useStore } from '../../store/AppStore';
+import { nextInvoiceNo } from '../../lib/invoiceNumber';
 import { Button } from '../../components/ui/Button';
 import { Modal } from '../../components/ui/Modal';
 import { total as calcTotal } from '../../lib/money';
@@ -70,6 +71,7 @@ export function CartPanel({ cart, setQty, setUnit, clear, shiftOpen, shiftId }: 
     if (cashBlocked(jl)) return;
     const done = runOperation(() => {
       const invId = add('invoices', {
+      no: nextInvoiceNo(data.invoices, 'sale', new Date().getFullYear()),
       kind: 'sale' as const,
       partnerId: partnerId || data.partners.find(p => p.type === 'customer')?.id || '',
       date: today(),

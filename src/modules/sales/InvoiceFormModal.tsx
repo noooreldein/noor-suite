@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useStore } from '../../store/AppStore';
+import { nextInvoiceNo } from '../../lib/invoiceNumber';
 import { Modal } from '../../components/ui/Modal';
 import { Button } from '../../components/ui/Button';
 import { money, num } from '../../lib/format';
@@ -62,6 +63,7 @@ export function InvoiceFormModal({ kind, onClose }: { kind: 'sale' | 'purchase';
     if (cashBlocked(jl)) return;
     const done = runOperation(() => {
       const invId = add('invoices', {
+      no: nextInvoiceNo(data.invoices, kind, Number(String(date).slice(0, 4)) || new Date().getFullYear()),
       kind, partnerId, date, status, branchId: kind === 'sale' ? branch : undefined,
       // a sale on credit falls due 14 days after issue unless the customer has
       // their own terms (the aging report counts from this date)
