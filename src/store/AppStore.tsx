@@ -304,7 +304,14 @@ export function AppStoreProvider({ children, seedFn }: { children: React.ReactNo
     return true;
   }, [data.accounts, data.journals, toast]);
 
-  const reseed = useCallback(() => { setData(db.reset()); const fresh = seedFn(); setData(db.normalize(fresh)); }, [seedFn]);
+  const reseed = useCallback(() => {
+    setData(db.reset());
+    const fresh = db.normalize(seedFn());
+    // the seed builds rows directly, so it bypasses the load-time numbering pass: a
+    // seeded invoice would print its row id instead of a series number
+    const numbered = backfillNumbers(fresh.invoices ?? []);
+    setData(numbered.changed ? { ...fresh, invoices: numbered.invoices } : fresh);
+  }, [seedFn]);
 
   const exportAll = useCallback(() => JSON.stringify(data, null, 2), [data]);
 
