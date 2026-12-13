@@ -36,24 +36,40 @@ code() { $PSQL -c "$AS select public.ns_ai_budget_take('$1', $2)::text" | python
 fails=0
 check() { if [ "$1" -eq 0 ]; then echo "PASS  $2"; else echo "FAIL  $2"; fails=$((fails + 1)); fi; }
 
-[ "$(take $A 2)" = "True" ]; check $? "first call of the day is allowed"
-[ "$(take $A 2)" = "True" ]; check $? "second call is allowed"
-[ "$(code $A 2)" = "budget_exhausted" ]; check $? "the third is refused with budget_exhausted"
-[ "$(take $B 2)" = "True" ]; check $? "another company has its own budget"
+# a failing check records a failure and moves on: a gate that exits before
+# printing its summary reports success with fewer lines
+if [ "$(take $A 2)" = "True" ]; then check 0 "first call of the day is allowed"; else check 1 "first call of the day is allowed"; fi
+# a failing check records a failure and moves on: a gate that exits before
+# printing its summary reports success with fewer lines
+if [ "$(take $A 2)" = "True" ]; then check 0 "second call is allowed"; else check 1 "second call is allowed"; fi
+# a failing check records a failure and moves on: a gate that exits before
+# printing its summary reports success with fewer lines
+if [ "$(code $A 2)" = "budget_exhausted" ]; then check 0 "the third is refused with budget_exhausted"; else check 1 "the third is refused with budget_exhausted"; fi
+# a failing check records a failure and moves on: a gate that exits before
+# printing its summary reports success with fewer lines
+if [ "$(take $B 2)" = "True" ]; then check 0 "another company has its own budget"; else check 1 "another company has its own budget"; fi
 
 # durability: the count is a row, not process state, so a fresh connection sees it
 COUNT=$($PSQL -c "select calls from public.ns_ai_usage where org_id='$A'")
-[ "$COUNT" = "2" ]; check $? "the day's count is stored, so a restart does not reset it"
-[ "$(code $A 2)" = "budget_exhausted" ]; check $? "and a fresh session is still refused"
+# a failing check records a failure and moves on: a gate that exits before
+# printing its summary reports success with fewer lines
+if [ "$COUNT" = "2" ]; then check 0 "the day's count is stored, so a restart does not reset it"; else check 1 "the day's count is stored, so a restart does not reset it"; fi
+# a failing check records a failure and moves on: a gate that exits before
+# printing its summary reports success with fewer lines
+if [ "$(code $A 2)" = "budget_exhausted" ]; then check 0 "and a fresh session is still refused"; else check 1 "and a fresh session is still refused"; fi
 
 # a cap of 0 is no cap, which is what a local model wants
-[ "$(take $A 0)" = "True" ]; check $? "no cap configured means the call is allowed"
+# a failing check records a failure and moves on: a gate that exits before
+# printing its summary reports success with fewer lines
+if [ "$(take $A 0)" = "True" ]; then check 0 "no cap configured means the call is allowed"; else check 1 "no cap configured means the call is allowed"; fi
 
 # a caller cannot spend another company's budget: a user who is not a member of $B
 OTHER=00000000-0000-0000-0000-000000000002
 $PSQL >/dev/null -c "INSERT INTO auth.users (id, email) VALUES ('$OTHER','x@y.z') ON CONFLICT DO NOTHING"
 CODE=$(psql -q -v ON_ERROR_STOP=1 -At -d $DB -c "select set_config('request.jwt.claim.sub', '$OTHER', false); select public.ns_ai_budget_take('$B', 5)::text" | tail -1 | python3 -c "import json,sys;print(json.load(sys.stdin).get('code',''))")
-[ "$CODE" = "not_a_member" ]; check $? "a caller outside the company cannot spend its budget"
+# a failing check records a failure and moves on: a gate that exits before
+# printing its summary reports success with fewer lines
+if [ "$CODE" = "not_a_member" ]; then check 0 "a caller outside the company cannot spend its budget"; else check 1 "a caller outside the company cannot spend its budget"; fi
 
 echo
 if [ "$fails" -ne 0 ]; then echo "$fails check(s) failed"; exit 1; fi

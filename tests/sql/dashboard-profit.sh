@@ -69,12 +69,22 @@ check() { if [ "$1" -eq 0 ]; then echo "PASS  $2"; else echo "FAIL  $2"; fails=$
 FIG=$($PSQL -c "$AS select public.ns_dashboard_figures(6)::text")
 num() { printf '%s' "$FIG" | python3 -c "import json,sys;d=json.load(sys.stdin);print(('%.2f'%float(d.get('$1') or 0)))"; }
 
-[ "$(num net_profit)" = "-600.00" ]; check $? "net profit is the ledger's: 1000 − (400 + 1200) = −600, salaries included"
-[ "$(num ledger_expenses)" = "1600.00" ]; check $? "the card can be rebuilt: ledger expenses are exposed beside the profit"
-[ "$(num revenue)" = "1000.00" ]; check $? "the invoice revenue is still there and unchanged"
-[ "$(num spend)" = "400.00" ]; check $? "the invoice spend is still there and unchanged"
+# a failing check records a failure and moves on: a gate that exits before
+# printing its summary reports success with fewer lines
+if [ "$(num net_profit)" = "-600.00" ]; then check 0 "net profit is the ledger's: 1000 − (400 + 1200) = −600, salaries included"; else check 1 "net profit is the ledger's: 1000 − (400 + 1200) = −600, salaries included"; fi
+# a failing check records a failure and moves on: a gate that exits before
+# printing its summary reports success with fewer lines
+if [ "$(num ledger_expenses)" = "1600.00" ]; then check 0 "the card can be rebuilt: ledger expenses are exposed beside the profit"; else check 1 "the card can be rebuilt: ledger expenses are exposed beside the profit"; fi
+# a failing check records a failure and moves on: a gate that exits before
+# printing its summary reports success with fewer lines
+if [ "$(num revenue)" = "1000.00" ]; then check 0 "the invoice revenue is still there and unchanged"; else check 1 "the invoice revenue is still there and unchanged"; fi
+# a failing check records a failure and moves on: a gate that exits before
+# printing its summary reports success with fewer lines
+if [ "$(num spend)" = "400.00" ]; then check 0 "the invoice spend is still there and unchanged"; else check 1 "the invoice spend is still there and unchanged"; fi
 # the regression itself: if profit is ever sales minus purchases again, this fails
-[ "$(num net_profit)" != "600.00" ]; check $? "profit is not sales minus purchases (that read 600 and hid the salaries)"
+# a failing check records a failure and moves on: a gate that exits before
+# printing its summary reports success with fewer lines
+if [ "$(num net_profit)" != "600.00" ]; then check 0 "profit is not sales minus purchases (that read 600 and hid the salaries)"; else check 1 "profit is not sales minus purchases (that read 600 and hid the salaries)"; fi
 
 # and the two paths must agree: sum the trial balance the way the accounting page does
 TB=$($PSQL -c "$AS select public.ns_trial_balance(null,null)::text")
@@ -84,12 +94,16 @@ tb=json.load(sys.stdin); rows={r['code']:(float(r['debit']),float(r['credit'])) 
 rev=(0+rows.get('4100',(0,0))[1]-rows.get('4100',(0,0))[0])
 exp=(rows.get('5100',(0,0))[0]-rows.get('5100',(0,0))[1])+(rows.get('5200',(0,0))[0]-rows.get('5200',(0,0))[1])
 print('%.2f'%(rev-exp))")
-[ "$AGREE" = "$(num net_profit)" ]; check $? "the dashboard figure equals the income statement built from the trial balance"
+# a failing check records a failure and moves on: a gate that exits before
+# printing its summary reports success with fewer lines
+if [ "$AGREE" = "$(num net_profit)" ]; then check 0 "the dashboard figure equals the income statement built from the trial balance"; else check 1 "the dashboard figure equals the income statement built from the trial balance"; fi
 
 # the reports page shows the same figure per month, so it must agree with the card
 MONTHLY=$($PSQL -c "$AS select public.ns_net_profit_monthly(6)::text")
 MNET=$(printf '%s' "$MONTHLY" | python3 -c "import json,sys;rows=json.load(sys.stdin);print('%.2f'%float(rows[-1]['net']) if rows else 'none')")
-[ "$MNET" = "-600.00" ]; check $? "the monthly series carries the same net for the same month"
+# a failing check records a failure and moves on: a gate that exits before
+# printing its summary reports success with fewer lines
+if [ "$MNET" = "-600.00" ]; then check 0 "the monthly series carries the same net for the same month"; else check 1 "the monthly series carries the same net for the same month"; fi
 
 echo
 if [ "$fails" -ne 0 ]; then echo "$fails check(s) failed"; exit 1; fi

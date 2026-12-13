@@ -35,21 +35,31 @@ INSERT INTO public.ns_hr_payroll_runs (id, org_id, run_month, total, status) VAL
 UPDATE public.ns_hr_payroll_runs SET status = 'cancelled' WHERE id = 'pr_1';
 SQL
 N=$($PSQL -c "select count(*) from public.ns_aud_activity where ref='pr_1' and kind='payroll'")
-[ "$N" = "1" ]; check $? "cancelling a payroll run writes one history row"
+# a failing check records a failure and moves on: a gate that exits before
+# printing its summary reports success with fewer lines
+if [ "$N" = "1" ]; then check 0 "cancelling a payroll run writes one history row"; else check 1 "cancelling a payroll run writes one history row"; fi
 TXT=$($PSQL -c "select text from public.ns_aud_activity where ref='pr_1' and kind='payroll'")
-[ "$TXT" = "paid → cancelled" ]; check $? "the row says what changed: paid → cancelled"
+# a failing check records a failure and moves on: a gate that exits before
+# printing its summary reports success with fewer lines
+if [ "$TXT" = "paid → cancelled" ]; then check 0 "the row says what changed: paid → cancelled"; else check 1 "the row says what changed: paid → cancelled"; fi
 TOT=$($PSQL -c "select total from public.ns_aud_activity where ref='pr_1' and kind='payroll'")
-[ "$(echo "$TOT" | cut -d. -f1)" = "36500" ]; check $? "the amount travels with the row"
+# a failing check records a failure and moves on: a gate that exits before
+# printing its summary reports success with fewer lines
+if [ "$(echo "$TOT" | cut -d. -f1)" = "36500" ]; then check 0 "the amount travels with the row"; else check 1 "the amount travels with the row"; fi
 
 # a second change is a second row, not an overwrite
 $PSQL -c "UPDATE public.ns_hr_payroll_runs SET status = 'paid' WHERE id = 'pr_1'" >/dev/null
 N2=$($PSQL -c "select count(*) from public.ns_aud_activity where ref='pr_1' and kind='payroll'")
-[ "$N2" = "2" ]; check $? "moving back writes a second row rather than overwriting the first"
+# a failing check records a failure and moves on: a gate that exits before
+# printing its summary reports success with fewer lines
+if [ "$N2" = "2" ]; then check 0 "moving back writes a second row rather than overwriting the first"; else check 1 "moving back writes a second row rather than overwriting the first"; fi
 
 # an update that changes nothing writes nothing
 $PSQL -c "UPDATE public.ns_hr_payroll_runs SET status = 'paid' WHERE id = 'pr_1'" >/dev/null
 N3=$($PSQL -c "select count(*) from public.ns_aud_activity where ref='pr_1' and kind='payroll'")
-[ "$N3" = "2" ]; check $? "an update that changes nothing writes nothing"
+# a failing check records a failure and moves on: a gate that exits before
+# printing its summary reports success with fewer lines
+if [ "$N3" = "2" ]; then check 0 "an update that changes nothing writes nothing"; else check 1 "an update that changes nothing writes nothing"; fi
 
 # a quotation decision is its own kind, so the two never mix
 $PSQL >/dev/null <<SQL
@@ -57,12 +67,16 @@ INSERT INTO public.ns_quotations (org_id, status) VALUES ('$ORG', 'sent');
 UPDATE public.ns_quotations SET status = 'accepted' WHERE org_id = '$ORG';
 SQL
 Q=$($PSQL -c "select count(*) from public.ns_aud_activity where kind='quotation'")
-[ "$Q" = "1" ]; check $? "a quotation decision writes its own row"
+# a failing check records a failure and moves on: a gate that exits before
+# printing its summary reports success with fewer lines
+if [ "$Q" = "1" ]; then check 0 "a quotation decision writes its own row"; else check 1 "a quotation decision writes its own row"; fi
 
 # the read the tab uses: one record's rows, newest first
 ID=$($PSQL -c "select id from public.ns_quotations where org_id='$ORG' limit 1")
 ORDERED=$($PSQL -c "select count(*) from (select at from public.ns_aud_activity where ref='$ID' order by at desc) x")
-[ "$ORDERED" = "1" ]; check $? "the record's own query finds its rows"
+# a failing check records a failure and moves on: a gate that exits before
+# printing its summary reports success with fewer lines
+if [ "$ORDERED" = "1" ]; then check 0 "the record's own query finds its rows"; else check 1 "the record's own query finds its rows"; fi
 
 # a purchase order: the approval is the row a buyer is asked about
 $PSQL >/dev/null <<SQL
@@ -70,7 +84,9 @@ INSERT INTO public.ns_purchase_order_docs (id, org_id, order_no, status, total) 
 UPDATE public.ns_purchase_order_docs SET status = 'approved' WHERE id = 'po_1';
 SQL
 PO=$($PSQL -c "select text from public.ns_aud_activity where ref='po_1' and kind='purchase_order'")
-[ "$PO" = "draft → approved" ]; check $? "a purchase order's approval writes its own row"
+# a failing check records a failure and moves on: a gate that exits before
+# printing its summary reports success with fewer lines
+if [ "$PO" = "draft → approved" ]; then check 0 "a purchase order's approval writes its own row"; else check 1 "a purchase order's approval writes its own row"; fi
 
 # a project: the status a customer asks about when a brief seems stuck
 $PSQL >/dev/null <<SQL
@@ -78,7 +94,9 @@ INSERT INTO public.ns_projects (org_id, name, status) VALUES ('$ORG', 'مشرو�
 UPDATE public.ns_projects SET status = 'analyzing' WHERE org_id = '$ORG';
 SQL
 PJ=$($PSQL -c "select count(*) from public.ns_aud_activity where kind='project' and text='draft → analyzing'")
-[ "$PJ" = "1" ]; check $? "a project moving into analysis writes its own row"
+# a failing check records a failure and moves on: a gate that exits before
+# printing its summary reports success with fewer lines
+if [ "$PJ" = "1" ]; then check 0 "a project moving into analysis writes its own row"; else check 1 "a project moving into analysis writes its own row"; fi
 
 echo
 if [ "$fails" -ne 0 ]; then echo "$fails check(s) failed"; exit 1; fi
