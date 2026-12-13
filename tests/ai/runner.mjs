@@ -68,22 +68,28 @@ function token(sub = 'user-1') {
   return `${h}.${p}.${s}`;
 }
 
+/** A free port, taken by binding one and letting it go. */
+async function freePort() {
+  const s = await listen(() => {});
+  const p = portOf(s);
+  await new Promise(r => s.close(r));
+  return p;
+}
+
 async function startRunner(env) {
+  const port = await freePort();
   const child = spawn(process.execPath, ['deploy/ai-api/server.mjs'], {
-    env: { ...process.env, PORT: '0', JWT_SECRET: SECRET, POSTGREST_URL: `http://127.0.0.1:${portOf(rest)}`, ...env },
+    env: { ...process.env, PORT: String(port), JWT_SECRET: SECRET, POSTGREST_URL: `http://127.0.0.1:${portOf(rest)}`, ...env },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  const port = await new Promise((resolve, reject) => {
-    let out = '';
-    child.stdout.on('data', d => {
-      out += d;
-      const m = out.match(/on :(\d+)/);
-      if (m) resolve(Number(m[1]));
-    });
-    child.stderr.on('data', d => process.stderr.write(d));
-    child.on('exit', code => reject(new Error(`runner exited ${code}`)));
-  });
-  return { child, base: `http://127.0.0.1:${port}` };
+  const base = `http://127.0.0.1:${port}`;
+  // wait for it to answer rather than parsing its banner
+  for (let i = 0; i < 100; i++) {
+    try { const r = await fetch(`${base}/ai/health`); if (r.ok) return { child, base }; } catch {}
+    await new Promise(r => setTimeout(r, 100));
+  }
+  child.kill();
+  throw new Error('runner did not start');
 }
 
 const configured = await startRunner({
