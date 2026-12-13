@@ -1,6 +1,7 @@
 /** Sales & Purchases invoices list (shared, kind-driven). */
 import { useMemo, useState } from 'react';
 import { useStore } from '../../store/AppStore';
+import { fromGross } from '../../lib/vat';
 import { Button } from '../../components/ui/Button';
 import * as backend from '../../lib/backend';
 import { Badge } from '../../components/ui/Badge';
@@ -16,6 +17,22 @@ import { fmtDate } from '../../lib/dates';
 import { InvoiceFormModal } from './InvoiceFormModal';
 import { ReturnModal } from './ReturnModal';
 import { CollectModal } from './CollectModal';
+
+/** The three figures a printed invoice shows, taken from the document itself.
+ *
+ * The paper used to compute VAT on top of the invoice total while the record treated
+ * that total as what the customer paid, so a 64,000 invoice printed 72,960 due. The
+ * document's own subtotal and VAT are the source now; only a row written before the
+ * columns existed falls back to splitting its total.
+ */
+function figuresOf(inv: any, rate: number): { net: number; vat: number; total: number; legacy: boolean } {
+  const total = Number(inv.total) || 0;
+  if (inv.subtotal != null && inv.vat != null && Math.abs(Number(inv.subtotal) + Number(inv.vat) - total) < 0.005) {
+    return { net: Number(inv.subtotal), vat: Number(inv.vat), total, legacy: false };
+  }
+  const split = fromGross(total, rate);
+  return { ...split, legacy: true };
+}
 
 export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
   const { data, update, add, toast, appendMany } = useStore();
@@ -49,8 +66,7 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
     const inv = data.invoices.find(i => i.id === id)!;
     const st = data.settings;
     const p = data.partners.find(x => x.id === inv.partnerId);
-    const sub = inv.items.reduce((s: number, it: any) => s + it.qty * it.price, 0);
-    const vat = Math.round(sub * (st?.vatRate ?? 0)) / 100;
+    const fig = figuresOf(inv, st?.vatRate ?? 0);
     const partner = (data.partners ?? []).find((x: any) => x.id === inv.partnerId);
     const lines = [
       `*${st?.companyName ?? ''}*`,
@@ -59,9 +75,9 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
       '',
       ...inv.items.map((it: any) => `- ${it.name} × ${it.qty} = ${num(it.qty * it.price)}`),
       '',
-      `الإجمالي قبل الضريبة: ${money(sub)}`,
-      `الضريبة (${st?.vatRate ?? 0}%): ${money(vat)}`,
-      `*الإجمالي: ${money(sub + vat)} ${st?.currency ?? ''}*`,
+      `الإجمالي قبل الضريبة: ${money(fig.net)}`,
+      `الضريبة (${st?.vatRate ?? 0}%): ${money(fig.vat)}`,
+      `*الإجمالي: ${money(fig.total)} ${st?.currency ?? ''}*`,
       inv.status === 'unpaid' ? '\nالحالة: غير مدفوعة — برجاء السداد' : '\nالحالة: مدفوعة ✓',
     ].join('\n');
     const url = p?.phone
@@ -73,8 +89,7 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
   const doPrint = (id: string) => {
     const inv = data.invoices.find(i => i.id === id)!;
     const st = data.settings;
-    const sub = inv.items.reduce((s: number, it: any) => s + it.qty * it.price, 0);
-    const vat = Math.round(sub * (st?.vatRate ?? 0)) / 100;
+    const fig = figuresOf(inv, st?.vatRate ?? 0);
     const partner = (data.partners ?? []).find((x: any) => x.id === inv.partnerId);
     printHTML('فاتورة', `
       <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #4f46e5;padding-bottom:14px">
@@ -96,9 +111,9 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
       <tbody>${inv.items.map((it: any, i: number) => `<tr><td>${i + 1}</td><td>${it.name}</td><td>${it.qty}</td><td>${money(it.price)}</td><td>${money(it.qty * it.price)}</td></tr>`).join('')}</tbody></table>
       <div style="display:flex;justify-content:flex-end;margin-top:16px">
         <table style="width:280px;border:none">
-          <tr><td style="border:none;padding:4px 0">الإجمالي قبل الضريبة</td><td style="border:none;padding:4px 0;text-align:left" class="mono">${money(sub)}</td></tr>
-          <tr><td style="border:none;padding:4px 0">ضريبة (${st?.vatRate ?? 0}%)</td><td style="border:none;padding:4px 0;text-align:left" class="mono">${money(vat)}</td></tr>
-          <tr style="font-weight:800;font-size: var(--t-md)"><td style="border:none;border-top:2px solid #4f46e5;padding:8px 0;color:#4f46e5">الإجمالي المستحق</td><td style="border:none;border-top:2px solid #4f46e5;padding:8px 0;text-align:left" class="mono">${money(sub + vat)} ${st?.currency ?? ''}</td></tr>
+          <tr><td style="border:none;padding:4px 0">الإجمالي قبل الضريبة</td><td style="border:none;padding:4px 0;text-align:left" class="mono">${money(fig.net)}</td></tr>
+          <tr><td style="border:none;padding:4px 0">ضريبة (${st?.vatRate ?? 0}%)</td><td style="border:none;padding:4px 0;text-align:left" class="mono">${money(fig.vat)}</td></tr>
+          <tr style="font-weight:800;font-size: var(--t-md)"><td style="border:none;border-top:2px solid #4f46e5;padding:8px 0;color:#4f46e5">الإجمالي المستحق</td><td style="border:none;border-top:2px solid #4f46e5;padding:8px 0;text-align:left" class="mono">${money(fig.total)} ${st?.currency ?? ''}</td></tr>
         </table>
       </div>
       <div style="display:flex;justify-content:space-between;margin-top:48px">

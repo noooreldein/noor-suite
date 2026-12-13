@@ -94,3 +94,20 @@ export function vatPositionSentence(v: { output: number; input: number; due: num
   if (v.due < -CENT) return { text: `رصيد دائن مرحّل ${Math.abs(v.due).toFixed(2)} — يترحّل للفترة القادمة`, tone: 'carry' };
   return { text: 'الرصيد صفر', tone: 'nil' };
 }
+
+/** A return reverses both sides: the net comes back out of revenue, the VAT comes back
+ *  out of what the company owes the authority, and the customer is refunded or credited
+ *  with the gross. Amounts are positive here; the caller decides the document's sign. */
+export function returnVatLines(doc: { net: number; vat: number; cashRefunded: boolean; cogs?: number }): JLine[] {
+  const lines: JLine[] = [
+    { code: CODES.SALES, debit: doc.net, credit: 0 },
+    ...(doc.vat > CENT ? [{ code: CODES.OUTPUT_VAT, debit: doc.vat, credit: 0 }] : []),
+    { code: doc.cashRefunded ? CODES.CASH : CODES.RECEIVABLE, debit: 0, credit: doc.net + doc.vat },
+  ];
+  const cogs = Number(doc.cogs) || 0;
+  if (cogs > CENT) {
+    lines.push({ code: CODES.INVENTORY, debit: cogs, credit: 0 });
+    lines.push({ code: CODES.COGS, debit: 0, credit: cogs });
+  }
+  return lines;
+}

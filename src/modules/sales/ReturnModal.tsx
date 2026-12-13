@@ -6,7 +6,7 @@ import { Modal } from '../../components/ui/Modal';
 import { Button } from '../../components/ui/Button';
 import { money, num } from '../../lib/format';
 import { today } from '../../lib/dates';
-import { returnLines } from '../../lib/accounting';
+import { returnVatLines, fromGross } from '../../lib/vat';
 import { stockAfter, MAIN_BRANCH } from '../../lib/branches';
 import { lineBaseQty } from '../../lib/units';
 
@@ -34,14 +34,17 @@ export function ReturnModal({ invoiceId, onClose }: { invoiceId: string; onClose
       const prod = data.products.find((x: any) => x.id === l.productId);
       return sum + lineBaseQty({ qty: l.q, factor: l.factor }) * (prod?.cost ?? 0);
     }, 0);
-    const jl = returnLines(total, false, cogs);
+    // a return reverses both sides: the net comes out of revenue, the VAT out of what is
+    // owed to the authority, and the customer is credited with the gross
+    const split = fromGross(total, Number(data.settings?.vatRate ?? 0));
+    const jl = returnVatLines({ net: split.net, vat: split.vat, cashRefunded: false, cogs });
     if (cashBlocked(jl)) return;
     const done = runOperation(() => {
       const retId = add('invoices', {
       no: nextInvoiceNo(data.invoices, 'return', new Date().getFullYear()),
       kind: 'return', originalId: invoiceId, partnerId: inv.partnerId, date: today(),
       items: picked.map((l: any) => ({ productId: l.productId, name: l.name, qty: l.q, price: l.price })),
-      total: -total, status: 'returned', note: reason || 'مرتجع مبيعات',
+      subtotal: -split.net, vat: -split.vat, total: -split.total, status: 'returned', note: reason || 'مرتجع مبيعات',
     });
     picked.forEach((l: any) => {
       const p = data.products.find((x: any) => x.id === l.productId);

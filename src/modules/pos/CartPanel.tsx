@@ -8,7 +8,7 @@ import { Modal } from '../../components/ui/Modal';
 import { total as calcTotal } from '../../lib/money';
 import { money, num } from '../../lib/format';
 import { today } from '../../lib/dates';
-import { saleLines } from '../../lib/accounting';
+import { saleVatLines, fromGross } from '../../lib/vat';
 import { dueDateFor } from '../../lib/receivables';
 import { packOf, factorOf, priceOf, unitLabel, baseUnitName, toBaseQty, maxSellable } from '../../lib/units';
 import type { UnitKey } from '../../lib/units';
@@ -67,7 +67,8 @@ export function CartPanel({ cart, setQty, setUnit, clear, shiftOpen, shiftId }: 
       const p = data.products.find(x => x.id === l.pid);
       return sum + toBaseQty(l.qty, l.factor) * (p?.cost ?? 0);
     }, 0);
-    const jl = saleLines(net, Math.min(paidNow, net), method, cogs);
+    const split = fromGross(net, Number(data.settings?.vatRate ?? 0));
+    const jl = saleVatLines({ net: split.net, vat: split.vat, collected: Math.min(paidNow, split.total), method, cogs });
     if (cashBlocked(jl)) return;
     const done = runOperation(() => {
       const invId = add('invoices', {
@@ -76,7 +77,9 @@ export function CartPanel({ cart, setQty, setUnit, clear, shiftOpen, shiftId }: 
       partnerId: partnerId || data.partners.find(p => p.type === 'customer')?.id || '',
       date: today(),
       items,
-      total: net,
+      subtotal: split.net,
+      vat: split.vat,
+      total: split.total,
       status,
       dueDate: dueDateFor(today(), Number(data.partners.find((p: any) => p.id === (partnerId || ''))?.paymentTerms ?? 14)),
       paymentMethod: method,

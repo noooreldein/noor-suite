@@ -5,7 +5,7 @@ import { Modal } from '../../components/ui/Modal';
 import { Button } from '../../components/ui/Button';
 import { money, num } from '../../lib/format';
 import { today } from '../../lib/dates';
-import { saleLines, purchaseLines } from '../../lib/accounting';
+import { saleVatLines, purchaseVatLines, fromGross } from '../../lib/vat';
 import { total as calcTotal } from '../../lib/money';
 import { bstock, stockAfter } from '../../lib/branches';
 import { dueDateFor } from '../../lib/receivables';
@@ -58,9 +58,13 @@ export function InvoiceFormModal({ kind, onClose }: { kind: 'sale' | 'purchase';
           return sum + r.baseQty * (prod?.cost ?? 0);
         }, 0)
       : 0;
+    // The document carries net and VAT apart, and its total is net + VAT and nothing
+    // else. The price typed on the line is what the customer pays, so the split comes
+    // out of the gross at the company's own rate.
+    const money = fromGross(total, Number(data.settings?.vatRate ?? 0));
     const jl = kind === 'sale'
-      ? saleLines(total, status === 'paid' ? total : 0, status === 'paid' ? 'cash' : 'credit', cogs)
-      : purchaseLines(total, status === 'paid' ? total : 0);
+      ? saleVatLines({ net: money.net, vat: money.vat, collected: status === 'paid' ? money.total : 0, method: status === 'paid' ? 'cash' : 'credit', cogs })
+      : purchaseVatLines({ net: money.net, vat: money.vat, paid: status === 'paid' ? money.total : 0 });
     if (cashBlocked(jl)) return;
     const done = runOperation(() => {
       const invId = add('invoices', {
@@ -73,7 +77,9 @@ export function InvoiceFormModal({ kind, onClose }: { kind: 'sale' | 'purchase';
         productId: r.productId, name: r.name, qty: r.qty, price: r.price,
         unit: r.unitName, factor: r.factor, baseQty: r.baseQty,
       })),
-      total,
+      subtotal: money.net,
+      vat: money.vat,
+      total: money.total,
     });
     if (kind === 'sale') {
       resolved.forEach(r => {

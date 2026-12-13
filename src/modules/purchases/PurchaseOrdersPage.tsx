@@ -12,7 +12,7 @@ import { Table } from '../../components/ui/Table';
 import { money, num } from '../../lib/format';
 import { PurchaseOrder } from '../../types/entities';
 
-import { purchaseLines } from '../../lib/accounting';
+import { purchaseVatLines, fromGross } from '../../lib/vat';
 import { poLimitOf, poStatusFor, PO_APPROVAL_STATUS, PO_APPROVER_ROLES } from '../../lib/purchases';
 import { packOf, factorOf, unitLabel, toBaseQty, baseUnitName } from '../../lib/units';
 import type { UnitKey } from '../../lib/units';
@@ -67,7 +67,9 @@ export function PurchaseOrdersPage() {
   const orders = [...data.purchaseOrders].sort((a, b) => (a.date < b.date ? 1 : -1));
 
   const receive = (po: any) => {
-    if (cashBlocked(purchaseLines(po.total, 0))) return;
+    const money = fromGross(Number(po.total) || 0, Number(data.settings?.vatRate ?? 0));
+    const jl = purchaseVatLines({ net: money.net, vat: money.vat, paid: 0 });
+    if (cashBlocked(jl)) return;
     const done = runOperation(() => {
       const rcvId = add('invoices', {
       kind: 'purchase', partnerId: po.supplierId, date: today(),
@@ -75,7 +77,7 @@ export function PurchaseOrdersPage() {
         productId: i.productId, name: i.name, qty: i.qty, price: i.cost,
         unit: i.unit, factor: i.factor, baseQty: toBaseQty(i.qty, Number(i.factor) || 1),
       })),
-      total: po.total, status: 'unpaid', note: `أمر شراء #${po.number}`,
+      subtotal: money.net, vat: money.vat, total: money.total, status: 'unpaid', note: `أمر شراء #${po.number}`,
     });
     po.items.forEach((it: any) => {
       const prod = data.products.find(p => p.id === it.productId);
@@ -83,7 +85,7 @@ export function PurchaseOrdersPage() {
       if (prod) update('products', it.productId, stockAfter(prod, branch, into));
       add('stockMoves', { type: 'purchase', productId: it.productId, name: it.name, delta: into, ref: rcvId });
     });
-    add('journals', { date: today(), note: `استلام أمر شراء #${po.number}`, ref: rcvId, source: 'purchase', lines: purchaseLines(po.total, 0) });
+    add('journals', { date: today(), note: `استلام أمر شراء #${po.number}`, ref: rcvId, source: 'purchase', lines: jl });
     update('purchaseOrders', po.id, { status: 'received' });
     });
     done.then(r => { if (r.status === 'applied') toast(`تم استلام أمر الشراء #${po.number} — المخزون اتحدث ✓`); });

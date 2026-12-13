@@ -3,6 +3,7 @@ import * as db from '../lib/db';
 import { addDays, today } from '../lib/dates';
 import { CODES, openingLines, purchaseLines, saleLines } from '../lib/accounting';
 import { backfillNumbers } from '../lib/invoiceNumber';
+import { fromGross } from '../lib/vat';
 
 export function seed(): db.DBData {
   const d = db.empty();
@@ -110,6 +111,15 @@ export function seed(): db.DBData {
   // Every invoice carries a number from the same series the app assigns, so the
   // printed paper and the record show the same thing and no two rows share one.
   d.invoices = backfillNumbers(d.invoices as any[]).invoices;
+
+  // and every invoice carries its net and its VAT, because a document whose three
+  // figures do not add up is now refused by the database. The line price is what the
+  // customer pays, so the split comes out of the gross at the company's rate.
+  const vatRate = Number(d.settings?.vatRate ?? 0);
+  d.invoices = (d.invoices as any[]).map(inv => {
+    const split = fromGross(Number(inv.total) || 0, vatRate);
+    return { ...inv, subtotal: split.net, vat: split.vat, total: split.total };
+  });
 
   // ---- the books behind the data above -------------------------------------
   // A demo whose numbers cannot be true teaches the wrong thing. This seed used to

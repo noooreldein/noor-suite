@@ -50,14 +50,14 @@ INSERT INTO public.ns_op_branches (id, org_id, user_id, name) VALUES ('$BR', '$O
 
 -- a real partner and a real branch are accepted
 SELECT public.ns_invoice_save(
-  jsonb_build_object('id','inv_invref_ok','kind','sale','partnerId','$PAR','branchId','$BR','total',10,'status','paid'),
+  jsonb_build_object('id','inv_invref_ok','kind','sale','partnerId','$PAR','branchId','$BR','subtotal',10,'vat',0,'total',10,'status','paid'),
   '$USR', '$ORG');
 SELECT 'valid_rows=' || (SELECT count(*) FROM public.ns_invoice_docs WHERE id = 'inv_invref_ok');
 
 -- a partner that does not exist is refused, with the sentence the form shows
 DO \$\$
 BEGIN
-  PERFORM public.ns_invoice_save(jsonb_build_object('id','inv_invref_badp','kind','sale','partnerId','no_such_partner','branchId','$BR','total',10), '$USR', '$ORG');
+  PERFORM public.ns_invoice_save(jsonb_build_object('id','inv_invref_badp','kind','sale','partnerId','no_such_partner','branchId','$BR','subtotal',10,'vat',0,'total',10), '$USR', '$ORG');
   RAISE EXCEPTION 'invoice with a missing partner was accepted';
 EXCEPTION WHEN foreign_key_violation THEN
   RAISE NOTICE 'partner refused: %', SQLERRM;
@@ -66,7 +66,7 @@ END \$\$;
 -- and so is a branch that does not exist
 DO \$\$
 BEGIN
-  PERFORM public.ns_invoice_save(jsonb_build_object('id','inv_invref_badb','kind','sale','partnerId','$PAR','branchId','no_such_branch','total',10), '$USR', '$ORG');
+  PERFORM public.ns_invoice_save(jsonb_build_object('id','inv_invref_badb','kind','sale','partnerId','$PAR','branchId','no_such_branch','subtotal',10,'vat',0,'total',10), '$USR', '$ORG');
   RAISE EXCEPTION 'invoice with a missing branch was accepted';
 EXCEPTION WHEN foreign_key_violation THEN
   RAISE NOTICE 'branch refused: %', SQLERRM;
