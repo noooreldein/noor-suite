@@ -304,7 +304,7 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
             // that nobody reads as a control
             <div key="a" className="row actions-cell" style={{ gap: 4, flexWrap: 'wrap' }}>
               {narrow
-                ? <RowMenu actions={rowActions(i)} />
+                ? <RowMenu actions={rowActions(i)} heading={`${i.no ?? shortId(i.id)} · ${partnerName(data, i.partnerId)}`} />
                 : rowActions(i).map(a => (
                   <Button key={a.label} size="sm" variant={a.primary ? undefined : 'outline'}
                     disabled={a.disabled} title={a.title} onClick={a.onClick}

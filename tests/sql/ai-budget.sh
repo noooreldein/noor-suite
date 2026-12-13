@@ -33,8 +33,7 @@ SQL
 AS="select set_config('request.jwt.claim.sub', '$USR', false);"
 take() { $PSQL -c "$AS select public.ns_ai_budget_take('$1', $2)::text" | python3 -c "import json,sys;print(json.load(sys.stdin)['ok'])"; }
 code() { $PSQL -c "$AS select public.ns_ai_budget_take('$1', $2)::text" | python3 -c "import json,sys;print(json.load(sys.stdin).get('code',''))"; }
-fails=0
-check() { if [ "$1" -eq 0 ]; then echo "PASS  $2"; else echo "FAIL  $2"; fails=$((fails + 1)); fi; }
+. "$(dirname "$0")/_checks.sh"
 
 # a failing check records a failure and moves on: a gate that exits before
 # printing its summary reports success with fewer lines

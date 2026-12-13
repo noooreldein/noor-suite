@@ -55,8 +55,7 @@ INSERT INTO public.ns_audit_logs (id, created_by_user_id, org_id, actor_user_id,
 VALUES ('11111111-1111-1111-1111-111111111111', '$USR'::uuid, '$ORG', '$USR'::uuid, 'سارة محمود', 'invoice.cancelled', 'invoice', 'inv_9', 'سبب الإلغاء: خطأ في العميل', 'ui');
 SQL
 
-fails=0
-check() { if [ "$1" -eq 0 ]; then echo "PASS  $2"; else echo "FAIL  $2"; fails=$((fails + 1)); fi; }
+. "$(dirname "$0")/_checks.sh"
 
 # 1. the migration carries the row across and removes the table
 $PSQL -f docs/merge/port/068_one_audit_log.sql >/dev/null 2>&1

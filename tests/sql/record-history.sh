@@ -27,7 +27,7 @@ trap cleanup EXIT
 
 ORG=org_rh
 fails=0
-check() { if [ "$1" -eq 0 ]; then echo "PASS  $2"; else echo "FAIL  $2"; fails=$((fails + 1)); fi; }
+. "$(dirname "$0")/_checks.sh"
 
 # a payroll run, paid then cancelled
 $PSQL >/dev/null <<SQL
@@ -93,11 +93,16 @@ $PSQL >/dev/null <<SQL
 INSERT INTO public.ns_projects (org_id, name, status) VALUES ('$ORG', 'مشروع', 'draft');
 UPDATE public.ns_projects SET status = 'analyzing' WHERE org_id = '$ORG';
 SQL
+# the amount must travel on every table that has one: to_jsonb(NEW)->>'total' turns a
+# renamed column into a silent zero, so the gate asks per table rather than once
+POT=$($PSQL -c "select total from public.ns_aud_activity where ref='po_1' and kind='purchase_order'")
+if [ "$(echo "$POT" | cut -d. -f1)" = "4000" ]; then check 0 "the purchase order's amount travels with its row"; else check 1 "the purchase order's amount travels with its row ($POT)"; fi
+PRT=$($PSQL -c "select total from public.ns_aud_activity where ref='pr_1' and kind='payroll' limit 1")
+if [ "$(echo "$PRT" | cut -d. -f1)" = "36500" ]; then check 0 "the payroll amount travels with its row"; else check 1 "the payroll amount travels with its row ($PRT)"; fi
+
 PJ=$($PSQL -c "select count(*) from public.ns_aud_activity where kind='project' and text='draft → analyzing'")
 # a failing check records a failure and moves on: a gate that exits before
 # printing its summary reports success with fewer lines
 if [ "$PJ" = "1" ]; then check 0 "a project moving into analysis writes its own row"; else check 1 "a project moving into analysis writes its own row"; fi
 
-echo
-if [ "$fails" -ne 0 ]; then echo "$fails check(s) failed"; exit 1; fi
-echo "record-history: all checks passed"
+finish "record-history" "every transition is a row, with the amount where the table has one"

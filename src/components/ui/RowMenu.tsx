@@ -15,7 +15,7 @@ export interface RowAction {
   dangerous?: boolean;
 }
 
-export function RowMenu({ actions, label = 'إجراءات الصف' }: { actions: RowAction[]; label?: string }) {
+export function RowMenu({ actions, label = 'إجراءات الصف', heading }: { actions: RowAction[]; label?: string; heading?: string }) {
   const [open, setOpen] = useState(false);
   const [at, setAt] = useState<{ top: number; left: number } | null>(null);
   const box = useRef<HTMLDivElement | null>(null);
@@ -56,6 +56,13 @@ export function RowMenu({ actions, label = 'إجراءات الصف' }: { action
             background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 8,
             boxShadow: 'var(--shadow-float)', minWidth: 140, padding: 4, display: 'grid', gap: 2,
           }}>
+          {/* the record the actions belong to: a menu floats over other rows, and an
+              action that moves money must name its own subject */}
+          {heading && (
+            <div style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)', padding: '4px 8px 6px', borderBottom: '1px solid var(--line)', marginBottom: 2 }}>
+              {heading}
+            </div>
+          )}
           {ordered.map(a => (
             <button key={a.label} role="menuitem" className="btn btn-ghost btn-sm" disabled={a.disabled}
               title={a.title} onClick={() => { setOpen(false); a.onClick(); }}

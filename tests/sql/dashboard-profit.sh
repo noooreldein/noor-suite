@@ -63,8 +63,7 @@ INSERT INTO public.ns_journal_lines (org_id, entry_id, position, code, debit, cr
 SQL
 
 AS="select set_config('request.jwt.claim.sub', '$USR', false);"
-fails=0
-check() { if [ "$1" -eq 0 ]; then echo "PASS  $2"; else echo "FAIL  $2"; fails=$((fails + 1)); fi; }
+. "$(dirname "$0")/_checks.sh"
 
 FIG=$($PSQL -c "$AS select public.ns_dashboard_figures(6)::text")
 num() { printf '%s' "$FIG" | python3 -c "import json,sys;d=json.load(sys.stdin);print(('%.2f'%float(d.get('$1') or 0)))"; }
