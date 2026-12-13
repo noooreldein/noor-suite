@@ -9,6 +9,7 @@ import { Table } from '../../components/ui/Table';
 import { StatCard } from '../../components/ui/StatCard';
 import { Modal } from '../../components/ui/Modal';
 import { num, money } from '../../lib/format';
+import { DateField } from '../../components/ui/DateField';
 import { fmtDate, today } from '../../lib/dates';
 import { download, toCSV } from '../../lib/csv';
 import { printHTML } from '../../lib/print';
@@ -150,6 +151,22 @@ export function AccountingPage() {
     () => remoteMvTo ? balanceSheetFromMv(accounts, remoteMvTo) : balanceSheet(accounts, data.journals, to || undefined),
     [remoteMvTo, accounts, data.journals, to]);
 
+  const periodLabel = from || to ? `${from || '…'} ← ${to || '…'}` : 'كل الفترات';
+
+  // A figure a screen prints has to be a figure the books can carry. Cash and bank
+  // cannot be negative — a business can owe money, it cannot hand out cash it does
+  // not hold — so when one is, the page says the ledger is missing a posting and
+  // names the account, instead of printing the number as if it were a fact.
+  const booksIssue = useMemo(() => {
+    const parts: string[] = [];
+    for (const r of tb.rows) {
+      if (CASH_CODES.includes(r.code) && r.closing < -0.005) parts.push(`${r.name} (${r.code}) رصيده ${money(r.closing)}`);
+    }
+    if (bs.totalAssets < -0.005) parts.push(`إجمالي الأصول ${money(bs.totalAssets)}`);
+    if (!parts.length) return null;
+    return `${parts.join(' · ')} — الرصيد ده جاي من قيود فعلية، ومعناه إن دفتر الأستاذ ناقصه قيد افتتاحي أو تحصيل مش مسجّل. الأرقام مش هتتصلح بإخفائها.`;
+  }, [tb, bs]);
+
   const acctName = (code: string) => accounts.find(a => a.code === code)?.name ?? code;
   const cur = settings.currency ?? 'ج.م';
 
@@ -213,11 +230,23 @@ export function AccountingPage() {
   // ---------- render ----------
   return (
     <>
+      {booksIssue && (
+        <div className="card" style={{ padding: 12, marginBottom: 12, border: '1px solid var(--bad)', background: 'var(--warn-fill)' }}>
+          <b style={{ fontSize: 'var(--t-sm)', color: 'var(--bad-ink)' }}>الدفاتر مش سليمة — والأرقام تحت بتقول كده</b>
+          <div style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)', marginTop: 4 }}>
+            {booksIssue}
+          </div>
+        </div>
+      )}
+
       <div className="kpis">
-        <StatCard label="الإيرادات (الفترة)" value={money(pl.totalRev)} sub={from || to ? `${from || '…'} ← ${to || '…'}` : 'كل الفترات'} tone="green" />
-        <StatCard label="المصروفات (الفترة)" value={money(pl.totalExp)} tone="red" />
-        <StatCard label="صافي الربح" value={money(pl.net)} tone={pl.net >= 0 ? 'green' : 'red'} />
-        <StatCard label="إجمالي الأصول" value={money(bs.totalAssets)} tone="primary" />
+        {/* Colour marks a problem and nothing else. Zero revenue is the problem of
+            this period, so it is the one thing coloured; an expense is an ordinary
+            cost and stays in ink. */}
+        <StatCard label="الإيرادات (الفترة)" value={money(pl.totalRev)} sub={periodLabel} tone={pl.totalRev > 0.005 ? undefined : 'amber'} />
+        <StatCard label="المصروفات (الفترة)" value={money(pl.totalExp)} />
+        <StatCard label="صافي الربح" value={money(pl.net)} tone={pl.net < -0.005 ? 'red' : undefined} />
+        <StatCard label="إجمالي الأصول" value={money(bs.totalAssets)} tone={bs.totalAssets < -0.005 ? 'red' : undefined} />
       </div>
 
       <div className="toolbar">
@@ -227,8 +256,8 @@ export function AccountingPage() {
           ))}
         </div>
         <div className="row">
-          <input type="date" value={from} onChange={e => setFrom(e.target.value)} title="من تاريخ" />
-          <input type="date" value={to} onChange={e => setTo(e.target.value)} title="إلى تاريخ" />
+          <DateField value={from} onChange={setFrom} title="من تاريخ" />
+          <DateField value={to} onChange={setTo} title="إلى تاريخ" />
           {tab === 'journal' && <>
             <Button variant="outline" size="sm" onClick={() => setExpenseForm(true)}>+ مصروف سريع</Button>
             <Button variant="outline" size="sm" onClick={openJournal}>+ قيد يومية</Button>
@@ -402,7 +431,7 @@ export function AccountingPage() {
           <div className="form-grid">
             <div>
               <label className="field">التاريخ</label>
-              <input type="date" value={form.date} onChange={e => setForm({ ...form, date: e.target.value })} />
+              <DateField value={form.date} onChange={(iso) => setForm({ ...form, date: iso })} width={160} />
             </div>
             <div>
               <label className="field">البيان</label>

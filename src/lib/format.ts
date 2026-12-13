@@ -50,6 +50,16 @@ export function monthYear(value: string | number | Date): string {
  *  num() is for counts and quantities and keeps whatever decimals the value has,
  *  which is why a total of 38,875,299.9 used to sit beside 38,875,299.90 on the
  *  same screen. Anything that is money goes through here. */
+const LRI = '\u2066';   // left-to-right isolate
+const PDI = '\u2069';
+const MINUS = '\u2212';  // a minus, not a hyphen
+
 export function money(n: number): string {
-  return Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const v = Number(n || 0);
+  const digits = Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  // A negative is wrapped in its own left-to-right run, so the sign stays
+  // against the left of the digits. Without the isolate, an RTL line puts a
+  // neutral sign at whichever end the bidi algorithm likes, and «46,900.00-»
+  // reads as a hyphen or not at all. The sign is U+2212 MINUS, not a hyphen.
+  return v < -0.005 ? `${LRI}${MINUS}${digits}${PDI}` : digits;
 }

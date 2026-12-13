@@ -1,6 +1,8 @@
 /** Demo seed data — realistic Arabic business dataset. */
 import * as db from '../lib/db';
 import { addDays, today } from '../lib/dates';
+import { CODES, openingLines, purchaseLines, saleLines } from '../lib/accounting';
+import { backfillNumbers } from '../lib/invoiceNumber';
 
 export function seed(): db.DBData {
   const d = db.empty();
@@ -104,6 +106,59 @@ export function seed(): db.DBData {
     { id: 'rmd_demo_1', invoice_id: 'inv_3', kind: 'overdue', due_date: addDays(today(), -3), run_for: addDays(today(), -3) },
     { id: 'rmd_demo_2', invoice_id: 'inv_5', kind: 'due_soon', due_date: addDays(today(), 2), run_for: addDays(today(), -1) },
   ].map(mk);
+
+  // Every invoice carries a number from the same series the app assigns, so the
+  // printed paper and the record show the same thing and no two rows share one.
+  d.invoices = backfillNumbers(d.invoices as any[]).invoices;
+
+  // ---- the books behind the data above -------------------------------------
+  // A demo whose numbers cannot be true teaches the wrong thing. This seed used to
+  // carry three expense rows and nothing else: no opening balance, no sale, so cash
+  // sat at −46,900 and total assets with it — a company that had paid out money it
+  // never received. Every figure below is a posting, and each is rebuildable from
+  // the invoices and the stock the same demo shows.
+  const soldQty: Record<string, number> = {};
+  const boughtQty: Record<string, number> = {};
+  for (const inv of d.invoices as any[]) {
+    for (const it of inv.items as any[]) {
+      const box = inv.kind === 'sale' ? soldQty : boughtQty;
+      box[it.productId] = (box[it.productId] ?? 0) + it.qty;
+    }
+  }
+  const costOf = new Map((d.products as any[]).map(p => [p.id, Number(p.cost) || 0]));
+  // stock as it stood before these invoices: what is on the shelf now, minus what
+  // came in on them, plus what went out — so closing stock equals the catalogue
+  const openingStock = (d.products as any[]).reduce((sum, p) =>
+    sum + Math.max(0, (Number(p.stock) || 0) - (boughtQty[p.id] ?? 0) + (soldQty[p.id] ?? 0)) * (costOf.get(p.id) ?? 0), 0);
+  const OPENING_CASH = 150000;
+
+  const invoiceJournals = (d.invoices as any[]).map(inv => {
+    const total = Number(inv.total) || 0;
+    const paid = inv.status === 'paid';
+    const cogs = inv.kind === 'sale'
+      ? (inv.items as any[]).reduce((sum, it) => sum + (costOf.get(it.productId) ?? 0) * it.qty, 0)
+      : 0;
+    const partner = (d.partners as any[]).find(p => p.id === inv.partnerId)?.name ?? '';
+    return {
+      id: `jrn_${inv.id}`,
+      date: inv.date,
+      ref: inv.id,
+      source: inv.kind,
+      note: `${inv.kind === 'sale' ? 'فاتورة مبيعات' : 'فاتورة مشتريات'} — ${partner}`,
+      lines: inv.kind === 'sale'
+        ? saleLines(total, paid ? total : 0, 'cash', cogs)
+        : purchaseLines(total, paid ? total : 0),
+    };
+  });
+
+  d.journals = [
+    {
+      id: 'jrn_open', date: addDays(today(), -60), source: 'opening',
+      note: 'أرصدة افتتاحية — نقدية ومخزون',
+      lines: openingLines([{ code: CODES.CASH, amount: OPENING_CASH }, { code: CODES.INVENTORY, amount: openingStock }]),
+    },
+    ...invoiceJournals,
+  ];
 
   d.meta.seededAt = new Date().toISOString();
   return d;
