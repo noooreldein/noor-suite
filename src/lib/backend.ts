@@ -652,6 +652,10 @@ export async function loadPurchaseOrders(): Promise<any[]> {
     notes: d.notes ?? undefined,
     approvedBy: d.approved_by ?? undefined,
     items: (byOrder.get(d.id) ?? []).map((l: any) => ({
+      // the line's own id, so a receipt or a return can name the line the server knows;
+      // and what has arrived, so a reload shows the same numbers the receipt wrote
+      id: l.id,
+      receivedQty: Number(l.received_qty ?? 0),
       productId: l.product_id ?? undefined,
       name: l.name ?? '',
       qty: Number(l.qty ?? 0),
@@ -1130,6 +1134,18 @@ async function rawDelete(c: Coll, id: string): Promise<boolean> {
   const { error } = await sb.from(ported ? ported.table : tbl(c)).delete().eq('id', id);
   lastWriteError = error ? { status: (error as any).status, code: (error as any).code } : null;
   return !error;
+}
+
+/** One purchase return against one received order: its own document, and the server decides
+ *  how much can go back by re-reading the line under a lock. */
+export async function savePurchaseReturn(ret: {
+  id: string; orderId: string; date: string; returnedByName?: string; note?: string;
+  lines: { orderLineId: string; qty: number }[];
+}): Promise<{ ok: boolean; status?: string }> {
+  if (mode !== 'cloud') return { ok: true };
+  const { data, error } = await sb.rpc('ns_purchase_return_save', { p_return: ret, p_org: activeOrg });
+  if (error) return { ok: false };
+  return { ok: data?.ok !== false, status: data?.status };
 }
 
 /** One receipt against one purchase order: its header, its lines, the received quantities and

@@ -152,7 +152,13 @@ export function PurchaseOrdersPage() {
     const gross = taken.reduce((sum, l) => sum + l.qty * (Number(po.items[l.index]?.cost) || 0), 0);
     const split = fromGross(gross, Number(data.settings?.vatRate ?? 0));
     const jl = purchaseReturnVatLines({ net: split.net, vat: split.vat, cashRefunded: false });
+    const retDoc = {
+      id: `prt_${Date.now().toString(36)}`, orderId: po.id, date: today(), returnedByName: org?.role ?? '',
+      lines: taken.map(l => ({ orderLineId: String(po.items[l.index].id ?? po.items[l.index].productId), qty: l.qty })),
+    };
+    // the server writes the return first: what can go back is its number, not this screen's
     const done = runOperation(() => {
+      backend.savePurchaseReturn(retDoc).then((r: { ok: boolean }) => { if (!r.ok) toast('المرتجع مااتسجلش على الخادم — الكميات هتتراجع بعد التحديث', 'err'); });
       const retId = add('invoices', {
         kind: 'purchase_return', partnerId: po.supplierId, date: today(),
         items: taken.map(l => {
