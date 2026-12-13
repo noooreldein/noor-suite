@@ -110,7 +110,21 @@ function remoteProvider(cfg: ProviderConfig): ModelProvider {
           signal: controller.signal,
         });
         if (!res.ok) {
+          // Two causes, two words. A spent day and a broken provider used to arrive as
+          // the same sentence, so the reader could not tell whether to wait or to look
+          // at their key. The runner names them: budget_exhausted and provider_failed.
           const body = await res.text().catch(() => '');
+          let code = '';
+          try { code = JSON.parse(body)?.code || ''; } catch { /* not json */ }
+          if (code === 'budget_exhausted') {
+            throw new Error('خلصت حصة النهاردة من استدعاءات النموذج — جرّب تاني بكرة، أو ارفع الحد اليومي على الخادم.');
+          }
+          if (code === 'provider_failed') {
+            throw new Error('مزوّد النموذج رفض الطلب أو وقع — ده مش حد الاستخدام. راجع المفتاح والحالة عند المزوّد.');
+          }
+          if (code === 'no_provider' || code === 'budget_unavailable') {
+            throw new Error('مفيش مزوّد نموذج متظبّط على الخادم دلوقتي، فالتحليل شغّال على نسخة تجريبية.');
+          }
           throw new Error(`تعذّر الوصول إلى مزوّد النموذج (${res.status}) ${body.slice(0, 200)}`.trim());
         }
         const payload = (await res.json()) as { json?: unknown; raw?: string; provider?: string; stub?: boolean };

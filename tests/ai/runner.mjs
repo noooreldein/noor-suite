@@ -20,6 +20,7 @@ import { spawn } from 'node:child_process';
 
 const SECRET = 'test-secret-not-a-real-one';
 const MEMBER_ORG = 'org_member';
+const MEMBER_ORG2 = 'org_member_2'; // the same user's second company, for the failing provider
 const OTHER_ORG = 'org_other';
 const KEY = 'sk-test-key-never-real';
 
@@ -52,10 +53,22 @@ const provider = await listen((req, res) => {
   });
 });
 
+// --- a provider that always fails, for the other word ------------------------
+let failingHits = 0;
+const failing = await listen((req, res) => {
+  req.resume();
+  req.on('end', () => {
+    failingHits++;
+    res.writeHead(500, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ error: 'upstream is down' }));
+  });
+});
+
 // --- fake PostgREST: membership, and the daily budget it counts ---------------
 // The budget here allows exactly one call for the day, so the second call must be
 // refused before the provider is reached.
 const BUDGET = 1;
+const budgets = new Map(); // per company, so one company's day does not spend another's
 let budgetUsed = 0;
 let budgetHits = 0;
 const rest = await listen((req, res) => {
@@ -69,17 +82,19 @@ const rest = await listen((req, res) => {
       let body = {};
       try { body = JSON.parse(raw); } catch {}
       const org = String(body.p_org || '');
-      if (org !== MEMBER_ORG) return res.end(JSON.stringify({ ok: false, code: 'not_a_member' }));
-      if (budgetUsed < BUDGET) {
-        budgetUsed++;
-        return res.end(JSON.stringify({ ok: true, limit: BUDGET, used: budgetUsed }));
+      if (org !== MEMBER_ORG && org !== MEMBER_ORG2) return res.end(JSON.stringify({ ok: false, code: 'not_a_member' }));
+      const used = budgets.get(org) || 0;
+      if (used < BUDGET) {
+        budgets.set(org, used + 1);
+        if (org === MEMBER_ORG) budgetUsed = used + 1;
+        return res.end(JSON.stringify({ ok: true, limit: BUDGET, used: used + 1 }));
       }
-      return res.end(JSON.stringify({ ok: false, code: 'budget_exhausted', limit: BUDGET, used: budgetUsed }));
+      return res.end(JSON.stringify({ ok: false, code: 'budget_exhausted', limit: BUDGET, used }));
     });
     return;
   }
   const org = url.searchParams.get('org_id') || '';
-  const rows = org === `eq.${MEMBER_ORG}` ? [{ org_id: MEMBER_ORG, role: 'owner' }] : [];
+  const rows = (org === `eq.${MEMBER_ORG}` || org === `eq.${MEMBER_ORG2}`) ? [{ org_id: org.replace('eq.', ''), role: 'owner' }] : [];
   res.end(JSON.stringify(rows));
 });
 
@@ -121,6 +136,13 @@ const configured = await startRunner({
   AI_API_KEY: KEY,
 });
 const bare = await startRunner({ AI_PROVIDER: 'none' });
+const broken = await startRunner({
+  AI_PROVIDER: 'openai-compatible',
+  AI_BASE_URL: `http://127.0.0.1:${portOf(failing)}`,
+  AI_MODEL: 'fake-model',
+  AI_API_KEY: KEY,
+  AI_DAILY_CALL_BUDGET: '100',
+});
 
 try {
   const health = await (await fetch(`${configured.base}/ai/health`)).json();
@@ -174,6 +196,18 @@ try {
   check(refused.limit === 1 && refused.used === 1, 'the refusal says how much was allowed and how much was used');
   check(budgetHits === 2, 'the budget is taken once per call, in the database');
 
+  // 4c. a provider that fails is provider_failed, never budget_exhausted
+  const usedBefore = budgets.get(MEMBER_ORG2) || 0;
+  r = await fetch(`${broken.base}/ai/complete`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token()}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ org_id: MEMBER_ORG2, user: 'answer' }),
+  });
+  const failed = await r.json();
+  check(r.status === 502 && failed.code === 'provider_failed', 'a failing provider answers provider_failed, not budget_exhausted');
+  check(failingHits === 1, 'the failing provider was reached once');
+  check((budgets.get(MEMBER_ORG2) || 0) === usedBefore + 1, 'and that failed call stays spent');
+
   // 5. the key travels on the server side only
   check(providerAuth === `Bearer ${KEY}`, 'the provider received the key in its own header');
   check(!providerBody.includes(KEY), 'the completion body never contains the key');
@@ -183,6 +217,8 @@ try {
 } finally {
   configured.child.kill();
   bare.child.kill();
+  broken.child.kill();
+  failing.close();
   provider.close();
   rest.close();
 }

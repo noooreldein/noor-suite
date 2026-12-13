@@ -208,9 +208,11 @@ const server = http.createServer(async (req, res) => {
     // stub is explicit and false: a caller can tell a real answer from the app's local stub
     return json(res, 200, { ok: true, ...result, stub: false });
   } catch (error) {
-    const status = error?.status || 502;
+    // The call was already counted as spent, and it stays spent: a cap that refunds a
+    // failed call can be farmed by failing. But the reason must not be the budget's
+    // word — the owner would go looking at their quota instead of their key.
     const message = error?.name === 'AbortError' ? 'provider timed out' : String(error?.message || 'provider failed');
-    return json(res, status, { ok: false, error: message.slice(0, 300) });
+    return json(res, error?.status || 502, { ok: false, code: 'provider_failed', error: message.slice(0, 300) });
   }
 });
 
