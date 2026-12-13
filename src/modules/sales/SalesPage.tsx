@@ -1,5 +1,5 @@
 /** Sales & Purchases invoices list (shared, kind-driven). */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useStore } from '../../store/AppStore';
 import { fromGross } from '../../lib/vat';
 import { Button } from '../../components/ui/Button';
@@ -9,7 +9,7 @@ import { SearchBox } from '../../components/ui/SearchBox';
 import { Table } from '../../components/ui/Table';
 import { Tabs } from '../../components/ui/Tabs';
 import { StatCard } from '../../components/ui/StatCard';
-import { money, num } from '../../lib/format';
+import { money, num, CURRENCY, moneyC } from '../../lib/format';
 import { shortId } from '../../lib/id';
 import { enqueue, markAttempt, removeQueued, loadQueue, isStuck, MAX_ATTEMPTS, type QueuedStockDoc } from '../../lib/stockQueue';
 import { download, toCSV } from '../../lib/csv';
@@ -65,6 +65,16 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
   // the reason a print was refused, shown in the row it was refused from — once, when the
   // person presses, rather than as a sentence repeated on every row in advance
   const [refusedPrint, setRefusedPrint] = useState<{ id: string; reason: string } | null>(null);
+  // on a phone the first columns have to be the ones a person scans for: what it is, who it
+  // is for, what it is worth, and whether it needs chasing. The date and the line count are
+  // behind the swipe.
+  const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 560px)').matches);
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 560px)');
+    const on = () => setNarrow(mq.matches);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
 
   const [loadingMore, setLoadingMore] = useState(false);
   const all = useMemo(() => data.invoices.filter(i => kind === 'sale' ? (i.kind === 'sale' || i.kind === 'return') : i.kind === kind), [data.invoices, kind]);
@@ -190,7 +200,7 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
             return (
               <div key={q.id} className="row" style={{ justifyContent: 'space-between', fontSize: 'var(--t-xs)', marginTop: 4 }}>
                 <span>
-                  <b>{money(pay.amount ?? 0)}</b> على فاتورة{' '}
+                  <b>{moneyC(pay.amount ?? 0)}</b> على فاتورة{' '}
                   <b className="mono">{inv?.no ?? shortId(pay.invoiceId ?? '')}</b>
                   {' — '}{partnerName(data, inv?.partnerId ?? pay.partnerId)}
                 </span>
@@ -204,7 +214,7 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
       )}
 
       <div className="kpis">
-        <StatCard label={kind === 'sale' ? 'إجمالي المبيعات' : 'إجمالي المشتريات'} value={money(sum)} sub="جنيه" tone="primary" />
+        <StatCard label={kind === 'sale' ? 'إجمالي المبيعات' : 'إجمالي المشتريات'} value={money(sum)} tone="primary" unit={CURRENCY} />
         <StatCard label="عدد الفواتير" value={all.length} />
         {/* the card reads the same function the rows read, and says which number it is:
             «1 غير مدفوعة» while nothing is late, «1 فات ميعادها» when something is. One
@@ -228,7 +238,10 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
       </div>
 
       <div className="card">
-        <Table cols={['الرقم', 'الجهة', 'التاريخ', 'الأصناف', 'الإجمالي', 'الحالة', '']} rows={rows}
+        <Table cols={narrow
+          ? ['الجهة', 'الإجمالي', 'الحالة', '']
+          : ['الرقم', 'الجهة', 'التاريخ', 'الأصناف', 'الإجمالي', 'الحالة', '']}
+          widths={narrow ? ['38%', '26%', '16%', ''] : undefined} rows={rows}
           noteFor={(i: any) => {
             if (!refusedPrint || refusedPrint.id !== i.id) return null;
             return (
@@ -239,11 +252,22 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
             );
           }}
           render={i => [
-            <span key="id" className="mono">{i.no ?? shortId(i.id)}</span>,
-            <b key="p">{partnerName(data, i.partnerId)}</b>,
-            <span key="d" className="mono">{fmtDate(i.date)}</span>,
-            <span key="c">{i.items.length}</span>,
-            <b key="t" className="mono">{money(i.total)}</b>,
+            ...(narrow ? [
+              // on a phone the row is one thing: who it is for, with the document's own
+              // number under the name, then what it is worth and whether it needs chasing
+              <span key="id" style={{ display: 'block' }}>
+                <b>{partnerName(data, i.partnerId)}</b>
+                <span className="mono" style={{ display: 'block', fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>{i.no ?? shortId(i.id)}</span>
+              </span>,
+            ] : [
+              <span key="id" className="mono">{i.no ?? shortId(i.id)}</span>,
+              <b key="p">{partnerName(data, i.partnerId)}</b>,
+            ]),
+            ...(narrow ? [] : [
+              <span key="d" className="mono">{fmtDate(i.date)}</span>,
+              <span key="c">{i.items.length}</span>,
+            ]),
+            <b key="t" className="mono">{moneyC(i.total)}</b>,
             (() => {
               if (i.kind === 'return') return <Badge key="s" tone="amber">مرتجع</Badge>;
               // paid is where an invoice is supposed to end up, so it is plain ink: colour

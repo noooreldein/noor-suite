@@ -10,7 +10,7 @@ import { LineChart } from '../../components/charts/LineChart';
 import { DonutChart } from '../../components/charts/DonutChart';
 import { StatCard } from '../../components/ui/StatCard';
 import { Badge } from '../../components/ui/Badge';
-import { money, num } from '../../lib/format';
+import { money, num, CURRENCY} from '../../lib/format';
 import { lastMonths, monthKey, monthName, fmtDate } from '../../lib/dates';
 import { printHTML } from '../../lib/print';
 import { Button } from '../../components/ui/Button';
@@ -112,10 +112,10 @@ export function ReportsPage() {
           </div>
 
           <div className="kpis">
-            <StatCard label="0-30 يوم" value={money(aging.buckets.d0)} sub={cur} tone="green" />
-            <StatCard label="31-60 يوم" value={money(aging.buckets.d31)} sub={cur} tone="amber" />
-            <StatCard label="61-90 يوم" value={money(aging.buckets.d61)} sub={cur} tone="red" />
-            <StatCard label="أكتر من 90" value={money(aging.buckets.d90)} sub={cur} tone="red" />
+            <StatCard label="0-30 يوم" value={money(aging.buckets.d0)} sub={cur} unit={CURRENCY} />
+            <StatCard label="31-60 يوم" value={money(aging.buckets.d31)} sub={cur} tone="amber" unit={CURRENCY} />
+            <StatCard label="61-90 يوم" value={money(aging.buckets.d61)} sub={cur} tone="red" unit={CURRENCY} />
+            <StatCard label="أكتر من 90" value={money(aging.buckets.d90)} sub={cur} tone="red" unit={CURRENCY} />
           </div>
 
           <div className="card">
@@ -166,8 +166,8 @@ export function ReportsPage() {
       {tab === 'sales' && (
         <>
           <div className="kpis">
-            <StatCard label="إجمالي المبيعات" value={money(sales.reduce((s, i) => s + i.total, 0))} tone="green" />
-            <StatCard label="إجمالي المشتريات" value={money(purchases.reduce((s, i) => s + i.total, 0))} tone="amber" />
+            <StatCard label="إجمالي المبيعات" value={money(sales.reduce((s, i) => s + i.total, 0))} unit={CURRENCY} />
+            <StatCard label="إجمالي المشتريات" value={money(purchases.reduce((s, i) => s + i.total, 0))} tone="amber" unit={CURRENCY} />
             <StatCard label="متوسط الفاتورة" value={num(sales.length ? sales.reduce((s, i) => s + i.total, 0) / sales.length : 0)} tone="primary" />
           </div>
           <div className="grid-2">

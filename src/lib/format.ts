@@ -64,6 +64,16 @@ const LRI = '\u2066';   // left-to-right isolate
 const PDI = '\u2069';
 const MINUS = '\u2212';  // a minus, not a hyphen
 
+/** The currency a figure is in, in one place. */
+export const CURRENCY = 'ج.م';
+
+/** Money with its unit: the unit is part of the value, not something a label nearby
+ *  supplies. A figure that leaves the screen — copied, printed, read aloud — keeps its
+ *  currency this way. */
+export function moneyC(n: number, currency: string = CURRENCY): string {
+  return `${money(n)} ${currency}`;
+}
+
 export function money(n: number): string {
   const v = Number(n || 0);
   const digits = Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });

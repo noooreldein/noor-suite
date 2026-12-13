@@ -11,7 +11,7 @@ import { Modal } from '../../components/ui/Modal';
 import { Tabs } from '../../components/ui/Tabs';
 import { SearchBox } from '../../components/ui/SearchBox';
 import { Table } from '../../components/ui/Table';
-import { money, num } from '../../lib/format';
+import { money, num, moneyC } from '../../lib/format';
 import { shortId } from '../../lib/id';
 import { PurchaseOrder } from '../../types/entities';
 
@@ -318,7 +318,7 @@ export function PurchaseOrdersPage() {
                   {q.kind === 'receipt' ? 'استلام' : 'مرتجع'} على أمر{' '}
                   <b className="mono">{po?.number ?? shortId(q.orderId)}</b>
                   {po && <> — {data.partners.find((p: any) => p.id === po.supplierId)?.name ?? 'مورد غير معروف'}</>}
-                  {value > 0 && <> · <b>{money(value)}</b></>}
+                  {value > 0 && <> · <b>{moneyC(value)}</b></>}
                 </span>
                 <span>محاولات: {q.attempts}{isStuck(q) ? ' · متوقف' : ''}</span>
                 <span style={{ color: 'var(--soft)' }}>{q.lastError ?? ''}</span>

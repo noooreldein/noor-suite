@@ -5,7 +5,7 @@ import { StatCard } from '../../components/ui/StatCard';
 import { Badge } from '../../components/ui/Badge';
 import { BarChart } from '../../components/charts/BarChart';
 import { LineChart } from '../../components/charts/LineChart';
-import { money, num } from '../../lib/format';
+import { money, num, CURRENCY} from '../../lib/format';
 import { lastMonths, monthKey, monthName, today } from '../../lib/dates';
 
 const daysBetween = (a: string, b: string) => Math.round((new Date(b).getTime() - new Date(a).getTime()) / 86400000);
@@ -120,9 +120,9 @@ export function BiPage() {
   return (
     <>
       <div className="kpis">
-        <StatCard label="متوسط المبيعات الشهري" value={money(monthlyAvg)} sub="جنيه" tone="primary" />
-        <StatCard label="التدفق الصافي المتوقع" value={`${netFlow >= 0 ? '+' : ''}${money(netFlow)}`} sub="شهرياً" tone={netFlow >= 0 ? 'green' : 'red'} />
-        <StatCard label="مستحقات لم تُحصل" value={money(outstanding)} sub="جنيه" tone="amber" />
+        <StatCard label="متوسط المبيعات الشهري" value={money(monthlyAvg)} tone="primary" unit={CURRENCY} />
+        <StatCard label="التدفق الصافي المتوقع" value={`${netFlow >= 0 ? '+' : ''}${money(netFlow)}`} sub="شهرياً" tone={netFlow >= 0 ? 'green' : 'red'} unit={CURRENCY} />
+        <StatCard label="مستحقات لم تُحصل" value={money(outstanding)} tone="amber" unit={CURRENCY} />
         <StatCard label="منتجات تحتاج إعادة طلب" value={stockNeeds.length} tone={stockNeeds.length ? 'red' : 'green'} />
       </div>
 

@@ -7,7 +7,7 @@ import { StatCard } from '../../components/ui/StatCard';
 import { BarChart } from '../../components/charts/BarChart';
 import { DonutChart } from '../../components/charts/DonutChart';
 import { Badge } from '../../components/ui/Badge';
-import { money, num } from '../../lib/format';
+import { money, num, CURRENCY} from '../../lib/format';
 import { shortId } from '../../lib/id';
 import { partnerName } from '../sales/SalesPage';
 import { lastMonths, monthKey, monthName, fmtDate } from '../../lib/dates';
@@ -81,9 +81,9 @@ export function DashboardPage() {
   return (
     <>
       <div className="kpis">
-        <StatCard label="إيرادات المبيعات" value={money(revenue)} sub="جنيه" tone="green" />
-        <StatCard label="المشتريات" value={money(spend)} sub="جنيه" tone="amber" />
-        <StatCard label="صافي الربح" value={money(profit)} sub="جنيه" tone={profit >= 0 ? 'primary' : 'red'} />
+        <StatCard label="إيرادات المبيعات" value={money(revenue)} unit={CURRENCY} />
+        <StatCard label="المشتريات" value={money(spend)} tone="amber" unit={CURRENCY} />
+        <StatCard label="صافي الربح" value={money(profit)} tone={profit >= 0 ? 'primary' : 'red'} unit={CURRENCY} />
         <StatCard label="فواتير غير مدفوعة" value={unpaidCount} tone="blue" />
       </div>
 

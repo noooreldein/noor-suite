@@ -4,7 +4,7 @@ import { useStore } from '../../store/AppStore';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { StatCard } from '../../components/ui/StatCard';
-import { money, num, pct } from '../../lib/format';
+import { money, num, pct, CURRENCY, moneyC } from '../../lib/format';
 import { LeadFormModal } from './LeadFormModal';
 import { today } from '../../lib/dates';
 import { Lead } from '../../types/entities';
@@ -45,8 +45,8 @@ export function CrmPage() {
   return (
     <>
       <div className="kpis">
-        <StatCard label="قيمة الفرص المفتوحة" value={money(pipelineValue)} tone="primary" />
-        <StatCard label="فرص مغلقة" value={won.length} tone="green" />
+        <StatCard label="قيمة الفرص المفتوحة" value={money(pipelineValue)} tone="primary" unit={CURRENCY} />
+        <StatCard label="فرص مغلقة" value={won.length} />
         <StatCard label="نسبة الإغلاق" value={pct(data.leads.length ? won.length / data.leads.length * 100 : 0)} />
       </div>
 
@@ -78,6 +78,7 @@ export function CrmPage() {
         <Button onClick={() => setEditing('new')}>+ فرصة جديدة</Button>
       </div>
 
+      <div className="board-hint">اسحب اللوحة جانبيًا لرؤية بقية المراحل ←</div>
       <div className="kanban">
         {STAGES.map(s => {
           const items = useMemo(() => data.leads.filter(l => l.stage === s.key), [data.leads, s.key]);
@@ -93,7 +94,7 @@ export function CrmPage() {
                   <div style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>{l.company ?? '—'}</div>
                   {/* the currency goes first, the way the card reads right to left: with the
                       number first the narrow card pushed «ج.م» past its edge and cut it */}
-                  <div className="mono" style={{ fontSize: 'var(--t-xs)', color: 'var(--primary)', margin: '4px 0' }}>ج.م {money(l.value)}</div>
+                  <div className="mono" style={{ fontSize: 'var(--t-xs)', color: 'var(--primary)', margin: '4px 0' }}>{moneyC(l.value)}</div>
                   <div className="row" style={{ gap: 4 }}>
                     <Button size="sm" variant="outline" onClick={() => move(l.id, -1)}>‹</Button>
                     <Button size="sm" variant="outline" onClick={() => move(l.id, 1)}>›</Button>
@@ -123,7 +124,7 @@ export function CrmPage() {
     
       <div className="card" style={{ marginTop: 14 }}>
         <div className="card-head"><h3>مسار تحويل العملاء</h3>
-          <Badge tone="green">معدل الإغلاق: {pct(closed ? won.length / closed * 100 : 0)}</Badge>
+          <Badge tone="gray">معدل الإغلاق: {pct(closed ? won.length / closed * 100 : 0)}</Badge>
         </div>
         <div className="card-body" style={{ display: 'grid', gap: 6 }}>
           {STAGES.map(s => {

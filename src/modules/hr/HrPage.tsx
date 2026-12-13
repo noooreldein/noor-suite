@@ -7,7 +7,7 @@ import { Tabs } from '../../components/ui/Tabs';
 import { SearchBox } from '../../components/ui/SearchBox';
 import { Table } from '../../components/ui/Table';
 import { StatCard } from '../../components/ui/StatCard';
-import { money, num } from '../../lib/format';
+import { money, num, CURRENCY} from '../../lib/format';
 import { today } from '../../lib/dates';
 import { EmployeeFormModal } from './EmployeeFormModal';
 import { AttendancePanel } from './AttendancePanel';
@@ -35,8 +35,8 @@ export function HrPage() {
     <>
       <div className="kpis">
         <StatCard label="الموظفين" value={data.employees.length} />
-        <StatCard label="إجمالي الرواتب" value={money(payroll)} sub="شهرياً" tone="primary" />
-        <StatCard label="حضور اليوم" value={attToday.filter(a => a.status === 'present').length} tone="green" />
+        <StatCard label="إجمالي الرواتب" value={money(payroll)} sub="شهرياً" tone="primary" unit={CURRENCY} />
+        <StatCard label="حضور اليوم" value={attToday.filter(a => a.status === 'present').length}  />
       </div>
 
       <div className="toolbar">

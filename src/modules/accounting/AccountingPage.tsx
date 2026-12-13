@@ -8,7 +8,7 @@ import { Badge } from '../../components/ui/Badge';
 import { Table } from '../../components/ui/Table';
 import { StatCard } from '../../components/ui/StatCard';
 import { Modal } from '../../components/ui/Modal';
-import { num, money, pluralAr } from '../../lib/format';
+import { num, money, pluralAr, CURRENCY, moneyC } from '../../lib/format';
 import { DateField } from '../../components/ui/DateField';
 import { vatDue, vatPositionSentence } from '../../lib/vat';
 import { fmtDate, today } from '../../lib/dates';
@@ -265,18 +265,18 @@ export function AccountingPage() {
         {/* Colour marks a problem and nothing else. Zero revenue is the problem of
             this period, so it is the one thing coloured; an expense is an ordinary
             cost and stays in ink. */}
-        <StatCard label="الإيرادات (الفترة)" value={money(pl.totalRev)} sub={periodLabel} tone={pl.totalRev > 0.005 ? undefined : 'amber'} />
-        <StatCard label="المصروفات (الفترة)" value={money(pl.totalExp)} />
-        <StatCard label="صافي الربح" value={money(pl.net)} tone={pl.net < -0.005 ? 'red' : undefined} />
+        <StatCard label="الإيرادات (الفترة)" value={money(pl.totalRev)} sub={periodLabel} tone={pl.totalRev > 0.005 ? undefined : 'amber'} unit={CURRENCY} />
+        <StatCard label="المصروفات (الفترة)" value={money(pl.totalExp)} unit={CURRENCY} />
+        <StatCard label="صافي الربح" value={money(pl.net)} tone={pl.net < -0.005 ? 'red' : undefined} unit={CURRENCY} />
         <StatCard label="إجمالي الأصول" value={money(bs.totalAssets)}
-          sub={`الخصوم + حقوق الملكية ${money(bs.totalL + bs.totalE)}`}
-          tone={bs.totalAssets < -0.005 ? 'red' : undefined} />
+          sub={`الخصوم + حقوق الملكية ${moneyC(bs.totalL + bs.totalE)}`}
+          tone={bs.totalAssets < -0.005 ? 'red' : undefined} unit={CURRENCY} />
       </div>
 
       <div className="card vat-strip" style={{ padding: '10px 14px', marginBottom: 12 }}>
         <b style={{ fontSize: 'var(--t-sm)' }}>ض.ق.م للفترة</b>
-        <span className="mono" style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>مخرجات {money(vat.output)} ج.م</span>
-        <span className="mono" style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>− مدخلات {money(vat.input)} ج.م</span>
+        <span className="mono" style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>مخرجات {moneyC(vat.output)}</span>
+        <span className="mono" style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>− مدخلات {moneyC(vat.input)}</span>
         <b className="mono" style={{ color: vatPos.tone === 'carry' ? 'var(--ok-ink)' : 'var(--ink)' }}>{vatPos.text}</b>
         {vat.output === 0 && vat.input === 0 && (
           <span style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>

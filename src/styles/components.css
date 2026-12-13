@@ -209,3 +209,20 @@ label.field { font-size: var(--t-xs); font-weight: 600; color: var(--soft); disp
    clips, so it stacks instead. */
 .vat-strip { display: flex; gap: 18px; flex-wrap: wrap; align-items: baseline; }
 @media (max-width: 560px) { .vat-strip { display: grid; gap: 4px; } }
+
+/* the unit sits with the figure it belongs to, one size down, so the pair reads as one value */
+.kpi .k-unit { font-size: var(--t-xs); font-weight: 600; color: var(--soft); }
+
+/* the pipeline board scrolls sideways on a phone; a board that scrolls with no hint shows
+   two of five stages and gives nobody a reason to swipe */
+.board-hint { display: none; }
+@media (max-width: 900px) {
+  .board-hint { display: block; font-size: var(--t-xs); color: var(--soft); padding: 0 2px 6px; }
+}
+
+/* Four columns have to fit a 390px phone: the identity of the row, who it is for, what it is
+   worth and whether it needs chasing. Tighter cells are what buys the fourth. */
+@media (max-width: 560px) {
+  .tbl-scroll th, .tbl-scroll td { padding: 7px 6px; font-size: var(--t-xs); }
+  .tbl-scroll th { font-size: 12px; }
+}

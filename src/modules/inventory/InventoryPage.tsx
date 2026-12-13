@@ -6,7 +6,7 @@ import { Badge } from '../../components/ui/Badge';
 import { SearchBox } from '../../components/ui/SearchBox';
 import { Table } from '../../components/ui/Table';
 import { StatCard } from '../../components/ui/StatCard';
-import { money, num, dateTime } from '../../lib/format';
+import { money, num, dateTime, CURRENCY} from '../../lib/format';
 import { download, toCSV } from '../../lib/csv';
 import { ProductFormModal } from './ProductFormModal';
 import { StockAdjustModal } from './StockAdjustModal';
@@ -47,7 +47,7 @@ export function InventoryPage() {
     <>
       <div className="kpis">
         <StatCard label="المنتجات" value={data.products.length} />
-        <StatCard label="قيمة المخزون" value={money(stockValue)} sub="بسعر التكلفة" tone="primary" />
+        <StatCard label="قيمة المخزون" value={money(stockValue)} sub="بسعر التكلفة" tone="primary" unit={CURRENCY} />
         <StatCard label="تحت حد الطلب" value={low.length} tone={low.length ? 'amber' : 'green'} />
       </div>
 
