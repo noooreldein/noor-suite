@@ -51,9 +51,13 @@ export function Table<T>({ cols, rows, render, empty, widths, noteFor }: Props<T
           return (
             <React.Fragment key={(r as any).id ?? i}>
               <tr>
-                {render(r, i).map((cell, ci) => (
-                  <td key={ci}>{cell}</td>
-                ))}
+                {render(r, i).map((cell, ci) => {
+                  // a cell can ask for a class of its own: the actions cell is pinned to the
+                  // scroll edge on a phone, and pinning has to be on the cell, not on a div
+                  // inside it — sticky on a flex child in a table cell does nothing
+                  const own = React.isValidElement(cell) ? (cell.props as any)?.className : undefined;
+                  return <td key={ci} className={typeof own === 'string' ? own : undefined}>{cell}</td>;
+                })}
               </tr>
               {note ? <tr className="row-note"><td colSpan={cols.length}>{note}</td></tr> : null}
             </React.Fragment>

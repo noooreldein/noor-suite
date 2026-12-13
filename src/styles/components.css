@@ -232,7 +232,9 @@ label.field { font-size: var(--t-xs); font-weight: 600; color: var(--soft); disp
 @media (max-width: 560px) {
   .tbl-scroll .actions-cell {
     position: sticky;
-    inset-inline-start: 0;
+    /* the actions column is the last one, which in a right-to-left table is the left
+       edge — inline-end, not inline-start */
+    inset-inline-end: 0;
     background: var(--card);
     box-shadow: 6px 0 8px -8px rgba(0, 0, 0, 0.35);
   }
