@@ -17,6 +17,7 @@ import { fmtDate } from '../../lib/dates';
 import { InvoiceFormModal } from './InvoiceFormModal';
 import { ReturnModal } from './ReturnModal';
 import { CollectModal } from './CollectModal';
+import { taxInvoiceGate } from '../../lib/etax/issuer';
 
 /** The three figures a printed invoice shows, taken from the document itself.
  *
@@ -89,6 +90,10 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
   const doPrint = (id: string) => {
     const inv = data.invoices.find(i => i.id === id)!;
     const st = data.settings;
+    // a document that calls itself a tax invoice without the seller's registration is the
+    // lie, not the missing field: it does not print at all
+    const gate = taxInvoiceGate(st as any);
+    if (!gate.ok) return toast(gate.reason, 'err');
     const fig = figuresOf(inv, st?.vatRate ?? 0);
     const partner = (data.partners ?? []).find((x: any) => x.id === inv.partnerId);
     printHTML('فاتورة', `

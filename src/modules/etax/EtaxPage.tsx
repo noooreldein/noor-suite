@@ -20,6 +20,7 @@ import {
   validateIssuer, verifyIntegrity, UNIT_TYPES, ENVIRONMENTS,
 } from '../../lib/etax';
 import type { EtaxIssuer, EtaxLineInput, EtaxRecord, EtaxSettings } from '../../lib/etax';
+import { taxInvoiceGate } from '../../lib/etax/issuer';
 
 const DEFAULT_SETTINGS: EtaxSettings = { environment: 'preprod', serialPrefix: 'MAD', liveSubmissionEnabled: false, registered: {} };
 
@@ -116,11 +117,17 @@ export function EtaxPage() {
     } catch (e: any) { toast(e.message, 'err'); }
   };
 
+  // An e-invoice is a tax document: without the seller's registration it does not print at
+  // all, in either form, and the reason is the same sentence in both places.
   const printRecord = (record: EtaxRecord) => {
+    const gate = taxInvoiceGate(cfg as any);
+    if (!gate.ok) return toast(gate.reason, 'err');
     printHTML(`فاتورة ${record.serial}`, invoiceBodyHtml(record, { settings: cfg }), INVOICE_STYLES);
   };
 
   const pdfRecord = (record: EtaxRecord) => {
+    const gate = taxInvoiceGate(cfg as any);
+    if (!gate.ok) return toast(gate.reason, 'err');
     const w = window.open('', '_blank');
     if (!w) return toast('اسمح بالنوافذ المنبثقة للـPDF', 'err');
     w.document.write(invoicePageHtml(record, { settings: cfg }));
