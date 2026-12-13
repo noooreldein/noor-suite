@@ -1,7 +1,7 @@
 import { initials } from '../../lib/format';
 
-const TONES = ['var(--primary-soft)', 'var(--green-soft)', 'var(--amber-soft)', 'var(--blue-soft)'];
-const INKS = ['var(--primary)', 'var(--green)', 'var(--amber)', 'var(--blue)'];
+const TONES = ['var(--primary-soft)', 'var(--ok-fill)', 'var(--warn-fill)', 'var(--blue-soft)'];
+const INKS = ['var(--primary)', 'var(--ok)', 'var(--warn)', 'var(--blue)'];
 
 export function Avatar({ name, size = 36, seed = 0 }: { name: string; size?: number; seed?: number }) {
   const i = seed % TONES.length;

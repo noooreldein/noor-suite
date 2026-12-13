@@ -107,7 +107,7 @@ export function CartPanel({ cart, setQty, setUnit, clear, shiftOpen, shiftId }: 
     <div className="card" style={{ alignSelf: 'start', position: 'sticky', top: 80 }}>
       <div className="card-head"><h3>سلة البيع</h3><span className="badge b-primary">{lines.length} صنف</span></div>
       <div className="card-body">
-        {!shiftOpen && <div className="empty" style={{ color: 'var(--amber, #d97706)' }}>افتح وردية أولاً لتتمكن من البيع</div>}
+        {!shiftOpen && <div className="empty" style={{ color: 'var(--warn)' }}>افتح وردية أولاً لتتمكن من البيع</div>}
         {!lines.length && <div className="empty">السلة فاضغة — امسح باركود أو اضغط على منتج</div>}
         {lines.map(l => (
           <div key={l.pid} className="row" style={{ marginBottom: 10 }}>

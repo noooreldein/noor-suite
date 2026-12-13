@@ -124,7 +124,7 @@ label.field { font-size: 12px; font-weight: 600; color: var(--soft); display: bl
 /* ===== Global search ===== */
 .gs-trigger { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border: 1px solid var(--line); border-radius: var(--r-2); background: var(--card); color: var(--soft); font-size: 12.5px; font-family: inherit; cursor: pointer; }
 .gs-trigger:hover { border-color: var(--primary); color: var(--ink); }
-.gs-kbd { font-family: var(--f-mono, monospace); font-size: 10.5px; background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-1); padding: 1px 6px; }
+.gs-kbd { font-family: var(--mono); font-size: 10.5px; background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-1); padding: 1px 6px; }
 .gs-overlay { position: fixed; inset: 0; background: rgba(15,23,42,.4); z-index: 100; display: flex; align-items: flex-start; justify-content: center; padding-top: 12vh; }
 .gs-panel { width: 100%; max-width: 520px; background: var(--card); border-radius: var(--r-3); overflow: hidden; box-shadow: 0 24px 60px rgba(15,23,42,.25); border: 1px solid var(--line); }
 .gs-panel input { width: 100%; border: none; outline: none; padding: 15px 18px; font-size: 14.5px; font-family: inherit; background: transparent; color: var(--ink); border-bottom: 1px solid var(--line); }

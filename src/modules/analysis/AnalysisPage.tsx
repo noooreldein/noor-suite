@@ -268,7 +268,7 @@ export function AnalysisPage() {
                   <td><Badge tone={run ? TONE[run.status] ?? 'gray' : 'gray'}>{run ? STATUS_AR[run.status] ?? run.status : 'لم يبدأ'}</Badge></td>
                   <td className="mono">{run?.attempts ?? 0}</td>
                   <td style={{ maxWidth: 420 }}>
-                    {run?.status === 'failed' && <span style={{ color: 'var(--danger, #b91c1c)', fontSize: 12 }}>{run.error}</span>}
+                    {run?.status === 'failed' && <span style={{ color: 'var(--bad)', fontSize: 12 }}>{run.error}</span>}
                     {output?.summary || (run?.summary ? run.summary : '—')}
                   </td>
                   <td>
@@ -302,7 +302,7 @@ export function AnalysisPage() {
           {blueprint.executive_summary && <p style={{ fontSize: 13.5, lineHeight: 1.9 }}>{blueprint.executive_summary}</p>}
 
           {blueprint.sections.map((section) => (
-            <details key={section.key} style={{ borderTop: '1px solid var(--line, #e5e7eb)', padding: '8px 0' }}>
+            <details key={section.key} style={{ borderTop: '1px solid var(--line)', padding: '8px 0' }}>
               <summary style={{ cursor: 'pointer', fontWeight: 600, fontSize: 13.5 }}>{section.title}</summary>
               <div style={{ fontSize: 13, lineHeight: 1.9, marginTop: 6 }}>{section.body}</div>
               {!!section.bullets.length && (
@@ -339,7 +339,7 @@ export function AnalysisPage() {
           )}
 
           {canReview ? (
-            <div style={{ marginTop: 14, borderTop: '1px solid var(--line, #e5e7eb)', paddingTop: 10 }}>
+            <div style={{ marginTop: 14, borderTop: '1px solid var(--line)', paddingTop: 10 }}>
               <div style={{ fontSize: 12.5, marginBottom: 6 }}>
                 {blueprint.reviewed_by
                   ? `قرار ${blueprint.reviewed_by} — ${blueprint.review_note || 'بلا ملاحظة'}`

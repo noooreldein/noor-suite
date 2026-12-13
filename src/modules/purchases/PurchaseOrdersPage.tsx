@@ -153,7 +153,7 @@ export function PurchaseOrdersPage() {
                 <b key="n" className="mono">#{po.number}</b>,
                 data.partners.find(p => p.id === po.supplierId)?.name ?? '—',
                 <span key="d" className="mono">{po.date}</span>,
-                <span key="e" className="mono" style={late ? { color: 'var(--red)', fontWeight: 700 } : undefined}>
+                <span key="e" className="mono" style={late ? { color: 'var(--bad)', fontWeight: 700 } : undefined}>
                   {po.expectedDate}{late ? ' ⚠' : ''}
                 </span>,
                 <b key="t">{money(po.total)}</b>,

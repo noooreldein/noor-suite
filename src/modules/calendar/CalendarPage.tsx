@@ -58,7 +58,7 @@ export function CalendarPage() {
               <div key={i} style={{ minHeight: 74, padding: 6, borderInlineStart: '1px solid var(--line)', borderTop: '1px solid var(--line)' }}>
                 <div style={{ fontSize: 12, fontWeight: isToday ? 800 : 500, color: isToday ? 'var(--primary)' : 'var(--soft)' }}>{day}</div>
                 {dayEvents.slice(0, 2).map((ev, j) => (
-                  <div key={j} style={{ fontSize: 10.5, padding: '1px 5px', borderRadius: 5, marginTop: 3, background: ev.kind === 'sale' ? 'var(--green-soft)' : ev.kind === 'purchase' ? 'var(--amber-soft)' : 'var(--blue-soft)', color: ev.kind === 'sale' ? 'var(--green)' : ev.kind === 'purchase' ? 'var(--amber)' : 'var(--blue)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{ev.label}</div>
+                  <div key={j} style={{ fontSize: 10.5, padding: '1px 5px', borderRadius: 5, marginTop: 3, background: ev.kind === 'sale' ? 'var(--ok-fill)' : ev.kind === 'purchase' ? 'var(--warn-fill)' : 'var(--blue-soft)', color: ev.kind === 'sale' ? 'var(--ok)' : ev.kind === 'purchase' ? 'var(--warn)' : 'var(--blue)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{ev.label}</div>
                 ))}
                 {dayEvents.length > 2 && <div style={{ fontSize: 10, color: 'var(--soft)' }}>+{dayEvents.length - 2} أخرى</div>}
               </div>

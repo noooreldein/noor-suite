@@ -124,7 +124,7 @@ export function ReportsPage() {
               render={(c: any) => [
                 <b key="n">{c.partnerName}</b>,
                 <span key="t" className="mono">{money(c.total)}</span>,
-                <span key="l" className="mono" style={{ color: c.late > 0 ? 'var(--red)' : undefined }}>{money(c.late)}</span>,
+                <span key="l" className="mono" style={{ color: c.late > 0 ? 'var(--bad)' : undefined }}>{money(c.late)}</span>,
                 <span key="a" className="mono">{money(c.buckets.d0)}</span>,
                 <span key="b" className="mono">{money(c.buckets.d31)}</span>,
                 <span key="c" className="mono">{money(c.buckets.d61)}</span>,
@@ -153,7 +153,7 @@ export function ReportsPage() {
                     <span key="r" className="mono">{r.ref}</span>,
                     <span key="d" className="mono">{r.date}</span>,
                     <span key="u" className="mono">{r.dueDate}</span>,
-                    <span key="l" className="mono" style={{ color: r.daysLate > 0 ? 'var(--red)' : 'var(--soft)' }}>{r.daysLate}</span>,
+                    <span key="l" className="mono" style={{ color: r.daysLate > 0 ? 'var(--bad)' : 'var(--soft)' }}>{r.daysLate}</span>,
                     <b key="o" className="mono">{money(r.outstanding)}</b>,
                   ]} />
               </div>
@@ -198,7 +198,7 @@ export function ReportsPage() {
 
       {tab === 'hr' && (
         <div className="card"><div className="card-head"><h3>الرواتب حسب الموظف</h3></div><div className="card-body">
-          <BarChart data={data.employees.map(e => ({ label: e.name.split(' ')[0], value: e.salary }))} color="var(--amber)" />
+          <BarChart data={data.employees.map(e => ({ label: e.name.split(' ')[0], value: e.salary }))} color="var(--warn)" />
           <div style={{ marginTop: 12 }}>
             {data.employees.map(e => (
               <div key={e.id} className="row" style={{ justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--line)', fontSize: 13 }}>

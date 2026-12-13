@@ -25,7 +25,7 @@ export function LockScreen({ onUnlock }: { onUnlock: () => void }) {
             onChange={e => { setPw(e.target.value); setErr(false); }}
             onKeyDown={e => e.key === 'Enter' && tryUnlock()}
             placeholder="كلمة المرور" style={{ textAlign: 'center', marginTop: 10 }} />
-          {err && <div style={{ color: 'var(--red, #dc2626)', fontSize: 12 }}>كلمة المرور غير صحيحة</div>}
+          {err && <div style={{ color: 'var(--bad)', fontSize: 12 }}>كلمة المرور غير صحيحة</div>}
         </div>
         <button className="btn btn-primary onb-cta" disabled={!pw} onClick={tryUnlock}>فتح النظام</button>
       </div>

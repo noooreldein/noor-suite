@@ -91,7 +91,7 @@ export function InventoryPage() {
                 <span key="d" className="mono" style={{ fontSize: 12 }}>{new Date(m.createdAt).toLocaleString('ar-EG', { dateStyle: 'short', timeStyle: 'short' })}</span>,
                 <Badge key="t" tone={m.type === 'sale' ? 'red' : m.type === 'return' ? 'amber' : m.type === 'transfer' ? 'primary' : 'green'}>{MOVE_LABELS[m.type] ?? m.type}</Badge>,
                 <b key="n">{m.name}</b>,
-                <b key="q" style={{ color: m.delta < 0 ? 'var(--danger, #dc2626)' : 'green' }}>{m.delta > 0 ? '+' : ''}{m.delta}</b>,
+                <b key="q" style={{ color: m.delta < 0 ? 'var(--bad)' : 'green' }}>{m.delta > 0 ? '+' : ''}{m.delta}</b>,
                 <span key="r" className="mono" style={{ fontSize: 11.5, color: 'var(--soft)' }}>{m.ref ? m.ref.slice(0, 8) : '—'}</span>,
               ]} />
           </div>

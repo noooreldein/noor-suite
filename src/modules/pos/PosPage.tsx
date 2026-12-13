@@ -207,7 +207,7 @@ export function PosPage() {
           <input type="number" min={0} value={countedCash} onChange={e => setCountedCash(Number(e.target.value) || 0)} />
           {countedCash > 0 && (
             <p style={{ fontSize: 13, marginTop: 8 }}>
-              الفرق: <b style={{ color: countedCash - ((activeShift.openingCash ?? 0) + shiftCash) === 0 ? 'green' : 'var(--danger, #dc2626)' }}>
+              الفرق: <b style={{ color: countedCash - ((activeShift.openingCash ?? 0) + shiftCash) === 0 ? 'green' : 'var(--bad)' }}>
                 {num(countedCash - ((activeShift.openingCash ?? 0) + shiftCash))} ج.م</b>
             </p>
           )}

@@ -51,7 +51,7 @@ export function CrmPage() {
       </div>
 
       {due.length > 0 && (
-        <div className="card" style={{ marginBottom: 14, borderColor: 'var(--amber)' }}>
+        <div className="card" style={{ marginBottom: 14, borderColor: 'var(--warn)' }}>
           <div className="card-head"><h3>⏰ متابعات مستحقة ({due.length})</h3></div>
           <div className="card-body" style={{ display: 'grid', gap: 8 }}>
             {due.map(l => (
@@ -132,7 +132,7 @@ export function CrmPage() {
                 <span style={{ width: 90, fontSize: 12.5 }}>{s.label}</span>
                 <div style={{ flex: 1, background: 'var(--bg)', borderRadius: 6, height: 18 }}>
                   <div style={{ width: pct + '%', height: '100%', borderRadius: 6,
-                    background: s.tone === 'green' ? 'var(--green)' : s.tone === 'red' ? 'var(--red)' : s.tone === 'amber' ? 'var(--amber)' : s.tone === 'blue' ? 'var(--blue)' : 'var(--soft)' }} />
+                    background: s.tone === 'green' ? 'var(--ok)' : s.tone === 'red' ? 'var(--bad)' : s.tone === 'amber' ? 'var(--warn)' : s.tone === 'blue' ? 'var(--blue)' : 'var(--soft)' }} />
                 </div>
                 <b style={{ width: 70, textAlign: 'left' }}>{n} ({pct}%)</b>
               </div>
