@@ -2,7 +2,7 @@
 
 Every feature that exists in either app, whether it is in the merged app today,
 and for anything missing the reason. Built on 14 Dec 2026 from the port
-migrations (`docs/merge/port/001`–`067`), the router (`src/router/router.ts`), the
+migrations (`docs/merge/port/001`–`068`), the router (`src/router/router.ts`), the
 source (`src/`), the business app's specification (`docs/merge/source-spec/`,
 commit `bc64900`) and its acceptance list (`06-acceptance.md`, 70 statements).
 
@@ -14,8 +14,9 @@ Three statuses, and nothing in between:
 - **closed by decision** — not built on purpose, with the decision and its reason.
 
 **The short answer to «is the merge finished or merely quiet»:** every screen the
-merged app routes exists and is wired, and 14 of the 21 tables that came over from
-the business app are read by nothing in `src/` — a schema without a screen. §5 is
+merged app routes exists and is wired, and 12 of the 20 tables that came over from
+the business app are read by nothing in `src/` — a schema without a screen. Two
+more are operator tier, unused by design rather than forgotten. §5 is
 that list. The merge is quiet, not finished.
 
 Where I checked a claim by reading the code or the schema, the evidence is the
@@ -198,9 +199,9 @@ settings, and the desktop shell (`src-tauri`).
 
 ## 5. Tables that were ported and that nothing reads
 
-The sharpest measure of whether the merge is finished or merely quiet: 21 tables
-came over from the business app, and **14 of them have no reference anywhere in
-`src/`**. The schema is there, the policies are there, the rows are there if they
+The sharpest measure of whether the merge is finished or merely quiet: 20 tables
+came over from the business app, and **12 of them have no reference anywhere in
+`src/`**; two more are operator tier and unused by design. The schema is there, the policies are there, the rows are there if they
 were migrated, and no screen or loader asks for them.
 
 | Table | What it was for | Referenced in `src/` |
@@ -212,10 +213,9 @@ were migrated, and no screen or loader asks for them.
 | `ns_business_goals` | goals with target, current and unit | none |
 | `ns_service_requests` | the client's request that a quotation answers | none |
 | `ns_invoice_reminders` | the record of a collection reminder sent | none |
-| `ns_audit_logs` | the business app's own audit log | none |
 | `ns_project_activitys` | a project's own history | none |
-| `ns_billing_invoices` | the platform billing the business app did for its own customers | none |
-| `ns_platform_settings` | platform-level settings | none |
+| `ns_billing_invoices` | **operator tier** — the licensing platform's billing (see §6) | none by design |
+| `ns_platform_settings` | **operator tier** — settings of the product that sells Madar | none by design |
 | `ns_business_profiles` | the customer's business profile | none |
 | `ns_catalog_products` | the platform's own product catalogue | none |
 
@@ -223,15 +223,31 @@ Read and used: `ns_projects`, `ns_biz_tasks`, `ns_services`, `ns_biz_notificatio
 `ns_aud_activity` (loaded by `backend.ts:830` and rendered by nothing — see the
 decision), and every table the Suite itself owns.
 
-Two of these deserve a word rather than a row. `ns_billing_invoices` and
-`ns_platform_settings` are the platform operator's tables, not a customer's, which
-is the same question as the staff tier in §4: if the merged product has no
-operator tier, they are dead weight and should be dropped deliberately rather than
-left as furniture. And `ns_audit_logs` next to `ns_aud_activity` is two logs where
-the app needs one — the record history should read one of them, and the other
-should be dropped with a note saying why.
+Two of those rows are not gaps. `ns_billing_invoices` and `ns_platform_settings`
+belong to the operator tier — the product that sells Madar — so they are unused by
+the tenant app **by design**, which is a different sentence from forgotten. See §6.
 
-## 6. What this inventory does and does not claim
+`ns_audit_logs` is gone: decided 14 Dec, `ns_aud_activity` is the survivor because
+every screen writes it and the app already loads it, and `068_one_audit_log.sql`
+backfills the old table into it and drops it. It refuses to drop a table it could
+not fully carry, so the merge cannot lose the record of what happened in the old
+app; `tests/sql/audit-log.sh` proves the row, its actor, its action, its record and
+its detail survive, and that a second run copies nothing twice.
+
+## 6. The operator tier is a boundary, not a backlog row
+
+Decided 14 Dec: the licensing platform is real and part of the plan, so
+`ns_billing_invoices` and `ns_platform_settings` are kept and declared operator
+tier. They belong to the product that sells Madar, not to the app a company signs
+into, and **no query in the tenant app may touch them**. If the licensing platform
+is not built yet, they are unused by design.
+
+That is also the answer to the staff question in §4: the operator acts through the
+licensing product, not by becoming a member of a customer's company. The two tiers
+share a database and nothing else, and any future screen that needs to cross the
+boundary needs its own decision rather than a policy tweak.
+
+## 7. What this inventory does and does not claim
 
 It claims: every route in the merged app exists and has a module; every port
 migration is listed in `docs/merge/port/`; the tables named above exist; the
