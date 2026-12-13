@@ -9,6 +9,8 @@ on:
     paths:
       - 'src/**'
       - 'scripts/tokens-hash.mjs'
+      - 'public/fonts/**'
+      - 'src/lib/printFonts.ts'
       - 'tests/e2e/layout-snapshot.mjs'
       - 'tests/e2e/layout-diff.mjs'
       - '.github/workflows/design-gate.yml'
@@ -24,3 +26,7 @@ jobs:
           node-version: 20
       - name: The token block matches its published hash
         run: node scripts/tokens-hash.mjs
+      - name: Install
+        run: npm ci
+      - name: Every font file exists, and the print documents name the same ones
+        run: npx vitest run src/lib/printFonts.test.ts

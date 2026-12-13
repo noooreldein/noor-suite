@@ -6,12 +6,14 @@
 const URL_ = (import.meta as any).env?.VITE_SUPABASE_URL || '';
 const ANON = (import.meta as any).env?.VITE_SUPABASE_ANON_KEY || '';
 
+import { printFontFacesCSS } from './lib/printFonts';
+
 const root = document.getElementById('app')!;
 const token = new URLSearchParams(location.search).get('t') || '';
 
 const css = document.createElement('style');
-css.textContent = `
-  *{box-sizing:border-box} body{margin:0;background:#f4f6fb;font-family:'Segoe UI',Tahoma,Arial,sans-serif;color:#1c2333}
+css.textContent = printFontFacesCSS() + `
+  *{box-sizing:border-box} body{margin:0;background:#f4f6fb;font-family:'IBM Plex Sans Arabic',Tahoma,Arial,sans-serif;color:#1c2333}
   .wrap{max-width:820px;margin:32px auto;padding:0 16px}
   .card{background:#fff;border:1px solid #e3e8f2;border-radius:14px;padding:22px 24px;box-shadow:0 8px 24px rgba(20,30,60,.06)}
   h1{font-size:20px;margin:0 0 4px} .sub{color:#68718a;font-size:13px;margin-bottom:18px}

@@ -1,4 +1,5 @@
 /** A4 printout / PDF of an issued e-invoice, with the QR ETA expects on paper. */
+import { printFontFacesCSS } from '../printFonts';
 import { qrMatrix, qrSvg } from './qr';
 import { invoiceQrContent, receiptQrContent } from './document';
 import { STATUS_LABEL } from './lifecycle';
@@ -156,6 +157,6 @@ function escapeHtml(s: string): string {
 /** Standalone HTML page — used for the PDF export and for previews. */
 export function invoicePageHtml(record: EtaxRecord, opts: PrintOptions = {}): string {
   return `<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="UTF-8">
-  <title>${escapeHtml(record.serial)}</title><style>${INVOICE_STYLES}</style></head>
+  <title>${escapeHtml(record.serial)}</title><style>${printFontFacesCSS()}${INVOICE_STYLES}</style></head>
   <body>${invoiceBodyHtml(record, opts)}</body></html>`;
 }
