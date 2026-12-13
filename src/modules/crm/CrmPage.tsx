@@ -59,7 +59,7 @@ export function CrmPage() {
                 <b>{l.name}</b>
                 <span className="mono" style={{ color: 'var(--soft)' }}>{l.phone}</span>
                 <Badge tone="amber">{Math.max(0, Math.round((Date.now() - new Date(l.nextFollowUp!).getTime()) / 86400000))} يوم تأخير</Badge>
-                <span style={{ color: 'var(--soft)', fontSize: 12 }}>{l.company}</span>
+                <span style={{ color: 'var(--soft)', fontSize: 'var(--t-xs)' }}>{l.company}</span>
                 <div className="grow" />
                 <a className="btn btn-sm" target="_blank" rel="noreferrer"
                   href={waLink(l.phone, `مرحباً ${l.name}، معكم ${data.settings?.companyName ?? ''} — نتابع معكم فرصة التعاون، هل من مستجدات؟`)}>
@@ -84,14 +84,14 @@ export function CrmPage() {
           return (
             <div className="card" key={s.key} style={{ background: 'var(--bg)', padding: 12 }}>
               <div className="row" style={{ justifyContent: 'space-between', marginBottom: 10 }}>
-                <b style={{ fontSize: 13 }}>{s.label}</b>
+                <b style={{ fontSize: 'var(--t-xs)' }}>{s.label}</b>
                 <Badge tone={s.tone}>{items.length}</Badge>
               </div>
               {items.map(l => (
                 <div key={l.id} className="card" style={{ padding: 12, marginBottom: 8 }}>
-                  <div style={{ fontWeight: 600, fontSize: 13 }}>{l.name}</div>
-                  <div style={{ fontSize: 11.5, color: 'var(--soft)' }}>{l.company ?? '—'}</div>
-                  <div className="mono" style={{ fontSize: 12, color: 'var(--primary)', margin: '4px 0' }}>{money(l.value)} ج.م</div>
+                  <div style={{ fontWeight: 600, fontSize: 'var(--t-xs)' }}>{l.name}</div>
+                  <div style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>{l.company ?? '—'}</div>
+                  <div className="mono" style={{ fontSize: 'var(--t-xs)', color: 'var(--primary)', margin: '4px 0' }}>{money(l.value)} ج.م</div>
                   <div className="row" style={{ gap: 4 }}>
                     <Button size="sm" variant="outline" onClick={() => move(l.id, -1)}>‹</Button>
                     <Button size="sm" variant="outline" onClick={() => move(l.id, 1)}>›</Button>
@@ -129,7 +129,7 @@ export function CrmPage() {
             const pct = data.leads.length ? Math.round(n / data.leads.length * 100) : 0;
             return (
               <div key={s.key} style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-                <span style={{ width: 90, fontSize: 12.5 }}>{s.label}</span>
+                <span style={{ width: 90, fontSize: 'var(--t-xs)' }}>{s.label}</span>
                 <div style={{ flex: 1, background: 'var(--bg)', borderRadius: 6, height: 18 }}>
                   <div style={{ width: pct + '%', height: '100%', borderRadius: 6,
                     background: s.tone === 'green' ? 'var(--ok)' : s.tone === 'red' ? 'var(--bad)' : s.tone === 'amber' ? 'var(--warn)' : s.tone === 'blue' ? 'var(--blue)' : 'var(--soft)' }} />

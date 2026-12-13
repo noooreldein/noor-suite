@@ -55,7 +55,7 @@ export function ReturnModal({ invoiceId, onClose }: { invoiceId: string; onClose
 
   return (
     <Modal title="مرتجع مبيعات" onClose={onClose} width={520}>
-      <table style={{ width: '100%', fontSize: 13.5 }}>
+      <table style={{ width: '100%', fontSize: 'var(--t-sm)' }}>
         <thead><tr><th style={{ textAlign: 'start' }}>الصنف</th><th>سعر</th><th>متاح للإرجاع</th><th>كمية المرتجع</th></tr></thead>
         <tbody>
           {lines.map((l: any) => (

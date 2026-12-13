@@ -51,7 +51,7 @@ export function Client360Modal({ id, onClose }: { id: string; onClose: () => voi
         {lastPurchase && <Badge>آخر شراء: {lastPurchase}</Badge>}
       </div>
 
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 14, fontSize: 13 }}>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 14, fontSize: 'var(--t-xs)' }}>
         <span className="mono">{p.phone}</span>
         {p.email && <span style={{ color: 'var(--soft)' }}>{p.email}</span>}
         {p.address && <span style={{ color: 'var(--soft)' }}>{p.address}</span>}
@@ -70,7 +70,7 @@ export function Client360Modal({ id, onClose }: { id: string; onClose: () => voi
         )}
       </div>
 
-      {p.notes && <div style={{ background: 'var(--bg)', borderRadius: 8, padding: 10, marginBottom: 12, fontSize: 13 }}>{p.notes}</div>}
+      {p.notes && <div style={{ background: 'var(--bg)', borderRadius: 8, padding: 10, marginBottom: 12, fontSize: 'var(--t-xs)' }}>{p.notes}</div>}
 
       <h4 style={{ margin: '0 0 8px' }}>تاريخ الفواتير</h4>
       <div className="card-body" style={{ maxHeight: 260, overflow: 'auto', padding: 0 }}>

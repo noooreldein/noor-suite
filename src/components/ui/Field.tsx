@@ -6,7 +6,7 @@ export function Field({ label, children, hint }: { label: string; children: Reac
     <div>
       <label className="field">{label}</label>
       {children}
-      {hint && <div style={{ fontSize: 11, color: 'var(--soft)', marginTop: 3 }}>{hint}</div>}
+      {hint && <div style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)', marginTop: 3 }}>{hint}</div>}
     </div>
   );
 }

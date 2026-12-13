@@ -201,7 +201,7 @@ export function ReportsPage() {
           <BarChart data={data.employees.map(e => ({ label: e.name.split(' ')[0], value: e.salary }))} color="var(--warn)" />
           <div style={{ marginTop: 12 }}>
             {data.employees.map(e => (
-              <div key={e.id} className="row" style={{ justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--line)', fontSize: 13 }}>
+              <div key={e.id} className="row" style={{ justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--line)', fontSize: 'var(--t-xs)' }}>
                 <span>{e.name} — {e.role}</span>
                 <span className="mono">{money(e.salary)} ج.م — تعيين {fmtDate(e.hiredAt)}</span>
               </div>

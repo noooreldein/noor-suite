@@ -36,7 +36,7 @@ export function AttachmentsPanel({ refId }: { refId: string }) {
   return (
     <div>
       <div className="row" style={{ justifyContent: 'space-between', marginBottom: 8 }}>
-        <b style={{ fontSize: 13 }}>المرفقات ({files.length})</b>
+        <b style={{ fontSize: 'var(--t-xs)' }}>المرفقات ({files.length})</b>
         <Button size="sm" variant="outline" disabled={busy} onClick={() => input.current?.click()}>
           {busy ? 'جارٍ الرفع…' : '+ ملف'}
         </Button>
@@ -45,13 +45,13 @@ export function AttachmentsPanel({ refId }: { refId: string }) {
       </div>
       {files.map(f => (
         <div className="row" key={f.id} style={{ justifyContent: 'space-between', borderTop: '1px solid var(--line)', padding: '6px 0' }}>
-          <span style={{ fontSize: 12.5 }}>{f.filename}</span>
-          <span className="mono" style={{ fontSize: 11.5, color: 'var(--soft)' }}>{sizeLabel(Number(f.size || 0))}</span>
-          <a href={`/files/${f.id}`} target="_blank" rel="noreferrer" style={{ fontSize: 12 }}>فتح</a>
+          <span style={{ fontSize: 'var(--t-xs)' }}>{f.filename}</span>
+          <span className="mono" style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>{sizeLabel(Number(f.size || 0))}</span>
+          <a href={`/files/${f.id}`} target="_blank" rel="noreferrer" style={{ fontSize: 'var(--t-xs)' }}>فتح</a>
           <Button size="sm" variant="danger" onClick={() => remove('files' as any, f.id)}>✕</Button>
         </div>
       ))}
-      {!files.length && <div className="empty" style={{ fontSize: 12.5 }}>لا مرفقات</div>}
+      {!files.length && <div className="empty" style={{ fontSize: 'var(--t-xs)' }}>لا مرفقات</div>}
     </div>
   );
 }

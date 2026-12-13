@@ -269,9 +269,9 @@ export function AccountingPage() {
                 return [
                   <span key="d" className="mono">{fmtDate(j.date)}</span>,
                   <Badge key="s" tone={j.source === 'manual' ? 'primary' : j.source === 'closing' ? 'amber' : 'gray'}>{SOURCE_LABEL[j.source] ?? j.source}</Badge>,
-                  <span key="n">{j.note}{j.ref ? <span className="muted" style={{ fontSize: 11 }}> #{String(j.ref).slice(-6)}</span> : null}</span>,
+                  <span key="n">{j.note}{j.ref ? <span className="muted" style={{ fontSize: 'var(--t-xs)' }}> #{String(j.ref).slice(-6)}</span> : null}</span>,
                   <b key="t" className="mono">{money(total)}</b>,
-                  <span key="l" style={{ fontSize: 11.5, color: 'var(--soft)' }}>
+                  <span key="l" style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>
                     {j.lines.map((l, i) => `${l.debit ? '' : '← '}${acctName(l.code)}${l.debit ? ` (${money(l.debit)})` : ` (${money(l.credit)})`}`).join(' · ')}
                   </span>,
                 ];
@@ -350,7 +350,7 @@ export function AccountingPage() {
             </div>
           </div>
           <div className="card" style={{ gridColumn: '1 / -1' }}>
-            <div className="row" style={{ justifyContent: 'space-between', padding: '16px 20px', fontSize: 16, fontWeight: 800 }}>
+            <div className="row" style={{ justifyContent: 'space-between', padding: '16px 20px', fontSize: 'var(--t-md)', fontWeight: 800 }}>
               <span>صافي الربح للفترة {from || to ? `(${from || '…'} — ${to || '…'})` : ''}</span>
               <span className="mono" style={{ color: pl.net >= 0 ? 'var(--ok)' : 'var(--bad)' }}>{money(pl.net)} {cur}</span>
             </div>
@@ -374,17 +374,17 @@ export function AccountingPage() {
             <div className="card-head"><h3>الخصوم وحقوق الملكية</h3></div>
             <div className="card-body" style={{ padding: 0 }}>
               {bs.liabilities.length > 0 && <>
-                <div style={{ padding: '10px 14px 0', fontWeight: 700, color: 'var(--soft)', fontSize: 12 }}>الخصوم</div>
+                <div style={{ padding: '10px 14px 0', fontWeight: 700, color: 'var(--soft)', fontSize: 'var(--t-xs)' }}>الخصوم</div>
                 <Table widths={['', '120px']} cols={['الحساب', 'الرصيد']} rows={bs.liabilities} render={r => [<span key="n">{r.name}</span>, <b key="a" className="mono">{money(r.amount)}</b>]} />
               </>}
-              <div style={{ padding: '10px 14px 0', fontWeight: 700, color: 'var(--soft)', fontSize: 12 }}>حقوق الملكية</div>
+              <div style={{ padding: '10px 14px 0', fontWeight: 700, color: 'var(--soft)', fontSize: 'var(--t-xs)' }}>حقوق الملكية</div>
               <Table widths={['', '120px']} cols={['الحساب', 'الرصيد']} rows={bs.equity} render={r => [<span key="n">{r.name}</span>, <b key="a" className="mono">{money(r.amount)}</b>]} empty="—" />
             </div>
             <div className="row" style={{ justifyContent: 'space-between', padding: 14, fontWeight: 700, borderTop: '1px solid var(--line)' }}>
               <span>إجمالي الخصوم وحقوق الملكية</span><span className="mono">{money(bs.totalL + bs.totalE)}</span>
             </div>
             {Math.abs(bs.diff) > 0.01 && (
-              <div style={{ padding: '0 14px 12px', fontSize: 12, color: 'var(--warn)' }}>
+              <div style={{ padding: '0 14px 12px', fontSize: 'var(--t-xs)', color: 'var(--warn)' }}>
                 فرق غير مطبوع بمقدار {money(bs.diff)} — راجع القيود غير المتوازنة أو الأرصدة الافتتاحية
               </div>
             )}
@@ -405,7 +405,7 @@ export function AccountingPage() {
               <input value={form.note} onChange={e => setForm({ ...form, note: e.target.value })} placeholder="مثال: سداد إيجار شهر أكتوبر" />
             </div>
           </div>
-          <table style={{ width: '100%', fontSize: 13 }}>
+          <table style={{ width: '100%', fontSize: 'var(--t-xs)' }}>
             <thead><tr><th>الحساب</th><th style={{ width: 120 }}>مدين</th><th style={{ width: 120 }}>دائن</th></tr></thead>
             <tbody>
               {form.lines.map((l, i) => {
@@ -433,7 +433,7 @@ export function AccountingPage() {
             </div>
           </div>
           {form.lines.some(l => CASH_CODES.includes(l.code) && l.credit > 0) && (
-            <label className="row" style={{ gap: 8, marginTop: 10, fontSize: 13, color: 'var(--warn)' }}>
+            <label className="row" style={{ gap: 8, marginTop: 10, fontSize: 'var(--t-xs)', color: 'var(--warn)' }}>
               <input type="checkbox" checked={allowNeg} onChange={e => setAllowNeg(e.target.checked)} />
               السماح بتجاوز رصيد الصندوق/البنك — سيظهر الرصيد سالبًا في الميزانية
             </label>
@@ -498,7 +498,7 @@ export function AccountingPage() {
       {/* closing entry confirm modal */}
       {closeForm && (
         <Modal title="قيد إغلاق الفترة" onClose={() => setCloseForm(false)} width={480}>
-          <p style={{ fontSize: 13.5, color: 'var(--soft)' }}>
+          <p style={{ fontSize: 'var(--t-sm)', color: 'var(--soft)' }}>
             هيتولّد قيد تلقائي بيرحّل أرصدة الإيرادات والمصروفات للفترة {from || 'من البداية'} — {to || 'حتى الآن'} إلى حساب «أرباح مرحلة».
           </p>
           <div className="row" style={{ justifyContent: 'space-between' }}>

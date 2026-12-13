@@ -17,7 +17,7 @@ export function LineChart({ data, height = 200, color = '#4f46e5' }: { data: Dat
         <polyline points={pts} fill="none" stroke={color} strokeWidth="1.6" vectorEffect="non-scaling-stroke" />
         {data.map((d, i) => <circle key={i} cx={x(i)} cy={y(d.value)} r="1" fill={color} />)}
       </svg>
-      <div style={{ position: 'relative', height: 22, direction: 'ltr', fontSize: 10.5, color: 'var(--soft)', whiteSpace: 'nowrap' }}>
+      <div style={{ position: 'relative', height: 22, direction: 'ltr', fontSize: 'var(--t-xs)', color: 'var(--soft)', whiteSpace: 'nowrap' }}>
         {data.map((d, i) => (i % skip === 0 || i === data.length - 1) && (
           <span key={i} style={{
             position: 'absolute',

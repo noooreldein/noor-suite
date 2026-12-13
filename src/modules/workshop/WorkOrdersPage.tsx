@@ -80,7 +80,7 @@ export function WorkOrdersPage() {
             return [
               <b key="n" className="mono">#{wo.number}</b>,
               data.partners.find((p: any) => p.id === wo.customerId)?.name ?? '—',
-              <span key="d" style={{ fontSize: 12.5 }}>{wo.description}</span>,
+              <span key="d" style={{ fontSize: 'var(--t-xs)' }}>{wo.description}</span>,
               wo.technician || '—',
               <span key="e" className="mono">{wo.dueDate}</span>,
               <b key="t" className="mono">{money(total)}</b>,

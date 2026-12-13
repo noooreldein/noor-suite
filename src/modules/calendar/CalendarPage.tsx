@@ -41,14 +41,14 @@ export function CalendarPage() {
     <>
       <div className="toolbar">
         <button className="btn btn-outline btn-sm" onClick={() => move(-1)}>‹ الشهر السابق</button>
-        <b style={{ fontSize: 15 }}>{first.toLocaleDateString('ar-EG', { month: 'long', year: 'numeric' })}</b>
+        <b style={{ fontSize: 'var(--t-md)' }}>{first.toLocaleDateString('ar-EG', { month: 'long', year: 'numeric' })}</b>
         <button className="btn btn-outline btn-sm" onClick={() => move(1)}>الشهر التالي ›</button>
         <div className="grow" />
         <Badge tone="green">بيع</Badge> <Badge tone="amber">شراء</Badge> <Badge tone="blue">مهمة</Badge>
       </div>
       <div className="card" style={{ overflow: 'hidden' }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)' }}>
-          {weekdays.map(d => <div key={d} style={{ padding: '10px 6px', textAlign: 'center', fontSize: 11.5, color: 'var(--soft)', fontWeight: 600, borderBottom: '1px solid var(--line)' }}>{d}</div>)}
+          {weekdays.map(d => <div key={d} style={{ padding: '10px 6px', textAlign: 'center', fontSize: 'var(--t-xs)', color: 'var(--soft)', fontWeight: 600, borderBottom: '1px solid var(--line)' }}>{d}</div>)}
           {cells.map((day, i) => {
             if (day === null) return <div key={i} style={{ minHeight: 74, background: 'var(--bg)' }} />;
             const dateStr = `${cursor.y}-${String(cursor.m + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
@@ -56,11 +56,11 @@ export function CalendarPage() {
             const isToday = dateStr === today();
             return (
               <div key={i} style={{ minHeight: 74, padding: 6, borderInlineStart: '1px solid var(--line)', borderTop: '1px solid var(--line)' }}>
-                <div style={{ fontSize: 12, fontWeight: isToday ? 800 : 500, color: isToday ? 'var(--primary)' : 'var(--soft)' }}>{day}</div>
+                <div style={{ fontSize: 'var(--t-xs)', fontWeight: isToday ? 800 : 500, color: isToday ? 'var(--primary)' : 'var(--soft)' }}>{day}</div>
                 {dayEvents.slice(0, 2).map((ev, j) => (
-                  <div key={j} style={{ fontSize: 10.5, padding: '1px 5px', borderRadius: 5, marginTop: 3, background: ev.kind === 'sale' ? 'var(--ok-fill)' : ev.kind === 'purchase' ? 'var(--warn-fill)' : 'var(--blue-soft)', color: ev.kind === 'sale' ? 'var(--ok)' : ev.kind === 'purchase' ? 'var(--warn)' : 'var(--blue)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{ev.label}</div>
+                  <div key={j} style={{ fontSize: 'var(--t-xs)', padding: '1px 5px', borderRadius: 5, marginTop: 3, background: ev.kind === 'sale' ? 'var(--ok-fill)' : ev.kind === 'purchase' ? 'var(--warn-fill)' : 'var(--blue-soft)', color: ev.kind === 'sale' ? 'var(--ok)' : ev.kind === 'purchase' ? 'var(--warn)' : 'var(--blue)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{ev.label}</div>
                 ))}
-                {dayEvents.length > 2 && <div style={{ fontSize: 10, color: 'var(--soft)' }}>+{dayEvents.length - 2} أخرى</div>}
+                {dayEvents.length > 2 && <div style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>+{dayEvents.length - 2} أخرى</div>}
               </div>
             );
           })}

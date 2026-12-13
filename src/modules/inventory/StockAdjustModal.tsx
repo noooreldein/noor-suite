@@ -31,7 +31,7 @@ export function StockAdjustModal({ id, onClose }: { id: string; onClose: () => v
 
   return (
     <Modal title={`إضافة مخزون — ${p.name}`} onClose={onClose} width={420}>
-      <p style={{ color: 'var(--soft)', fontSize: 13 }}>المتوفر بفرع ({branchName(data.branches, branch)}): <b>{bstock(p, branch)}</b> — الحد: <b>{p.minStock}</b></p>
+      <p style={{ color: 'var(--soft)', fontSize: 'var(--t-xs)' }}>المتوفر بفرع ({branchName(data.branches, branch)}): <b>{bstock(p, branch)}</b> — الحد: <b>{p.minStock}</b></p>
       <label className="field">الكمية المضافة</label>
       <input type="number" min={1} value={qty} onChange={e => setQty(Number(e.target.value) || 0)} />
       <div className="modal-actions">

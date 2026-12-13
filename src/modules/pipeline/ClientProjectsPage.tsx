@@ -53,7 +53,7 @@ export function ClientProjectsPage() {
           <tbody>
             {projects.map(p => (
               <tr key={p.id}>
-                <td><b>{p.name}</b>{p.idea ? <div style={{ fontSize: 11.5, color: 'var(--soft)' }}>{String(p.idea).slice(0, 60)}</div> : null}</td>
+                <td><b>{p.name}</b>{p.idea ? <div style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>{String(p.idea).slice(0, 60)}</div> : null}</td>
                 <td>{p.industry || '—'}</td>
                 <td>{STAGE_AR[p.stage] ?? p.stage ?? '—'}</td>
                 <td><Badge tone={p.status === 'completed' ? 'green' : p.status === 'draft' ? 'gray' : 'blue'}>{STATUS_AR[p.status] ?? p.status}</Badge></td>

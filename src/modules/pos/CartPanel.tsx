@@ -111,7 +111,7 @@ export function CartPanel({ cart, setQty, setUnit, clear, shiftOpen, shiftId }: 
         {!lines.length && <div className="empty">السلة فاضغة — امسح باركود أو اضغط على منتج</div>}
         {lines.map(l => (
           <div key={l.pid} className="row" style={{ marginBottom: 10 }}>
-            <span style={{ flex: 1, fontSize: 13 }}>{l.name}</span>
+            <span style={{ flex: 1, fontSize: 'var(--t-xs)' }}>{l.name}</span>
             {l.hasPack && (
               <select style={{ width: 76 }} value={l.unit} onChange={e => setUnit(l.pid, e.target.value as UnitKey)}>
                 <option value="base">{l.baseName}</option>
@@ -120,7 +120,7 @@ export function CartPanel({ cart, setQty, setUnit, clear, shiftOpen, shiftId }: 
             )}
             <input type="number" style={{ width: 62 }} value={l.qty} min={1} max={l.max}
               onChange={e => setQty(l.pid, Math.min(Number(e.target.value) || 0, l.max))} />
-            <span className="mono" style={{ width: 70, textAlign: 'end', fontSize: 12.5 }}>{num(l.qty * l.price)}</span>
+            <span className="mono" style={{ width: 70, textAlign: 'end', fontSize: 'var(--t-xs)' }}>{num(l.qty * l.price)}</span>
             <button className="btn btn-sm btn-danger" onClick={() => setQty(l.pid, 0)}>✕</button>
           </div>
         ))}
@@ -149,7 +149,7 @@ export function CartPanel({ cart, setQty, setUnit, clear, shiftOpen, shiftId }: 
           {method !== 'credit' && <>
             <label className="field">المبلغ المحصل (ج.م)</label>
             <input type="number" min={0} value={collected === '' ? net : collected} onChange={e => setCollected(e.target.value === '' ? '' : Number(e.target.value))} />
-            {change > 0 && <p style={{ fontSize: 13, marginTop: 6 }}>الباقي للعميل: <b>{money(change)} ج.م</b></p>}
+            {change > 0 && <p style={{ fontSize: 'var(--t-xs)', marginTop: 6 }}>الباقي للعميل: <b>{money(change)} ج.م</b></p>}
           </>}
           <div className="row" style={{ justifyContent: 'space-between', marginTop: 14, fontWeight: 700 }}>
             <span>المطلوب</span><span className="mono">{money(net)} ج.م</span>

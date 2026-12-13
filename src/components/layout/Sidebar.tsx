@@ -51,7 +51,7 @@ export function Sidebar({ route, onNavigate }: Props) {
                   <a key={p} className={`side-link ${route === p ? 'active' : ''}`} onClick={() => onNavigate(p)}>
                     <span style={{ width: 18, textAlign: 'center' }}>{icons[p] ?? '☺'}</span>
                     {routes.find(r => r.path === p)!.title}
-                    {!moduleAllowed(p) && <span style={{ marginInlineStart: 'auto', fontSize: 10, opacity: .65 }}>🔒</span>}
+                    {!moduleAllowed(p) && <span style={{ marginInlineStart: 'auto', fontSize: 'var(--t-xs)', opacity: .65 }}>🔒</span>}
                   </a>
                 ))}
               </div>
@@ -59,8 +59,8 @@ export function Sidebar({ route, onNavigate }: Props) {
           })}
         </nav>
         {org && (
-          <div style={{ padding: '6px 10px 10px', borderTop: '1px solid var(--line)', fontSize: 11.5, color: 'var(--soft)' }}>
-            <div style={{ fontWeight: 700, color: 'var(--ink)', fontSize: 12.5 }}>{org.name}</div>
+          <div style={{ padding: '6px 10px 10px', borderTop: '1px solid var(--line)', fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>
+            <div style={{ fontWeight: 700, color: 'var(--ink)', fontSize: 'var(--t-xs)' }}>{org.name}</div>
             <div>{ROLE_LABEL[role as Role]} {role === 'owner' ? '👑' : ''}</div>
           </div>
         )}
@@ -73,7 +73,7 @@ export function Sidebar({ route, onNavigate }: Props) {
           </button>
         </div>
       </aside>
-      <button className="burger" style={{ position: 'fixed', bottom: 18, insetInlineEnd: 18, zIndex: 60, background: 'var(--primary)', color: '#fff', border: 'none', borderRadius: 999, width: 44, height: 44, fontSize: 18 }} onClick={() => setOpen(o => !o)}>☰</button>
+      <button className="burger" style={{ position: 'fixed', bottom: 18, insetInlineEnd: 18, zIndex: 60, background: 'var(--primary)', color: '#fff', border: 'none', borderRadius: 999, width: 44, height: 44, fontSize: 'var(--t-lg)' }} onClick={() => setOpen(o => !o)}>☰</button>
     </>
   );
 }

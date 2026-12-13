@@ -14,7 +14,7 @@ import { LicenseCard } from './LicenseCard';
 function CloudStatus() {
   const [email, setEmail] = useState<string | null>(null);
   useEffect(() => { backend.getUser().then(u => setEmail(u?.email ?? null)); }, []);
-  if (!email) return <span style={{ fontSize: 12.5, color: 'var(--soft)' }}>بيانات محلية على الجهاز فقط — سجّل الدخول من شاشة البداية للمزامنة السحابية</span>;
+  if (!email) return <span style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>بيانات محلية على الجهاز فقط — سجّل الدخول من شاشة البداية للمزامنة السحابية</span>;
   return (
     <>
       <Badge tone="green">متصل: {email}</Badge>
@@ -101,7 +101,7 @@ export function SettingsPage() {
                 <option value="local">محلي — قالب بلا مزوّد (نتائج تجريبية)</option>
                 <option value="remote">مزوّد على الخادم — خدمة ai-api</option>
               </select>
-              <div style={{ fontSize: 11.5, color: 'var(--soft)', marginTop: 4 }}>
+              <div style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)', marginTop: 4 }}>
                 القيمة الوحيدة التي تحدد من أين يأتي النموذج. المفتاح نفسه لا يوجد في المتصفح في الحالتين:
                 يُضبط على خدمة ai-api في هذا التنصيب.
               </div>
@@ -137,7 +137,7 @@ export function SettingsPage() {
                     <Badge tone="green">مقفلة بكلمة مرور</Badge>
                     <Button variant="outline" onClick={clearPw}>إلغاء القفل</Button>
                   </>
-                ) : <span style={{ fontSize: 12.5, color: 'var(--soft)' }}>النظام مفتوح — عيّن كلمة مرور لطلبها عند كل تشغيل</span>}
+                ) : <span style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>النظام مفتوح — عيّن كلمة مرور لطلبها عند كل تشغيل</span>}
                 <input type="password" value={pw} onChange={e => setPw(e.target.value)} placeholder="كلمة مرور جديدة" style={{ padding: '8px 10px', border: '1px solid var(--line)', borderRadius: 8 }} />
                 <Button onClick={savePw}>{settings?.passwordHash ? 'تغيير' : 'تعيين'}</Button>
               </div>
@@ -163,11 +163,11 @@ export function SettingsPage() {
       {tab === 'about' && (
         <div className="card" style={{ maxWidth: 560 }}>
           <div className="card-body">
-            <h3 style={{ fontSize: 16 }}>مدار سويت v2.6.0</h3>
+            <h3 style={{ fontSize: 'var(--t-md)' }}>مدار سويت v2.6.0</h3>
             <p style={{ color: 'var(--soft)', margin: '6px 0 16px' }}>نظام إدارة أعمال متكامل مبني بـ React + TypeScript بدون أي مكتبات إضافية.</p>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
               {countRows.map(([label, count]) => (
-                <div key={label as string} className="row" style={{ justifyContent: 'space-between', background: 'var(--bg)', padding: '8px 12px', borderRadius: 8, fontSize: 12.5 }}>
+                <div key={label as string} className="row" style={{ justifyContent: 'space-between', background: 'var(--bg)', padding: '8px 12px', borderRadius: 8, fontSize: 'var(--t-xs)' }}>
                   <span>{label}</span><b>{count as number}</b>
                 </div>
               ))}
@@ -221,14 +221,14 @@ function CloudBackups() {
     <div className="card" style={{ marginTop: 16 }}>
       <div className="card-head"><h3>النسخ الاحتياطية السحابية</h3></div>
       <div className="card-body">
-        <p style={{ fontSize: 12.5, color: 'var(--soft)' }}>تُنشأ نسخة تلقائية كل 24 ساعة عند فتح النظام من أي جهاز — ويتم الاحتفاظ بآخر 7 نسخ.</p>
+        <p style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>تُنشأ نسخة تلقائية كل 24 ساعة عند فتح النظام من أي جهاز — ويتم الاحتفاظ بآخر 7 نسخ.</p>
         <div className="row" style={{ marginBottom: 10 }}>
           <Button disabled={busy} onClick={create}>+ نسخة الآن</Button>
         </div>
-        {!items.length && <p style={{ fontSize: 12.5, color: 'var(--soft)' }}>لا توجد نسخ بعد.</p>}
+        {!items.length && <p style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>لا توجد نسخ بعد.</p>}
         {items.map(b => (
           <div key={b.id} className="row" style={{ justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid var(--line)' }}>
-            <span style={{ fontSize: 13 }}>{new Date(b.created_at).toLocaleString('ar-EG')} · {(b.size / 1024).toFixed(1)} KB</span>
+            <span style={{ fontSize: 'var(--t-xs)' }}>{new Date(b.created_at).toLocaleString('ar-EG')} · {(b.size / 1024).toFixed(1)} KB</span>
             <span className="row">
               <Button variant="outline" disabled={busy} onClick={() => restore(b.id)}>استعادة</Button>
               <Button variant="outline" disabled={busy} onClick={() => { backend.fetchBackup(b.id).then(r => { if (r?.data) download(`madar-cloud-${b.id}.json`, JSON.stringify(r.data, null, 2), 'application/json'); }); }}>تحميل</Button>
@@ -249,14 +249,14 @@ function SyncLogCard() {
     <div className="card" style={{ marginTop: 16 }}>
       <div className="card-head"><h3>سجل المزامنة</h3></div>
       <div className="card-body">
-        {!entries.length && <p style={{ fontSize: 12.5, color: 'var(--soft)' }}>لا توجد تعارضات أو أحداث مزامنة على هذا الجهاز.</p>}
+        {!entries.length && <p style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>لا توجد تعارضات أو أحداث مزامنة على هذا الجهاز.</p>}
         {entries.slice(0, 12).map((e, i) => (
-          <div key={i} className="row" style={{ gap: 8, padding: '5px 0', borderBottom: '1px solid var(--line)', fontSize: 12.5 }}>
+          <div key={i} className="row" style={{ gap: 8, padding: '5px 0', borderBottom: '1px solid var(--line)', fontSize: 'var(--t-xs)' }}>
             <Badge tone={e.kind === 'conflict' ? 'amber' : e.kind === 'restore' ? 'blue' : 'green'}>
               {e.kind === 'conflict' ? 'تعارض' : e.kind === 'restore' ? 'استعادة' : e.kind === 'backup' ? 'نسخة' : 'معلومة'}
             </Badge>
             <span style={{ flex: 1 }}>{e.msg}</span>
-            <span style={{ color: 'var(--soft)', fontSize: 11 }}>{new Date(e.at).toLocaleTimeString('ar-EG')}</span>
+            <span style={{ color: 'var(--soft)', fontSize: 'var(--t-xs)' }}>{new Date(e.at).toLocaleTimeString('ar-EG')}</span>
           </div>
         ))}
         {!!entries.length && <Button variant="outline" onClick={() => { clearSyncLog(); setEntries([]); }}>تفريغ السجل</Button>}

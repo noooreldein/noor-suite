@@ -128,7 +128,7 @@ export function InvoiceFormModal({ kind, onClose }: { kind: 'sale' | 'purchase';
       ))}
       <Button size="sm" variant="outline" className="mt" onClick={addLine}>+ صنف</Button>
 
-      <div className="row" style={{ justifyContent: 'space-between', marginTop: 16, fontWeight: 700, fontSize: 15 }}>
+      <div className="row" style={{ justifyContent: 'space-between', marginTop: 16, fontWeight: 700, fontSize: 'var(--t-md)' }}>
         <span>الإجمالي</span><span className="mono" style={{ color: 'var(--primary)' }}>{money(total)} ج.م</span>
       </div>
       <div className="modal-actions">

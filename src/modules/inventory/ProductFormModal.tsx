@@ -72,7 +72,7 @@ export function ProductFormModal({ id, onClose }: { id: string | null; onClose: 
         </div>
       </div>
 
-      <div className="card-head" style={{ marginTop: 14 }}><h3 style={{ fontSize: 13 }}>وحدة أكبر (كرتونة / كيلو)</h3></div>
+      <div className="card-head" style={{ marginTop: 14 }}><h3 style={{ fontSize: 'var(--t-xs)' }}>وحدة أكبر (كرتونة / كيلو)</h3></div>
       <div className="form-grid">
         <div>
           <label className="field">اسم الوحدة الكبيرة</label>

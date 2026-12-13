@@ -242,7 +242,7 @@ export function AnalysisPage() {
       </div>
 
       {kind === 'local' && (
-        <div className="card" style={{ padding: 12, marginBottom: 12, fontSize: 12.5, color: 'var(--soft)' }}>
+        <div className="card" style={{ padding: 12, marginBottom: 12, fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>
           التشغيل الآن بلا مزوّد نموذج: النتائج تأتي من قالب مطابق للمخطط، لا من تحليل حقيقي. لتفعيل التحليل
           الحقيقي يُضبط <code>AI_PROVIDER</code> على خدمة <code>ai-api</code> في هذا التنصيب، ثم يُحوَّل
           الإعداد إلى «مزوّد على الخادم». لا يوجد مفتاح في المتصفح في الحالتين.
@@ -263,12 +263,12 @@ export function AnalysisPage() {
                   <td className="mono">{agent.order}</td>
                   <td>
                     <b>{agent.name.ar}</b>
-                    <div style={{ fontSize: 11.5, color: 'var(--soft)' }}>{agent.role.ar}</div>
+                    <div style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>{agent.role.ar}</div>
                   </td>
                   <td><Badge tone={run ? TONE[run.status] ?? 'gray' : 'gray'}>{run ? STATUS_AR[run.status] ?? run.status : 'لم يبدأ'}</Badge></td>
                   <td className="mono">{run?.attempts ?? 0}</td>
                   <td style={{ maxWidth: 420 }}>
-                    {run?.status === 'failed' && <span style={{ color: 'var(--bad)', fontSize: 12 }}>{run.error}</span>}
+                    {run?.status === 'failed' && <span style={{ color: 'var(--bad)', fontSize: 'var(--t-xs)' }}>{run.error}</span>}
                     {output?.summary || (run?.summary ? run.summary : '—')}
                   </td>
                   <td>
@@ -289,7 +289,7 @@ export function AnalysisPage() {
           <div className="toolbar" style={{ marginBottom: 8 }}>
             <div>
               <h3 style={{ margin: 0 }}>{blueprint.title}</h3>
-              <div style={{ fontSize: 12, color: 'var(--soft)' }}>
+              <div style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>
                 النسخة {blueprint.version} · الثقة {blueprint.confidence} ·
               </div>
             </div>
@@ -299,14 +299,14 @@ export function AnalysisPage() {
             </Badge>
           </div>
 
-          {blueprint.executive_summary && <p style={{ fontSize: 13.5, lineHeight: 1.9 }}>{blueprint.executive_summary}</p>}
+          {blueprint.executive_summary && <p style={{ fontSize: 'var(--t-sm)', lineHeight: 1.9 }}>{blueprint.executive_summary}</p>}
 
           {blueprint.sections.map((section) => (
             <details key={section.key} style={{ borderTop: '1px solid var(--line)', padding: '8px 0' }}>
-              <summary style={{ cursor: 'pointer', fontWeight: 600, fontSize: 13.5 }}>{section.title}</summary>
-              <div style={{ fontSize: 13, lineHeight: 1.9, marginTop: 6 }}>{section.body}</div>
+              <summary style={{ cursor: 'pointer', fontWeight: 600, fontSize: 'var(--t-sm)' }}>{section.title}</summary>
+              <div style={{ fontSize: 'var(--t-xs)', lineHeight: 1.9, marginTop: 6 }}>{section.body}</div>
               {!!section.bullets.length && (
-                <ul style={{ fontSize: 12.5, lineHeight: 1.9 }}>
+                <ul style={{ fontSize: 'var(--t-xs)', lineHeight: 1.9 }}>
                   {section.bullets.map((b, i) => <li key={i}>{b}</li>)}
                 </ul>
               )}
@@ -315,8 +315,8 @@ export function AnalysisPage() {
 
           {!!blueprint.recommended_services.length && (
             <div style={{ marginTop: 10 }}>
-              <b style={{ fontSize: 13 }}>الخدمات المقترحة</b>
-              <ul style={{ fontSize: 12.5 }}>
+              <b style={{ fontSize: 'var(--t-xs)' }}>الخدمات المقترحة</b>
+              <ul style={{ fontSize: 'var(--t-xs)' }}>
                 {resolveRecommended(catalogue, blueprint.recommended_services.map((s) => s.service_key)).map((service) => {
                   const rec = blueprint.recommended_services.find((r) => r.service_key === service.key);
                   return (
@@ -333,14 +333,14 @@ export function AnalysisPage() {
           )}
 
           {blueprint.limitations && (
-            <div style={{ marginTop: 10, fontSize: 12.5, color: 'var(--soft)' }}>
+            <div style={{ marginTop: 10, fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>
               <b>حدود هذا التحليل:</b> {blueprint.limitations}
             </div>
           )}
 
           {canReview ? (
             <div style={{ marginTop: 14, borderTop: '1px solid var(--line)', paddingTop: 10 }}>
-              <div style={{ fontSize: 12.5, marginBottom: 6 }}>
+              <div style={{ fontSize: 'var(--t-xs)', marginBottom: 6 }}>
                 {blueprint.reviewed_by
                   ? `قرار ${blueprint.reviewed_by} — ${blueprint.review_note || 'بلا ملاحظة'}`
                   : 'هذا المخطط بانتظار قرارك.'}
@@ -357,7 +357,7 @@ export function AnalysisPage() {
               <Button variant="danger" onClick={() => decide('reject')}>رفض</Button>
             </div>
           ) : (
-            <div style={{ marginTop: 10, fontSize: 12.5, color: 'var(--soft)' }}>
+            <div style={{ marginTop: 10, fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>
               الاعتماد أو الرفض للمالك أو المدير.
             </div>
           )}

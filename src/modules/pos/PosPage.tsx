@@ -163,7 +163,7 @@ export function PosPage() {
           <input style={{ flex: 1 }} value={q} placeholder="ابحث بالاسم أو الكود..." onChange={e => setQ(e.target.value)} />
           <button className="btn" onClick={zReport} title="تقرير إغلاق اليوم">🧾 إغلاق اليوم</button>
         </div>
-        <div style={{ margin: '10px 0', fontSize: 13, color: 'var(--soft)' }}>
+        <div style={{ margin: '10px 0', fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>
           مبيعات اليوم: <b style={{ color: 'var(--primary)' }}>{money(todayTotal)} ج.م</b> ({todaySales.length} فاتورة)
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 12, marginTop: 6 }}>
@@ -174,8 +174,8 @@ export function PosPage() {
                 <span style={{ width: 34, height: 34, borderRadius: 9, background: 'var(--primary-soft)', color: 'var(--primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700 }}>{initials(p.name)}</span>
                 {(() => { const bs = bstock(p, branch); return bs === 0 ? <Badge tone="red">نفد في الفرع</Badge> : bs <= p.minStock ? <Badge tone="amber">{bs}</Badge> : <Badge tone="green">{bs}</Badge>; })()}
               </div>
-              <div style={{ fontWeight: 600, fontSize: 13, marginTop: 8 }}>{p.name}</div>
-              <div className="mono" style={{ fontSize: 12, color: 'var(--primary)' }}>{money(p.price)} ج.م</div>
+              <div style={{ fontWeight: 600, fontSize: 'var(--t-xs)', marginTop: 8 }}>{p.name}</div>
+              <div className="mono" style={{ fontSize: 'var(--t-xs)', color: 'var(--primary)' }}>{money(p.price)} ج.م</div>
             </button>
           ))}
           {!products.length && <div className="empty" style={{ gridColumn: '1/-1' }}>لا توجد نتائج</div>}
@@ -186,7 +186,7 @@ export function PosPage() {
 
       {shiftModal === 'open' && (
         <Modal title="فتح وردية كاشير" onClose={() => setShiftModal(null)} width={420}>
-          <p style={{ color: 'var(--soft)', fontSize: 13 }}>افتح وردية قبل بدء البيع — تُسجَّل جميع فواتير نقطة البيع على الوردية.</p>
+          <p style={{ color: 'var(--soft)', fontSize: 'var(--t-xs)' }}>افتح وردية قبل بدء البيع — تُسجَّل جميع فواتير نقطة البيع على الوردية.</p>
           <label className="field">النقدية في بداية الوردية (الدرج)</label>
           <input type="number" min={0} value={openingCash} onChange={e => setOpeningCash(Number(e.target.value) || 0)} />
           <div className="modal-actions">
@@ -197,7 +197,7 @@ export function PosPage() {
       )}
       {shiftModal === 'close' && activeShift && (
         <Modal title="إغلاق الوردية" onClose={() => setShiftModal(null)} width={440}>
-          <table style={{ width: '100%', fontSize: 13.5 }}>
+          <table style={{ width: '100%', fontSize: 'var(--t-sm)' }}>
             <tr><td>نقدية بداية الوردية</td><td><b>{money(activeShift.openingCash)} ج.م</b></td></tr>
             <tr><td>عدد الفواتير</td><td><b>{shiftSales.length}</b></td></tr>
             <tr><td>إجمالي المبيعات</td><td><b>{money(shiftTotal)} ج.م</b></td></tr>
@@ -206,7 +206,7 @@ export function PosPage() {
           <label className="field">النقدية المعدودة فعلياً</label>
           <input type="number" min={0} value={countedCash} onChange={e => setCountedCash(Number(e.target.value) || 0)} />
           {countedCash > 0 && (
-            <p style={{ fontSize: 13, marginTop: 8 }}>
+            <p style={{ fontSize: 'var(--t-xs)', marginTop: 8 }}>
               الفرق: <b style={{ color: countedCash - ((activeShift.openingCash ?? 0) + shiftCash) === 0 ? 'green' : 'var(--bad)' }}>
                 {num(countedCash - ((activeShift.openingCash ?? 0) + shiftCash))} ج.م</b>
             </p>

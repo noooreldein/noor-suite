@@ -79,8 +79,8 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
           <div class="muted">نظام إدارة الأعمال المتكامل</div>
         </div>
         <div style="text-align:left">
-          <div style="font-size:20px;font-weight:800;color:#4f46e5">${kind === 'sale' ? 'فاتورة مبيعات' : 'فاتورة مشتريات'}</div>
-          <div class="mono muted" style="font-size:12px">${inv.no ?? '#' + shortId(inv.id)}</div>
+          <div style="font-size: var(--t-xl);font-weight:800;color:#4f46e5">${kind === 'sale' ? 'فاتورة مبيعات' : 'فاتورة مشتريات'}</div>
+          <div class="mono muted" style="font-size: var(--t-xs)">${inv.no ?? '#' + shortId(inv.id)}</div>
           <div class="muted">${fmtDate(inv.date)}</div>
         </div>
       </div>
@@ -94,12 +94,12 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
         <table style="width:280px;border:none">
           <tr><td style="border:none;padding:4px 0">الإجمالي قبل الضريبة</td><td style="border:none;padding:4px 0;text-align:left" class="mono">${money(sub)}</td></tr>
           <tr><td style="border:none;padding:4px 0">ضريبة (${st?.vatRate ?? 0}%)</td><td style="border:none;padding:4px 0;text-align:left" class="mono">${money(vat)}</td></tr>
-          <tr style="font-weight:800;font-size:15px"><td style="border:none;border-top:2px solid #4f46e5;padding:8px 0;color:#4f46e5">الإجمالي المستحق</td><td style="border:none;border-top:2px solid #4f46e5;padding:8px 0;text-align:left" class="mono">${money(sub + vat)} ${st?.currency ?? ''}</td></tr>
+          <tr style="font-weight:800;font-size: var(--t-md)"><td style="border:none;border-top:2px solid #4f46e5;padding:8px 0;color:#4f46e5">الإجمالي المستحق</td><td style="border:none;border-top:2px solid #4f46e5;padding:8px 0;text-align:left" class="mono">${money(sub + vat)} ${st?.currency ?? ''}</td></tr>
         </table>
       </div>
       <div style="display:flex;justify-content:space-between;margin-top:48px">
-        <div style="border-top:1px solid #999;padding-top:6px;width:180px;text-align:center;font-size:12px" class="muted">توقيع المستلم</div>
-        <div style="border-top:1px solid #999;padding-top:6px;width:180px;text-align:center;font-size:12px" class="muted">الختم والاعتماد</div>
+        <div style="border-top:1px solid #999;padding-top:6px;width:180px;text-align:center;font-size: var(--t-xs)" class="muted">توقيع المستلم</div>
+        <div style="border-top:1px solid #999;padding-top:6px;width:180px;text-align:center;font-size: var(--t-xs)" class="muted">الختم والاعتماد</div>
       </div>`, '');
     setPrinting(null);
   };

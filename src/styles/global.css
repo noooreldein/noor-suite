@@ -5,7 +5,7 @@ body {
   font-family: 'IBM Plex Sans Arabic', system-ui, -apple-system, sans-serif;
   background: var(--bg);
   color: var(--ink);
-  font-size: 14px;
+  font-size: var(--t-sm);
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
 }
@@ -14,7 +14,7 @@ button { font-family: inherit; cursor: pointer; }
 
 input, select, textarea {
   font-family: inherit;
-  font-size: 13.5px;
+  font-size: var(--t-sm);
   padding: 9px 12px;
   border: 1px solid var(--line);
   border-radius: var(--r-1);
@@ -47,8 +47,8 @@ table.fixed td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 table.fixed td .mono, table.fixed td.num { overflow: visible; text-overflow: clip; }
 table.fixed { min-width: 100%; }
 .card table.fixed, .card .tbl-scroll { overflow-x: auto; display: block; }
-th { font-size: 11.5px; color: var(--soft); font-weight: 600; text-align: start; padding: 11px 14px; border-bottom: 1px solid var(--line); background: transparent; white-space: nowrap; }
-td { padding: 11px 14px; border-bottom: 1px solid var(--line); font-size: 13px; vertical-align: middle; }
+th { font-size: var(--t-xs); color: var(--soft); font-weight: 600; text-align: start; padding: 11px 14px; border-bottom: 1px solid var(--line); background: transparent; white-space: nowrap; }
+td { padding: 11px 14px; border-bottom: 1px solid var(--line); font-size: var(--t-xs); vertical-align: middle; }
 tbody tr:hover td { background: var(--primary-soft); }
 
 a { color: inherit; text-decoration: none; }
@@ -68,6 +68,6 @@ a { color: inherit; text-decoration: none; }
    mistakes an unreadable collection for an empty company. */
 .load-failures {
   position: relative; z-index: 70; text-align: center;
-  padding: 6px 14px; font-size: 12.5px;
+  padding: 6px 14px; font-size: var(--t-xs);
   background: #fef3c7; color: #92400e; border-bottom: 1px solid #fcd34d;
 }

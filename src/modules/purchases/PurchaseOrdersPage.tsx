@@ -135,7 +135,7 @@ export function PurchaseOrdersPage() {
                   onChange={e => setLimitDraft(e.target.value)} placeholder="0" />
               </div>
               {canApprove && <Button onClick={saveLimit}>تطبيق الحد</Button>}
-              <div className="muted" style={{ fontSize: 12, flex: 1, minWidth: 220 }}>
+              <div className="muted" style={{ fontSize: 'var(--t-xs)', flex: 1, minWidth: 220 }}>
                 فوق الحد ده، أمر الشراء مايتحولش للمورد غير لما المدير أو المالك يوافق عليه.
               </div>
             </div>
@@ -162,7 +162,7 @@ export function PurchaseOrdersPage() {
                   {po.status === 'ordered' && <Button size="sm" onClick={() => receive(po)}>استلام</Button>}
                   {po.status === 'draft' && <Button size="sm" variant="outline" onClick={() => send(po)}>إرسال</Button>}
                   {po.status === PO_APPROVAL_STATUS && canApprove && <Button size="sm" onClick={() => approve(po)}>موافقة</Button>}
-                  {po.status === PO_APPROVAL_STATUS && !canApprove && <span key="w" className="muted" style={{ fontSize: 12 }}>بانتظار المدير</span>}
+                  {po.status === PO_APPROVAL_STATUS && !canApprove && <span key="w" className="muted" style={{ fontSize: 'var(--t-xs)' }}>بانتظار المدير</span>}
                   <Button size="sm" variant="outline" onClick={() => setEditing(po.id)}>تعديل</Button>
                   <Button size="sm" variant="danger" onClick={() => setConfirmId(po.id)}>حذف</Button>
                 </div>,

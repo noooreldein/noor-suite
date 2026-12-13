@@ -39,18 +39,18 @@ export function ProjectsPage() {
           return (
             <div className="card" key={s.key} style={{ background: 'var(--bg)', padding: 12 }}>
               <div className="row" style={{ justifyContent: 'space-between', marginBottom: 10 }}>
-                <b style={{ fontSize: 13 }}>{s.label}</b>
+                <b style={{ fontSize: 'var(--t-xs)' }}>{s.label}</b>
                 <Badge tone={s.tone}>{items.length}</Badge>
               </div>
               {items.map(t => (
                 <div key={t.id} className="card" style={{ padding: 12, marginBottom: 8 }}>
-                  <div style={{ fontWeight: 600, fontSize: 13 }}>{t.title}</div>
-                  <div style={{ fontSize: 11.5, color: 'var(--soft)', margin: '2px 0' }}>{t.assignee}</div>
+                  <div style={{ fontWeight: 600, fontSize: 'var(--t-xs)' }}>{t.title}</div>
+                  <div style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)', margin: '2px 0' }}>{t.assignee}</div>
                   <div className="row" style={{ justifyContent: 'space-between', margin: '6px 0' }}>
                     <Badge tone={t.priority === 'high' ? 'red' : t.priority === 'medium' ? 'amber' : 'gray'}>
                       {t.priority === 'high' ? 'عالية' : t.priority === 'medium' ? 'متوسطة' : 'منخفضة'}
                     </Badge>
-                    <span className="mono" style={{ fontSize: 11, color: 'var(--soft)' }}>{fmtDate(t.due)}</span>
+                    <span className="mono" style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>{fmtDate(t.due)}</span>
                   </div>
                   <div className="row" style={{ gap: 4 }}>
                     <Button size="sm" variant="outline" onClick={() => move(t.id, -1)}>‹</Button>

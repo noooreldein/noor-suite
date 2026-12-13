@@ -116,7 +116,7 @@ export function DashboardPage() {
               </div>
             ))}
             {figs && Number(figs.overdue_count) > overdue.length && (
-              <div className="muted" style={{ fontSize: 12, marginTop: 10 }}>
+              <div className="muted" style={{ fontSize: 'var(--t-xs)', marginTop: 10 }}>
                 تُعرض أقدم {num(overdue.length)} فاتورة من {num(Number(figs.overdue_count))} — القائمة الكاملة في فواتير المبيعات
               </div>
             )}
@@ -143,7 +143,7 @@ export function DashboardPage() {
               <div key={t.id} className="row" style={{ justifyContent: 'space-between', padding: '9px 0', borderBottom: '1px solid var(--line)' }}>
                 <span style={{ flex: 1 }}>{t.title}</span>
                 <Badge tone={t.priority === 'high' ? 'red' : t.priority === 'medium' ? 'amber' : 'gray'}>{t.priority === 'high' ? 'عالية' : t.priority === 'medium' ? 'متوسطة' : 'منخفضة'}</Badge>
-                <span className="mono" style={{ color: 'var(--soft)', fontSize: 12 }}>{fmtDate(t.due)}</span>
+                <span className="mono" style={{ color: 'var(--soft)', fontSize: 'var(--t-xs)' }}>{fmtDate(t.due)}</span>
               </div>
             ))}
             {!openTasks.length && <div className="empty">لا مهام جارية</div>}

@@ -118,7 +118,7 @@ export function PayrollPanel() {
               </select>
             </div>
             <Button onClick={doRun} disabled={!!existing}>{existing ? 'تم تشغيل الشهر ✓' : 'تشغيل المرتب'}</Button>
-            <div className="muted" style={{ fontSize: 12 }}>
+            <div className="muted" style={{ fontSize: 'var(--t-xs)' }}>
               الصافي {money(run.total)} {cur} — منها سلف {money(run.advances)} {cur}
             </div>
           </div>
@@ -145,7 +145,7 @@ export function PayrollPanel() {
               <span key="t" className="mono">{money(r.total)}</span>,
               r.cancelledAt ? <Badge key="s" tone="red">ملغي</Badge> : <Badge key="s" tone="green">مصروف ✓</Badge>,
               r.cancelledAt
-                ? <span key="x" className="muted" style={{ fontSize: 12 }}>اتلغى — الشهر متاح للتشغيل تاني</span>
+                ? <span key="x" className="muted" style={{ fontSize: 'var(--t-xs)' }}>اتلغى — الشهر متاح للتشغيل تاني</span>
                 : <Button key="x" size="sm" variant="danger" onClick={() => setCancelId(r.id)}>إلغاء الشهر</Button>,
             ]} />
         </div>
@@ -243,7 +243,7 @@ export function PayrollPanel() {
             <div><label className="field">من</label><input type="date" value={leaveForm.from} onChange={e => setLeaveForm({ ...leaveForm, from: e.target.value })} /></div>
             <div><label className="field">إلى</label><input type="date" value={leaveForm.to} onChange={e => setLeaveForm({ ...leaveForm, to: e.target.value })} /></div>
           </div>
-          <p className="muted" style={{ fontSize: 12 }}>الأيام: {daysBetween(leaveForm.from, leaveForm.to)}</p>
+          <p className="muted" style={{ fontSize: 'var(--t-xs)' }}>الأيام: {daysBetween(leaveForm.from, leaveForm.to)}</p>
           <div className="modal-actions">
             <Button variant="outline" onClick={() => setLeaveForm(null)}>إلغاء</Button>
             <Button onClick={() => {

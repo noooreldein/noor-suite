@@ -61,7 +61,7 @@ export function TransferModal({ onClose }: { onClose: () => void }) {
           <label className="field">الكمية {product ? `(الحد الأقصى ${max})` : ''}</label>
           <input type="number" min={1} max={max || undefined} value={qty} onChange={e => setQty(Number(e.target.value) || 0)} />
         </div>
-        {product && <p style={{ fontSize: 12, color: 'var(--soft)' }}>إجمالي المخزون الحالي للصنف: {totalStock(product)}</p>}
+        {product && <p style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>إجمالي المخزون الحالي للصنف: {totalStock(product)}</p>}
         <div className="modal-actions">
           <Button variant="outline" onClick={onClose}>إلغاء</Button>
           <Button onClick={apply}>تنفيذ التحويل</Button>

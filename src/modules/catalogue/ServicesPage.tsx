@@ -91,7 +91,7 @@ export function ServicesPage() {
         <Button onClick={startNew} disabled={!org && rows.length === 0 ? false : false}>+ خدمة جديدة</Button>
       </div>
 
-      <div className="card" style={{ padding: 12, marginBottom: 12, fontSize: 12.5, color: 'var(--soft)' }}>
+      <div className="card" style={{ padding: 12, marginBottom: 12, fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>
         المفتاح هو ما يشير إليه مخطط الأعمال حين يقترح خدمة، ولذلك لا يتغير بعد إنشاء الخدمة عمليًا:
         تغييره يفصل التوصيات القديمة عن الخدمة. الخدمة الموقوفة تبقى في الكتالوج ولا تُقترح ولا تُسعَّر.
       </div>
@@ -106,7 +106,7 @@ export function ServicesPage() {
               <tr key={row.id}>
                 <td>
                   <b>{serviceLabel(row)}</b>
-                  {row.description_ar ? <div style={{ fontSize: 11.5, color: 'var(--soft)' }}>{String(row.description_ar).slice(0, 70)}</div> : null}
+                  {row.description_ar ? <div style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>{String(row.description_ar).slice(0, 70)}</div> : null}
                 </td>
                 <td className="mono" style={{ direction: 'ltr', textAlign: 'left' }}>{row.key}</td>
                 <td>{CATEGORY_AR[row.category ?? ''] ?? row.category ?? '—'}</td>
@@ -135,29 +135,29 @@ export function ServicesPage() {
       {open && (
       <Modal onClose={() => setOpen(false)} title={editing ? 'تعديل خدمة' : 'خدمة جديدة'}>
         <div style={{ display: 'grid', gap: 8 }}>
-          <label style={{ fontSize: 12 }}>الاسم العربي
+          <label style={{ fontSize: 'var(--t-xs)' }}>الاسم العربي
             <input className="input" style={{ width: '100%' }} value={form.name_ar}
               onChange={(e) => setForm({ ...form, name_ar: e.target.value, key: editing ? form.key : (form.key || suggestKey(e.target.value, rows.map((r) => r.key))) })} />
           </label>
-          <label style={{ fontSize: 12 }}>الاسم الإنجليزي
+          <label style={{ fontSize: 'var(--t-xs)' }}>الاسم الإنجليزي
             <input className="input" style={{ width: '100%' }} value={form.name_en} onChange={(e) => setForm({ ...form, name_en: e.target.value })} />
           </label>
-          <label style={{ fontSize: 12 }}>المفتاح (يستخدمه مخطط الأعمال)
+          <label style={{ fontSize: 'var(--t-xs)' }}>المفتاح (يستخدمه مخطط الأعمال)
             <input className="input mono" dir="ltr" style={{ width: '100%' }} value={form.key}
               onChange={(e) => setForm({ ...form, key: e.target.value })} disabled={!!editing} />
           </label>
-          <label style={{ fontSize: 12 }}>الوصف
+          <label style={{ fontSize: 'var(--t-xs)' }}>الوصف
             <textarea className="input" style={{ width: '100%', minHeight: 64 }} value={form.description_ar}
               onChange={(e) => setForm({ ...form, description_ar: e.target.value })} />
           </label>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-            <label style={{ fontSize: 12 }}>الفوترة
+            <label style={{ fontSize: 'var(--t-xs)' }}>الفوترة
               <select className="input" style={{ width: '100%' }} value={form.billing} onChange={(e) => setForm({ ...form, billing: e.target.value })}>
                 <option value="one_time">مرة واحدة</option>
                 <option value="monthly">شهري</option>
               </select>
             </label>
-            <label style={{ fontSize: 12 }}>الوحدة
+            <label style={{ fontSize: 'var(--t-xs)' }}>الوحدة
               <input className="input" list="unit-options" style={{ width: '100%' }} value={form.unit}
                 onChange={(e) => setForm({ ...form, unit: e.target.value })} />
               <datalist id="unit-options">
@@ -166,17 +166,17 @@ export function ServicesPage() {
             </label>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-            <label style={{ fontSize: 12 }}>السعر
+            <label style={{ fontSize: 'var(--t-xs)' }}>السعر
               <input className="input mono" type="number" min={0} style={{ width: '100%' }} value={form.price}
                 onChange={(e) => setForm({ ...form, price: e.target.value })} />
             </label>
-            <label style={{ fontSize: 12 }}>التصنيف
+            <label style={{ fontSize: 'var(--t-xs)' }}>التصنيف
               <select className="input" style={{ width: '100%' }} value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
                 {Object.entries(CATEGORY_AR).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
               </select>
             </label>
           </div>
-          <label style={{ fontSize: 12, display: 'flex', gap: 6, alignItems: 'center' }}>
+          <label style={{ fontSize: 'var(--t-xs)', display: 'flex', gap: 6, alignItems: 'center' }}>
             <input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} />
             متاحة للاقتراح والتسعير
           </label>

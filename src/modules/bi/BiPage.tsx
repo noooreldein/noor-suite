@@ -183,7 +183,7 @@ export function BiPage() {
             {marginDrops.length > 0 && (
               <div style={{ marginTop: 8, borderTop: '1px solid var(--line)', paddingTop: 8 }}>
                 <b style={{ color: 'var(--bad)' }}>هبوط هامش ربح:</b>
-                {marginDrops.map(r => <div key={r.name} style={{ fontSize: 12.5, color: 'var(--soft)' }}>{r.name}: من {money(r.firstPrice)} إلى {money(r.lastPrice)}</div>)}
+                {marginDrops.map(r => <div key={r.name} style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>{r.name}: من {money(r.firstPrice)} إلى {money(r.lastPrice)}</div>)}
               </div>
             )}
           </div>
