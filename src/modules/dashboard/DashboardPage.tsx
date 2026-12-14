@@ -156,7 +156,7 @@ export function DashboardPage() {
                 : `باع ${money(be.monthSales, null)} · فاضل ${money(be.gap ?? 0, null)} على ${be.daysLeft} يوم، يعني ${money(be.perDay, null)} في اليوم · هامش ${Math.round((be.margin.ratio ?? 0) * 100)}%`}</span>
           </span>
           <span className="work-num mono">{be.requiredSales === null ? '—' : be.daysLeft}</span>
-          <span className="work-amount mono">{be.requiredSales === null ? '—' : money(be.requiredSales, null)}</span>
+          <span className="work-amount mono">{be.requiredSales === null ? '—' : money(be.requiredSales, CURRENCY)}</span>
         </button>
 
         <button className="work-row" onClick={() => { sessionStorage.setItem('ns_sales_tab', 'overdue'); navigate('sales'); }}>
