@@ -201,7 +201,16 @@ function WorkspaceError({ error, retrying, onRetry, onSignIn }: {
           : <button className="btn btn-primary" onClick={onRetry} disabled={retrying}>
               {retrying ? (en ? 'Trying…' : 'بيجرّب…') : (en ? 'Try again' : 'إعادة المحاولة')}
             </button>}
-        {error.detail && <div className="ws-error-detail">{error.detail}</div>}
+        {/* The raw error is for whoever is debugging, not for the person in front of the
+            screen: an English "TypeError: Failed to fetch" under an Arabic sentence reads
+            as the machine being broken rather than the connection being down. Behind a
+            disclosure it keeps its value and stops being the thing people see. */}
+        {error.detail && (
+          <details className="ws-error-details">
+            <summary>{en ? 'Details' : 'تفاصيل'}</summary>
+            <div className="ws-error-detail">{error.detail}</div>
+          </details>
+        )}
       </div>
     </div>
   );

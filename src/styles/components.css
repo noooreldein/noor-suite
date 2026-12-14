@@ -262,3 +262,5 @@ label.field { font-size: var(--t-xs); font-weight: 600; color: var(--soft); disp
 .ws-error-title { font-size: var(--t-md); font-weight: 700; color: var(--ink); margin-bottom: 8px; }
 .ws-error-body { font-size: var(--t-sm); color: var(--soft); line-height: 1.7; margin: 0 0 16px; }
 .ws-error-detail { margin-top: 14px; font-size: var(--t-xs); color: var(--soft); opacity: .75; word-break: break-word; }
+.ws-error-details { margin-top: 14px; }
+.ws-error-details summary { font-size: var(--t-xs); color: var(--soft); cursor: pointer; }
