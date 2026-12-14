@@ -116,6 +116,15 @@ for (const file of files) {
       if (!allowed) fail(file, line, 'a gradient that is not the shimmer', text.trim().slice(0, 60));
     }
     if (/letter-spacing/.test(text)) fail(file, line, 'tracking on Arabic text', text.trim().slice(0, 60));
+    // Motion: one curve and two durations, defined once as tokens. A shorthand
+    // `transition: .15s` animates every property, which is how a hover ends up moving a
+    // layout, and a duration outside the two steps is a third language nobody agreed to.
+    if (/transition\s*:\s*all\b/.test(text)) fail(file, line, 'transition: all', text.trim().slice(0, 60));
+    for (const m of text.matchAll(/transition(?:-duration)?\s*:\s*([^;}]*)/g)) {
+      const v = m[1].replace(/['"]/g, '').trim();
+      if (/var\(--dur-(1|2)\)/.test(v) || /0\.01ms/.test(v)) continue;
+      fail(file, line, 'a transition outside the two durations', v.trim().slice(0, 40));
+    }
     const em = text.match(EMOJI);
     if (em && !text.trim().startsWith('//') && !text.trim().startsWith('*')) fail(file, line, 'a symbol or emoji used as an icon', em[0]);
   });

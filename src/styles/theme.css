@@ -37,6 +37,9 @@
    --blue/--blue-soft, which the state-pair commit deletes once its four uses have a
    state to point at. */
 :root{ --sidebar:#111827; --mono:'JetBrains Mono',monospace;
+  /* One motion language: two durations and one curve, so every press, hover and dialog in
+     the product moves the same way. Nothing animates on load. */
+  --dur-1:150ms; --dur-2:200ms; --ease:cubic-bezier(.2,.6,.2,1);
   /* Arabic runs a pixel above the Latin step at the same role, so it is its own token. */
   --t-ar:15px;
   /* the focus ring as it lands on the near-black sidebar, 8.90:1 there */
