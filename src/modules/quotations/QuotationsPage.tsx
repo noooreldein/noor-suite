@@ -9,6 +9,7 @@ import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { Modal } from '../../components/ui/Modal';
 import { fmtDate } from '../../lib/dates';
+import { money } from '../../lib/format';
 import * as backend from '../../lib/backend';
 
 const VAT = 14;
@@ -83,9 +84,9 @@ export function QuotationsPage() {
                 <td className="mono">{q.reference}</td>
                 <td>{q.owner_name}</td>
                 <td className="mono">{fmtDate((q.created_date || q.createdAt || '').slice(0, 10))}</td>
-                <td className="mono">{Number(q.subtotal || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
-                <td className="mono">{Number(q.tax_amount || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
-                <td className="mono"><b>{Number(q.total || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b></td>
+                <td className="mono">{money(q.subtotal, null)}</td>
+                <td className="mono">{money(q.tax_amount, null)}</td>
+                <td className="mono"><b>{money(q.total, null)}</b></td>
                 <td><Badge tone={q.status === 'approved' ? 'green' : q.status === 'rejected' ? 'red' : 'gray'}>{q.status}</Badge></td>
                 <td>
                   {staff && q.status === 'draft' && (

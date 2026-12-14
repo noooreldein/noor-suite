@@ -215,7 +215,9 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
   // one definition, so they cannot drift apart
   const rowActions = (i: any): (RowAction & { primary?: boolean; muted?: boolean })[] => [
     ...(i.status !== 'paid' && i.kind !== 'return'
-      ? [{ label: 'تحصيل', onClick: () => setCollectId(i.id), primary: true }] : []),
+      // outline, like every row action: the page's fill belongs to «+ فاتورة». Two filled
+      // petrol buttons in a column stop meaning "this is the action" and start meaning nothing.
+      ? [{ label: 'تحصيل', onClick: () => setCollectId(i.id) }] : []),
     { label: 'طباعة', onClick: () => doPrint(i.id), muted: !taxGate.ok,
       title: taxGate.ok ? 'طباعة الفاتورة' : taxGate.reason },
     { label: 'واتساب', onClick: () => doShare(i.id), title: 'مشاركة عبر واتساب' },
