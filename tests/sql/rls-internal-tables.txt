@@ -1,0 +1,10 @@
+# Tenant tables that carry org_id but deliberately carry no policy.
+#
+#   name | why
+#
+# These are reached only through SECURITY DEFINER functions, never by a select from the app,
+# so a policy would describe a grant that does not exist. Anything added here needs a reason
+# that a reviewer can check against the functions that read it; rls-coverage.sh fails if a
+# name here has disappeared or has grown a policy since.
+ns_ai_usage | written and read only by ns_ai_budget_take and ns_ai_budget_used (both definer); the app never selects it
+ns_ops | the operation log ns_apply_op writes and dedupes inside itself; the app never selects it

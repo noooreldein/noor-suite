@@ -1,0 +1,13 @@
+# Functions a signed-out visitor may execute, and why.
+#
+#   name | why
+#
+# Functions are executable by PUBLIC by default, so this list is not "what we granted anon" -
+# it is "what we have decided anon may do". Everything anon can reach that is not written
+# here fails rls-coverage.sh. Trigger functions are exempt by rule: they are called by the
+# database, not by a role.
+ns_share_get | a shared document opened from a link by someone with no account
+ns_share_peek | the same link, before the passcode, so the page can say whose share it is
+ns_share_snapshot | the read-only payload a public share link renders
+ns_share_approve | approving a quotation from a share link, which is the one write a guest may make
+ns_pre_request | the Supabase pre-request hook, which runs before there is a role to check; it returns void and touches no table

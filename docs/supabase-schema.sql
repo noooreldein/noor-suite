@@ -9356,6 +9356,7 @@ GRANT USAGE ON SCHEMA public TO anon;
 GRANT USAGE ON SCHEMA public TO authenticated;
 
 
+
 --
 -- Name: FUNCTION ns_aging_report(p_as_of date); Type: ACL; Schema: public; Owner: -
 --
@@ -10374,4 +10375,44 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ns_workflows TO authenticated;
 -- PostgreSQL database dump complete
 --
 
+-- ---------------------------------------------------------------------------
+-- Migration 079, last in the file on purpose: the dump's own GRANT lines above hand anon
+-- EXECUTE through PostgreSQL's PUBLIC default, and a revoke placed before them is undone by
+-- the grant that follows. Order is the whole point here.
+-- ---------------------------------------------------------------------------
+-- Migration 079: the guest surface, written down. Functions are executable by PUBLIC by
+-- default, so these revokes are what makes "anon cannot call this" true rather than assumed.
+-- The signed-in surface is granted explicitly beside them.
+ALTER FUNCTION public.ns_pre_request() SET search_path = public, pg_temp;
+REVOKE ALL ON FUNCTION public.ns_invoice_prefix(text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.ns_invoice_prefix(text) FROM anon;
+GRANT EXECUTE ON FUNCTION public.ns_invoice_prefix(text) TO authenticated;
+REVOKE ALL ON FUNCTION public.ns_purchase_order_receipt_status(text, text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.ns_purchase_order_receipt_status(text, text) FROM anon;
+GRANT EXECUTE ON FUNCTION public.ns_purchase_order_receipt_status(text, text) TO authenticated;
+REVOKE ALL ON FUNCTION public.ns_repair_missing_branch(boolean) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.ns_repair_missing_branch(boolean) FROM anon;
+REVOKE ALL ON FUNCTION public.ns_repair_missing_branch(boolean) FROM authenticated;
+GRANT EXECUTE ON FUNCTION public.ns_repair_missing_branch(boolean) TO service_role;
+REVOKE ALL ON FUNCTION public.ns_schema_version() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.ns_schema_version() FROM anon;
+GRANT EXECUTE ON FUNCTION public.ns_schema_version() TO authenticated;
+REVOKE ALL ON FUNCTION public.ns_payroll_run_upsert(jsonb, text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.ns_payroll_run_upsert(jsonb, text) FROM anon;
+GRANT EXECUTE ON FUNCTION public.ns_payroll_run_upsert(jsonb, text) TO authenticated;
+REVOKE ALL ON FUNCTION public.ns_product_upsert(jsonb, text, text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.ns_product_upsert(jsonb, text, text) FROM anon;
+GRANT EXECUTE ON FUNCTION public.ns_product_upsert(jsonb, text, text) TO authenticated;
+REVOKE ALL ON FUNCTION public.ns_purchase_order_upsert(jsonb, text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.ns_purchase_order_upsert(jsonb, text) FROM anon;
+GRANT EXECUTE ON FUNCTION public.ns_purchase_order_upsert(jsonb, text) TO authenticated;
+REVOKE ALL ON FUNCTION public.ns_whoami() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.ns_whoami() FROM anon;
+GRANT EXECUTE ON FUNCTION public.ns_whoami() TO authenticated;
 
+-- The two internal tables are reached only through the definer functions above, and both were
+-- still granted SELECT and INSERT to authenticated. A grant with no policy is not a guard, it is
+-- an outage: the app can name the table, gets nothing back, and reads it as empty rather than
+-- forbidden. They hold nothing a signed-in user should query, so the grant goes.
+REVOKE ALL ON TABLE public.ns_ai_usage FROM anon, authenticated;
+REVOKE ALL ON TABLE public.ns_ops FROM anon, authenticated;
