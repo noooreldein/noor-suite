@@ -126,7 +126,7 @@ export function CartPanel({ cart, setQty, setUnit, clear, shiftOpen, shiftId }: 
             <input type="number" style={{ width: 62 }} value={l.qty} min={1} max={l.max}
               onChange={e => setQty(l.pid, Math.min(Number(e.target.value) || 0, l.max))} />
             <span className="mono" style={{ width: 70, textAlign: 'end', fontSize: 'var(--t-xs)' }}>{num(l.qty * l.price)}</span>
-            <button className="btn btn-sm btn-danger" onClick={() => setQty(l.pid, 0)}>حذف</button>
+            <button className="btn btn-sm btn-danger-quiet" onClick={() => setQty(l.pid, 0)}>حذف</button>
           </div>
         ))}
         {lines.length > 0 && <>
