@@ -6138,6 +6138,19 @@ CREATE INDEX ns_journal_lines_org_code_idx ON public.ns_journal_lines USING btre
 
 CREATE INDEX ns_led_accounts_code_idx ON public.ns_led_accounts USING btree (org_id, code);
 
+--
+-- Name: ns_led_accounts_org_code_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ns_led_accounts_org_code_key ON public.ns_led_accounts USING btree (org_id, code) WHERE ((code IS NOT NULL) AND (btrim(code) <> ''::text));
+
+
+--
+-- Name: ns_branches_org_name_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ns_branches_org_name_key ON public.ns_branches USING btree (org_id, lower(btrim((data ->> 'name'::text)))) WHERE (COALESCE(btrim((data ->> 'name'::text)), ''::text) <> ''::text);
+
 
 --
 -- Name: ns_notifications_created_by_idx; Type: INDEX; Schema: public; Owner: -

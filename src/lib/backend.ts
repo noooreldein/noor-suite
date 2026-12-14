@@ -501,7 +501,7 @@ export interface Operation {
  *  "the server will never accept this row". A permanent refusal used to sit in
  *  the queue forever, and a queue full of rows that can never land is how a real
  *  write gets lost later. */
-let lastWriteError: { status?: number; code?: string } | null = null;
+let lastWriteError: { status?: number; code?: string; message?: string } | null = null;
 let droppedWrites = 0;
 const permanentFailure = (e: { status?: number; code?: string } | null): boolean => {
   if (!e) return false;
@@ -512,6 +512,24 @@ const permanentFailure = (e: { status?: number; code?: string } | null): boolean
   return st >= 400;                                 // 400, 403, 404, 409, 422
 };
 export const droppedWriteCount = () => droppedWrites;
+
+/** Why the last write was refused, in words a person can act on.
+ *
+ *  A refusal the server will repeat for ever is not "offline, retrying": the screen used to say
+ *  «سيُعاد تلقائيًا عند الاتصال» for a duplicate account code, which promises the write will land
+ *  later when it will never land at all. The database knows which rule was broken; this carries
+ *  that answer up to the toast instead of a reassuring guess. */
+export function lastRefusal(): string | null {
+  if (!permanentFailure(lastWriteError)) return null;
+  const code = String(lastWriteError?.code ?? '');
+  const detail = String(lastWriteError?.message ?? '');
+  if (code === '23505' || /duplicate key/i.test(detail)) {
+    if (/ns_led_accounts/.test(detail)) return 'رقم الحساب مستخدم بالفعل في هذه الشركة — اختر رقمًا آخر';
+    if (/ns_branches/.test(detail)) return 'اسم الفرع مستخدم بالفعل في هذه الشركة — اختر اسمًا آخر';
+    return 'السجل موجود بالفعل — لا يمكن تكراره';
+  }
+  return detail || 'الخادم رفض العملية — راجع البيانات';
+}
 
 const QKEY = 'ns_retry_queue';
 let queue: Op[] = [];
@@ -1171,7 +1189,7 @@ async function rawUpsert(c: Coll, e: any): Promise<boolean> {
   }
   const rowId = e.rowId ?? e.id;
   const { error } = await sb.from(tbl(c)).upsert({ id: rowId, user_id: user.id, org_id: activeOrg, data: e });
-  lastWriteError = error ? { status: (error as any).status, code: (error as any).code } : null;
+  lastWriteError = error ? { status: (error as any).status, code: (error as any).code, message: (error as any).message } : null;
   return !error;
 }
 async function rawDelete(c: Coll, id: string): Promise<boolean> {

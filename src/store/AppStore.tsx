@@ -107,7 +107,11 @@ export function AppStoreProvider({ children, seedFn }: { children: React.ReactNo
     commit(d => ({ ...d, [col]: [...(d as any)[col], full] }));
     if (opBatch.current) { opBatch.current.upserts.push({ c: col as any, e: full }); return id; }
     if (backend.getMode() === 'cloud')
-      backend.upsert(col as any, full).then(ok => { if (!ok) toast('تعذر الحفظ السحابي — سيُعاد تلقائيًا عند الاتصال', 'err'); else signalWrite(); });
+      backend.upsert(col as any, full).then(ok => {
+        if (ok) { signalWrite(); return; }
+        // a refusal is not a connection problem: say what the server said, not "we will retry"
+        toast(backend.lastRefusal() ?? 'تعذر الحفظ السحابي — سيُعاد تلقائيًا عند الاتصال', 'err');
+      });
     return id;
   }, [commit]);
 
