@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { routes, RoutePath } from '../../router/router';
 import { useStore } from '../../store/AppStore';
 import { useT } from '../../i18n/I18n';
@@ -35,6 +36,34 @@ export function Sidebar({ route, onNavigate, open, setOpen }: Props) {
   const t = useT();
   const { org } = useOrg();
   const role = (org?.role ?? null) as Role | null;
+
+  // The active row's band, handed to the pill as two custom properties. One full-size element
+  // is clipped to it rather than a background moving between rows, because a background that
+  // travels has to be a separate box per row and then the text sits on a moving rectangle
+  // instead of on a still one.
+  const nav = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const place = () => {
+      const el = nav.current;
+      if (!el) return;
+      const row = el.querySelector<HTMLElement>('.side-link.active');
+      if (!row) { el.style.setProperty('--pill-top', '0px'); el.style.setProperty('--pill-bottom', '0px'); return; }
+      // The pill covers the whole scroll content, not the visible box, so an inset measured
+      // from the content's bottom is the number the clip reads. Without this the box was the
+      // scroller's visible height, every bottom inset larger than it clipped the pill to
+      // nothing, and the pill was present in the DOM and invisible on the screen.
+      const height = el.scrollHeight;
+      el.style.setProperty('--pill-h', `${height}px`);
+      el.style.setProperty('--pill-top', `${row.offsetTop}px`);
+      el.style.setProperty('--pill-bottom', `${height - (row.offsetTop + row.offsetHeight)}px`);
+    };
+    place();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(place) : null;
+    if (ro && nav.current) ro.observe(nav.current);
+    window.addEventListener('resize', place);
+    return () => { if (ro) ro.disconnect(); window.removeEventListener('resize', place); };
+  }, [route, role]);
+
   return (
     <>
       <aside className={`sidebar ${open ? 'open' : ''}`}>
@@ -45,7 +74,15 @@ export function Sidebar({ route, onNavigate, open, setOpen }: Props) {
             <div className="brand-sub">{t('app_sub')}</div>
           </div>
         </div>
-        <nav className="side-links" onClick={() => setOpen(false)}>
+        <nav className="side-links" ref={nav} onClick={() => setOpen(false)}>
+          {/* One pill, two edges. The leading edge arrives in 0.36s and the trailing edge in
+              0.55s, so the pill stretches into the new row instead of sliding as a block; a
+              single clip-path transition cannot give its four edges two timings, so each edge
+              is its own element and both are clipped to the same band. */}
+          <div className="nav-pill" aria-hidden="true">
+            <span className="nav-pill-edge nav-pill-lead" />
+            <span className="nav-pill-edge nav-pill-trail" />
+          </div>
           {groups.map(g => {
             const items = g.items.filter(p => canAccess(role, p));
             if (!items.length) return null;

@@ -23,10 +23,18 @@
 .brand-name { color: var(--primary-ink); font-weight: 700; font-size: var(--t-md); }
 .brand-sub { font-size: var(--t-xs); color: var(--ink-inverse-muted); }
 
-.side-links { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+.side-links { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; position: relative; }
 .side-link { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: var(--r-2); font-size: var(--t-sm); color: var(--ink-inverse-muted); transition: background-color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease); }
 .side-link:hover { background: rgba(255,255,255,.06); color: var(--ink-inverse); }
-.side-link.active { background: var(--primary); color: var(--primary-ink); font-weight: 600; }
+.side-link.active { color: var(--primary-ink); font-weight: 600; }
+/* The active row's fill is the pill, not a background on the row: one full-size element
+   clipped to the row's band, so the leading edge can arrive before the trailing one. */
+.side-link { position: relative; z-index: 1; }
+.nav-pill { position: absolute; top: 0; left: 0; right: 0; height: var(--pill-h, 100%); z-index: 0; pointer-events: none; }
+.nav-pill-edge { position: absolute; inset: 0; background: var(--primary);
+  clip-path: inset(var(--pill-top, 0px) 0 var(--pill-bottom, 100%) 0 round 11px); }
+.nav-pill-lead { transition: clip-path var(--m-pill-in) var(--ease-power3-out); }
+.nav-pill-trail { transition: clip-path var(--m-pill-out) var(--ease-power3-inout); }
 .side-group { font-size: var(--t-xs); color: var(--ink-inverse-faint); padding: 14px 12px 4px; }
 
 .topbar { position: sticky; top: 0; z-index: 40; display: flex; align-items: center; gap: 12px; padding: 14px 0; background: var(--bg); border-bottom: 1px solid var(--line); margin-bottom: 18px; }
@@ -389,4 +397,5 @@ label.field { font-size: var(--t-xs); font-weight: 600; color: var(--soft); disp
 
 @media (prefers-reduced-motion: reduce) {
   .reveal, .reveal > *, .spark-line { transition: none; opacity: 1; transform: none; stroke-dashoffset: 0; }
+  .nav-pill-edge { transition: none; }
 }
