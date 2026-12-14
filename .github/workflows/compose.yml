@@ -246,12 +246,19 @@ jobs:
       # about to forward to, restart it once if it cannot, and only then let the API check run.
       # A gate that fails on infrastructure teaches everyone that red means nothing, and then
       # the gate that would catch a real regression is the one nobody reads.
+      #
+      # The proxy is the `web` service (Caddy inside it, forwarding to auth:9999). This step
+      # asked for a service called `caddy`, which the compose file has not had since the proxy
+      # became `web`: every run spent 60s failing to exec into it, then died on
+      # "no such service: caddy" before the assertion below ever ran. So the check that the
+      # admin API answers after a restore has never once been evaluated, which is why this
+      # workflow was red on every run in the repo's history rather than on the ones that broke.
       - name: After the restore, the proxy resolves auth and auth answers
         working-directory: deploy
         run: |
           set -eu
           resolves() {
-            docker compose exec -T caddy sh -c 'getent hosts auth >/dev/null 2>&1 || nslookup auth >/dev/null 2>&1' >/dev/null 2>&1
+            docker compose exec -T web sh -c 'getent hosts auth >/dev/null 2>&1 || nslookup auth >/dev/null 2>&1' >/dev/null 2>&1
           }
           ready=no
           for i in $(seq 1 30); do
@@ -260,7 +267,7 @@ jobs:
           done
           if [ "$ready" != yes ]; then
             echo "== the proxy cannot resolve the auth service after the restore; restarting it once"
-            docker compose restart caddy >/dev/null
+            docker compose restart web >/dev/null
             for i in $(seq 1 30); do
               if resolves; then ready=yes; break; fi
               sleep 2
@@ -268,7 +275,7 @@ jobs:
           fi
           if [ "$ready" != yes ]; then
             echo "auth still does not resolve from the proxy after the restore" >&2
-            docker compose logs --no-color --tail=40 caddy >&2
+            docker compose logs --no-color --tail=40 web >&2
             exit 1
           fi
           echo "== the proxy resolves auth"
@@ -278,7 +285,7 @@ jobs:
             sleep 2
           done
           echo "auth resolves but never answered through the proxy (last: ${code:-none})" >&2
-          docker compose logs --no-color --tail=40 caddy >&2
+          docker compose logs --no-color --tail=40 web >&2
           exit 1
 
       # The creation path — create the first owner, sign in as them, refuse the second run —

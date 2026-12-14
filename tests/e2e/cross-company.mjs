@@ -11,7 +11,10 @@ import { createClient } from '@supabase/supabase-js';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
-const BASE = process.env.BASE || 'http://127.0.0.1:8088';
+// The URL comes from the caller: the compose gate passes http://localhost:8080, and a
+// default of 8088 meant this script dialled a dev server that is not running in CI, printed
+// SKIP, and exited 0 - so the isolation check between two companies has never run there.
+const BASE = (process.argv[2] || process.env.BASE || 'http://127.0.0.1:8088').replace(/\/$/, '');
 // a login from the file the screens step left, or the local demo company
 let EMAIL = process.env.EMAIL || '';
 let PASS = process.env.PASS || '';
@@ -40,12 +43,13 @@ const other = q(`SELECT m.org_id FROM ns_members m JOIN auth.users u ON u.id = m
   WHERE u.email <> '${EMAIL}' AND m.org_id <> '${mine}'
     AND m.org_id NOT IN (SELECT m2.org_id FROM ns_members m2 JOIN auth.users u2 ON u2.id = m2.user_id WHERE u2.email = '${EMAIL}')
   LIMIT 1`);
-if (!mine || !other) { console.log('SKIP  could not resolve two companies'); process.exit(0); }
+if (!mine || !other) { console.log('FAIL  could not resolve two companies - the isolation check did not run'); process.exit(1); }
 console.log(`signed in as ${EMAIL} (${mine}); trying to touch ${other}`);
 
 const sb = createClient(BASE, ANON);
 const { error: authErr } = await sb.auth.signInWithPassword({ email: EMAIL, password: PASS });
-if (authErr) { console.log('SKIP  sign-in failed:', authErr.message); process.exit(0); }
+// A check that cannot sign in has not checked anything: it is red, not skipped.
+if (authErr) { console.log('FAIL  sign-in failed at', BASE + ':', authErr.message); process.exit(1); }
 
 const value = (type, i) => {
   if (/uuid/.test(type)) return '00000000-0000-4000-8000-0000000000' + String(i).padStart(2, '0');
