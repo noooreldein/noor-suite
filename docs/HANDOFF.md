@@ -116,3 +116,45 @@ In the shape of the two restaurant lessons:
    pins one Supabase project ref (`zcsowvdfdteuiyaybnqm`) that may be an old project. There are
    also no og:/twitter: preview tags, so a shared link shows no card. The four metadata colours
    that disagreed with the accent are fixed.
+
+## The seed and the dashboard body (recorded 14 Dec, not started)
+
+One job, not two: the dashboard is thin because it has neither layout nor data under the
+queue, so both halves land together or the frame stays empty. Rendered frames of the seed at
+`508a98d` say what each screen is missing:
+
+- **Dashboard**: the queue plus white to the fold. In one 1440x900 frame: queue at the top,
+  then the KPI row (sales, purchases, profit, unpaid), a six-month sales chart with at least
+  four non-empty months, the open task list, and the low-stock alerts. The data exists (the
+  reports page draws that chart from the same invoices): layout and density, not features.
+- **POS**: «لا توجد وردية مفتوحة», zero sales, empty cart. Needs an open shift with a 500
+  float, six to eight sales rung today across cash, card and credit, and one refund.
+- **Purchases**: empty. Three orders (draft, one above the manager limit awaiting approval,
+  one received that wrote its invoice and entry) and two suppliers with price history so
+  مقارنة الموردين has rows.
+- **Quotations**: empty. Three (draft, sent, approved), two or three lines each at 14%.
+- **Inventory**: healthy (20 products, 718,060 at cost) but the transfer dialog has one branch.
+  Needs a second branch holding the same SKU at a different quantity, and four movements this
+  week.
+- **Reports, aging**: nine overdue invoices land in the first two buckets. One per bucket is a
+  better picture of the report working.
+- **Sales and accounting**: nothing needed. The accounting header already computes the VAT
+  summary; what is missing is the filing document with a selectable period, not the arithmetic.
+
+Order: the dashboard frame first, then the POS trading day, then the second branch and the
+purchase orders, then quotations. Idempotency matters as much here as it did for HMS: running
+the seed twice must not double anything. The rule: the seed exists so a buyer sees a business
+that is running, not a system that could run one, and no number may contradict another (if
+the dashboard says 950,640 in sales, the invoices behind it add to 950,640).
+
+## Root cause of the two CI failures, found 14 Dec 3:40 AM
+
+Not the server version: all 28 gates pass on a local PostgreSQL **16.16** server as well as on
+14 (verified by downloading the 16 server, initdb on another port, and running `all.sh`
+against it; also identical with `PGTZ=UTC`). The difference is the **psql client**: CI's is
+18.7, local is 14.25. With `-c "select set_config(...); select f()::text"`, psql 14 prints only
+the last statement's result and psql 18 prints both, so the gate's `python3 -c "json.load(sys.stdin)"`
+receives two lines and dies with `JSONDecodeError: Extra data: line 1 column 2`. The two gates
+that fail (`ai-budget.sh`, `dashboard-profit.sh`) are the two that parse JSON out of a
+multi-statement `-c`. The fix is to stop relying on that: set the claim without printing
+(`PGOPTIONS='-c request.jwt.claim.sub=...'`, or a `DO` block), then the single `select`.
