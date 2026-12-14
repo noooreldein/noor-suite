@@ -15,7 +15,11 @@ export function LineChart({ data, height = 200, color = 'var(--primary)' }: { da
       <svg viewBox={`0 0 100 ${H}`} preserveAspectRatio="none" style={{ width: '100%', height: H, display: 'block' }}>
         <polygon points={`0,${H} ${pts} 100,${H}`} style={{ fill: color }} opacity="0.12" />
         <polyline points={pts} fill="none" style={{ stroke: color }} strokeWidth="1.6" vectorEffect="non-scaling-stroke" />
-        {data.map((d, i) => <circle key={i} cx={x(i)} cy={y(d.value)} r="1" style={{ fill: color }} />)}
+        {/* each point carries its number: a line with no values on it asks the reader to guess,
+            and a reader who cannot read a point cannot check the line either */}
+        {data.map((d, i) => <circle key={i} cx={x(i)} cy={y(d.value)} r="1" style={{ fill: color }}>
+          <title>{`${d.label}: ${Math.round(d.value).toLocaleString('en-US')}`}</title>
+        </circle>)}
       </svg>
       <div style={{ position: 'relative', height: 22, direction: 'ltr', fontSize: 'var(--t-xs)', color: 'var(--soft)', whiteSpace: 'nowrap' }}>
         {data.map((d, i) => (i % skip === 0 || i === data.length - 1) && (

@@ -7,6 +7,7 @@ import { BarChart } from '../../components/charts/BarChart';
 import { LineChart } from '../../components/charts/LineChart';
 import { money, num, CURRENCY} from '../../lib/format';
 import { lastMonths, monthKey, monthName, today } from '../../lib/dates';
+import { figuresFromLines } from '../../lib/invoiceMath';
 
 const daysBetween = (a: string, b: string) => Math.round((new Date(b).getTime() - new Date(a).getTime()) / 86400000);
 
@@ -37,11 +38,24 @@ export function BiPage() {
   }, [data.invoices]);
   const netFlow = monthlyAvg - purchasesMonthly;
 
+  // The six months behind the projection are the months the business actually had. They used to
+  // be `value: 0` - six placeholder points under a card that computed a real six-month mean from
+  // the same invoices - so the line sat on the axis and then climbed out of nowhere on the one
+  // screen named for insight. Net of VAT and net of returns, the same figure the dashboard's
+  // chart uses, because VAT collected is the authority's money and not the shop's.
+  const monthNet = (m: string) => data.invoices
+    .filter((i: any) => (i.kind === 'sale' || i.kind === 'return' || i.kind === 'purchase')
+      && i.status !== 'cancelled' && monthKey(i.date) === m)
+    .reduce((s: number, i: any) => s + (i.kind === 'purchase' ? -1 : 1) * figuresFromLines(i, data.settings?.vatRate ?? 0).net, 0);
+
   const forecastSeries = useMemo(() => {
+    const months = lastMonths(6);
+    const net = months.map(m => monthNet(m));
     let cum = 0;
-    return lastMonths(6).map(m => ({ label: monthName(m), value: 0 })).concat(
-      lastMonths(3).map((m, i) => { cum += netFlow; return { label: `توقع شهر ${i + 1}`, value: cum }; }));
-  }, [netFlow]);
+    const history = months.map((m, i) => { cum += net[i]; return { label: monthName(m), value: Math.round(cum * 100) / 100 }; });
+    return history.concat(
+      lastMonths(3).map((m, i) => { cum += netFlow; return { label: `توقع شهر ${i + 1}`, value: Math.round(cum * 100) / 100 }; }));
+  }, [data.invoices, data.settings?.vatRate, netFlow]);
 
   /* ===== stock needs: monthly sold per product vs stock + minStock ===== */
   const soldPerProduct = useMemo(() => {
