@@ -254,3 +254,11 @@ label.field { font-size: var(--t-xs); font-weight: 600; color: var(--soft); disp
    as a rendering fault rather than as "there is more"; the fade says the same thing without
    cutting letters. */
 .tbl-scroll.is-scrollable { mask-image: linear-gradient(to left, #000 90%, transparent 100%); }
+
+/* The workspace did not load: it replaces the app, so it is a full screen and not
+   a toast. One card, one sentence about what happened, one button that can work. */
+.ws-error { min-height: 100vh; display: grid; place-items: center; padding: 24px; background: var(--bg); }
+.ws-error-card { max-width: 460px; width: 100%; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-3); padding: 24px; }
+.ws-error-title { font-size: var(--t-md); font-weight: 700; color: var(--ink); margin-bottom: 8px; }
+.ws-error-body { font-size: var(--t-sm); color: var(--soft); line-height: 1.7; margin: 0 0 16px; }
+.ws-error-detail { margin-top: 14px; font-size: var(--t-xs); color: var(--soft); opacity: .75; word-break: break-word; }

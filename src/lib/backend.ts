@@ -47,6 +47,15 @@ const tbl = (c: Coll) => 'ns_' + c.replace(/([A-Z])/g, '_$1').toLowerCase();
 
 export async function getSession() { return sb.auth.getSession(); }
 export async function getUser() { const { data } = await sb.auth.getUser(); return data.user; }
+
+/** getUser, keeping the error. A missing user means "guest" and an expired session
+ *  also means "no user", so a caller that has to tell them apart — the workspace
+ *  loader, which must offer sign-in rather than a retry that cannot work — needs
+ *  the error itself. */
+export async function getUserChecked() {
+  const { data, error } = await sb.auth.getUser();
+  return { user: data?.user ?? null, error };
+}
 export async function signUp(email: string, pw: string) { return sb.auth.signUp({ email, password: pw }); }
 export async function signIn(email: string, pw: string) { return sb.auth.signInWithPassword({ email, password: pw }); }
 export async function signOut() { return sb.auth.signOut(); }
