@@ -40,6 +40,17 @@ jobs:
       - name: ./start.sh — build, start, wait for health
         working-directory: deploy
         timeout-minutes: 14
+        # Sign-up is closed by default now, which is right for an install a customer owns and
+        # useless for this job: the role matrix creates throwaway users through the public
+        # endpoint. This stack exists for four minutes and is thrown away, so it is opened
+        # explicitly here rather than by weakening the default.
+        #
+        # NOT yet covered: deploy/first-owner.sh, the path a real install uses. It needs the
+        # service key from a running stack and has not been run against one. That belongs in
+        # this job as a real step, not as a comment that sounds like one.
+        env:
+          DISABLE_SIGNUP: 'false'
+          AUTOCONFIRM_EMAIL: 'true'
         run: ./start.sh
 
       - name: Auth and REST answer through Caddy
