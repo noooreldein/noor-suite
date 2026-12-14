@@ -3,7 +3,7 @@ import * as db from '../lib/db';
 import { addDays, today } from '../lib/dates';
 import { CODES, openingLines, purchaseLines, saleLines } from '../lib/accounting';
 import { backfillNumbers } from '../lib/invoiceNumber';
-import { fromGross } from '../lib/vat';
+import { fromGross, saleVatLines, purchaseVatLines } from '../lib/vat';
 
 export function seed(): db.DBData {
   const d = db.empty();
@@ -63,6 +63,11 @@ export function seed(): db.DBData {
   const customers = ['ptn_2', 'ptn_3', 'ptn_4', 'ptn_6', 'ptn_7', 'ptn_8', 'ptn_9', 'ptn_10', 'ptn_11', 'ptn_12', 'ptn_13', 'ptn_14'];
   const suppliers = ['ptn_1', 'ptn_5', 'ptn_15'];
   const catalogue = d.products as any[];
+  // the company's VAT rate, needed here because a supplier quotes a net price and the
+  // invoice adds VAT on top: a purchase total that is the net means inventory is debited at
+  // net and the ledger still equals the catalogue, which is the invariant the books test holds
+  const vatRate = Number(d.settings?.vatRate ?? 0);
+  const grossUp = (net: number) => Math.round(net * (1 + vatRate / 100) * 100) / 100;
   const costOf = new Map(catalogue.map((p: any) => [p.id, Number(p.cost) || 0]));
   const priceOf = new Map(catalogue.map((p: any) => [p.id, Number(p.price) || 0]));
 
@@ -77,7 +82,9 @@ export function seed(): db.DBData {
     bought[prd.id] = (bought[prd.id] ?? 0) + qty;
     purchaseInvoices.push({
       id: `inv_p${i + 1}`, kind: 'purchase', partnerId: pick(suppliers), date: addDays(today(), -(4 + Math.floor(rnd() * 84))),
-      items: [{ productId: prd.id, name: prd.name, qty, price: costOf.get(prd.id) }], total: qty * (costOf.get(prd.id) ?? 0),
+      items: [{ productId: prd.id, name: prd.name, qty, price: costOf.get(prd.id) }],
+      // the supplier's price is net; VAT is added on the invoice, not taken out of the price
+      total: grossUp(qty * (costOf.get(prd.id) ?? 0)),
       status: rnd() < 0.7 ? 'paid' : 'unpaid', paidAmount: 0,
     });
   }
@@ -186,7 +193,6 @@ export function seed(): db.DBData {
   // and every invoice carries its net and its VAT, because a document whose three
   // figures do not add up is now refused by the database. The line price is what the
   // customer pays, so the split comes out of the gross at the company's rate.
-  const vatRate = Number(d.settings?.vatRate ?? 0);
   d.invoices = (d.invoices as any[]).map(inv => {
     const split = fromGross(Number(inv.total) || 0, vatRate);
     return { ...inv, subtotal: split.net, vat: split.vat, total: split.total };
@@ -218,6 +224,11 @@ export function seed(): db.DBData {
     .filter(inv => inv.status !== 'cancelled') // a cancelled document posts nothing at all
     .map(inv => {
     const total = Number(inv.total) || 0;
+    // the document's own split, not the gross: the invoice already carries net and VAT, and
+    // a journal that posts the total is the reason the VAT accounts read zero on a month
+    // that plainly charged VAT
+    const net = Number(inv.subtotal) || 0;
+    const vat = Number(inv.vat) || 0;
     // a part-paid invoice collects what it collected and leaves the rest on the customer's
     // account; the old seed had only paid and unpaid, so every invoice was all or nothing
     const collected = inv.status === 'paid' ? total : Number(inv.paidAmount) || 0;
@@ -232,8 +243,8 @@ export function seed(): db.DBData {
       source: inv.kind,
       note: `${inv.kind === 'sale' ? 'فاتورة مبيعات' : 'فاتورة مشتريات'} — ${partner}`,
       lines: inv.kind === 'sale'
-        ? saleLines(total, collected, 'cash', cogs)
-        : purchaseLines(total, collected),
+        ? saleVatLines({ net, vat, collected, method: 'cash', cogs })
+        : purchaseVatLines({ net, vat, paid: collected }),
     };
   });
 

@@ -10,7 +10,7 @@ import { DateField } from '../../components/ui/DateField';
 import { money, num, CURRENCY } from '../../lib/format';
 import { today } from '../../lib/dates';
 import { bstock, stockAfter } from '../../lib/branches';
-import { saleLines } from '../../lib/accounting';
+import { saleVatLines } from '../../lib/vat';
 import { dueDateFor } from '../../lib/receivables';
 import {
   woTotals, woStockOut, woCogs, woInvoiceItems, canDeliver, isClosed,
@@ -42,7 +42,9 @@ export function WorkOrdersPage() {
     if (!canDeliver(wo)) return toast('الأمر مش جاهز للتسليم أو اتسلّم قبل كده', 'err');
     const t = woTotals(wo.parts ?? [], wo.labor ?? [], vatRate);
     const cogs = woCogs(wo.parts ?? [], id => data.products.find((p: any) => p.id === id)?.cost ?? 0);
-    const jl = saleLines(t.total, t.total, 'cash', cogs);
+    // the work order already computes its own net and VAT: posting the gross here was the one
+    // sale path in the product that still put VAT into revenue
+    const jl = saleVatLines({ net: t.subtotal, vat: t.vat, collected: t.total, method: 'cash', cogs });
     if (cashBlocked(jl)) return;
     const invId = `inv_${Date.now().toString(36)}`;
     const done = runOperation(() => {

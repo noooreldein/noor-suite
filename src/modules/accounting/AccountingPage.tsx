@@ -265,7 +265,10 @@ export function AccountingPage() {
         {/* Colour marks a problem and nothing else. Zero revenue is the problem of
             this period, so it is the one thing coloured; an expense is an ordinary
             cost and stays in ink. */}
-        <StatCard label="الإيرادات (الفترة)" value={money(pl.totalRev, null)} sub={periodLabel} tone={pl.totalRev > 0.005 ? undefined : 'amber'} unit={CURRENCY} />
+        {/* «الإيرادات» on its own is two numbers in this product: the ledger's revenue, which is net
+            of VAT, and the invoice list's total, which is what the customer paid. The one on this
+            screen is the ledger's, so it says so. */}
+        <StatCard label="الإيرادات (الفترة) بدون ض.ق.م" value={money(pl.totalRev, null)} sub={periodLabel} tone={pl.totalRev > 0.005 ? undefined : 'amber'} unit={CURRENCY} />
         <StatCard label="المصروفات (الفترة)" value={money(pl.totalExp, null)} unit={CURRENCY} />
         <StatCard label="صافي الربح" value={money(pl.net, null)} tone={pl.net < -0.005 ? 'red' : undefined} unit={CURRENCY} />
         <StatCard label="إجمالي الأصول" value={money(bs.totalAssets, null)}
@@ -279,7 +282,7 @@ export function AccountingPage() {
         <span className="mono" style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>− مدخلات {money(vat.input, CURRENCY)}</span>
         <b className="mono" style={{ color: vatPos.tone === 'carry' ? 'var(--ok-ink)' : 'var(--ink)' }}>{vatPos.text}</b>
         {vat.output === 0 && vat.input === 0 && (
-          <span style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>مفيش حركة على حسابات الضريبة في الفترة — القيود لسه بتسجّل الإجمالي بدون فصل الضريبة
+          <span style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>مفيش حركة على حسابات الضريبة في الفترة — يعني مفيش فاتورة اتحسبت عليها ضريبة في الفترة دي، مش إن القيود ناقصة
           </span>
         )}
       </div>

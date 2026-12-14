@@ -252,7 +252,7 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
 
       <div className="kpis">
         {/* a total is a fact, not emphasis: it stays in ink */}
-        <StatCard label={kind === 'sale' ? 'إجمالي المبيعات' : 'إجمالي المشتريات'} value={money(sum, null)} unit={CURRENCY} />
+        <StatCard label={kind === 'sale' ? 'إجمالي الفواتير شامل الضريبة' : 'إجمالي المشتريات شامل الضريبة'} value={money(sum, null)} unit={CURRENCY} />
         <StatCard label="عدد الفواتير" value={all.length} />
         {/* the card reads the same function the rows read, and says which number it is:
             «1 غير مدفوعة» while nothing is late, «1 فات ميعادها» when something is. One

@@ -47,6 +47,27 @@ describe('the demo company keeps books that could be true', () => {
     }
   });
 
+  /* The gate for the VAT split. Before this, every invoice posted its gross total: revenue
+     was what the customer paid, output VAT never moved, and the accounting page said so in
+     words. A test that only checks revenue is positive would have passed through all of it. */
+  it('posts VAT as its own account on both sides, not inside revenue and cost', () => {
+    const tb = trialBalance(books.accounts as any[], books.journals as any[]);
+    const out = tb.rows.find(r => r.code === '2102');
+    const inp = tb.rows.find(r => r.code === '1106');
+    const sales = (books.invoices as any[]).filter(i => i.kind === 'sale' && i.status !== 'cancelled');
+    const purchases = (books.invoices as any[]).filter(i => i.kind === 'purchase' && i.status !== 'cancelled');
+    const sum = (rows: any[], k: string) => Math.round(rows.reduce((a, r) => a + (Number(r[k]) || 0), 0) * 100) / 100;
+    // output VAT is what the sales documents charged, to the piastre
+    expect(Math.round(((out?.credit ?? 0) - (out?.debit ?? 0)) * 100) / 100).toBeCloseTo(sum(sales, 'vat'), 2);
+    // input VAT is what the purchase documents charged
+    expect(Math.round(((inp?.debit ?? 0) - (inp?.credit ?? 0)) * 100) / 100).toBeCloseTo(sum(purchases, 'vat'), 2);
+    // and revenue is the net, not the gross: the two differ by exactly the VAT charged
+    const revenue = Math.round(((tb.rows.find(r => r.code === '4101')?.credit ?? 0)
+      - (tb.rows.find(r => r.code === '4101')?.debit ?? 0)) * 100) / 100;
+    expect(revenue).toBeCloseTo(sum(sales, 'subtotal'), 2);
+    expect(revenue).toBeLessThan(sum(sales, 'total'));
+  });
+
   it('closing stock equals the catalogue the demo shows', () => {
     const tb = trialBalance(books.accounts as any[], books.journals as any[]);
     const stock = tb.rows.find(r => r.code === '1103');
