@@ -99,7 +99,11 @@ export function PosPage() {
     return () => { alive = false; };
   }, [activeShift?.id, data.invoices.length]);
   const shiftCash = remoteShift ? remoteShift.cash : shiftSales.filter((i: any) => (i.paymentMethod ?? 'cash') === 'cash').reduce((s: number, i: any) => s + (i.collected ?? 0), 0);
-  const shiftTotal = remoteShift ? remoteShift.total : shiftSales.reduce((s: number, i: any) => s + i.total, 0);
+  // a return is a document in the shift and its total is positive, so summing the documents
+  // reported selling the thing that had just been refunded: eight documents, 11,360 in the
+  // shift against 10,510 rung on the same screen. The database nets them now, and so does this.
+  const isReturn = (i: any) => i.kind === 'return' || i.kind === 'sale_return';
+  const shiftTotal = remoteShift ? remoteShift.total : shiftSales.reduce((s: number, i: any) => s + (isReturn(i) ? -i.total : i.total), 0);
   const shiftCount = remoteShift ? remoteShift.count : shiftSales.length;
 
   const closeShift = async () => {

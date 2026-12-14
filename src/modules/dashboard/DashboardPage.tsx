@@ -43,14 +43,22 @@ export function DashboardPage() {
     () => (data.products ?? []).filter((p: any) => Number(p.stock) <= Number(p.minStock)),
     [data.products]);
 
-  const overdueTotal = overdue.reduce((t: number, i: any) => t + Number(i.total || 0), 0);
-  const dueTodayTotal = dueToday.reduce((t: number, i: any) => t + Number(i.total || 0), 0);
+  // What a document still owes, not what it was for. A part-paid invoice in the overdue list
+  // was counted at its whole total, so six overdue invoices read 65,450 beside a receivables
+  // card that said 54,818: the two numbers describe the same customers and could not both
+  // be right.
+  const remaining = (i: any) => Math.max(0, Number(i.total || 0) - Number(i.collected || 0));
+  const overdueTotal = overdue.reduce((t: number, i: any) => t + remaining(i), 0);
+  const dueTodayTotal = dueToday.reduce((t: number, i: any) => t + remaining(i), 0);
   // The month the KPI row is about, and the six months behind the chart. Both read the same
   // invoices the reports page reads, so the dashboard and the reports cannot disagree about a
   // month's sales: if they did, the buyer's second click would contradict the first screen.
   const thisMonth = monthKey(today());
-  const monthSales = (data.invoices ?? []).filter((i: any) => i.kind === 'sale' && monthKey(String(i.date)) === thisMonth);
-  const monthPurchases = (data.invoices ?? []).filter((i: any) => i.kind === 'purchase' && monthKey(String(i.date)) === thisMonth);
+  // A cancelled document is not a sale and not a purchase: it posts nothing, so counting it
+  // here made the KPI read 16 invoices where the ledger had 15, and the gross behind the net
+  // revenue one document too high.
+  const monthSales = (data.invoices ?? []).filter((i: any) => i.kind === 'sale' && i.status !== 'cancelled' && monthKey(String(i.date)) === thisMonth);
+  const monthPurchases = (data.invoices ?? []).filter((i: any) => i.kind === 'purchase' && i.status !== 'cancelled' && monthKey(String(i.date)) === thisMonth);
   const salesTotal = monthSales.reduce((s: number, i: any) => s + Number(i.total || 0), 0);
   const purchaseTotal = monthPurchases.reduce((s: number, i: any) => s + Number(i.total || 0), 0);
   const pl = useMemo(
@@ -58,16 +66,18 @@ export function DashboardPage() {
     [data.journals, thisMonth]);
   const outstanding = (data.invoices ?? [])
     .filter((i: any) => i.kind === 'sale' && i.status !== 'paid' && i.status !== 'cancelled')
-    .reduce((s: number, i: any) => s + Math.max(0, Number(i.total || 0) - Number(i.collected || 0)), 0);
+    .reduce((s: number, i: any) => s + remaining(i), 0);
   const openTasks = (data.tasks ?? []).filter((t: any) => t.stage !== 'done' && t.status !== 'done');
   const cogsRow = pl.expenses.find((r: any) => r.code === '5101');
   const cogs = cogsRow ? cogsRow.amount : 0;
   const expenses = Math.round((pl.totalExp - cogs) * 100) / 100;
   const monthlySales = useMemo(() => lastMonths(6).map(k => ({
     label: monthName(k),
+    // net of VAT, and net of the returns, so the bar for this month equals the sales card
+    // beside it instead of sitting 14% above it with a refund counted as a sale
     value: (data.invoices ?? [])
-      .filter((i: any) => i.kind === 'sale' && monthKey(String(i.date)) === k)
-      .reduce((s: number, i: any) => s + Number(i.total || 0), 0),
+      .filter((i: any) => (i.kind === 'sale' || i.kind === 'return') && i.status !== 'cancelled' && monthKey(String(i.date)) === k)
+      .reduce((s: number, i: any) => s + (i.kind === 'return' ? -Number(i.subtotal || 0) : Number(i.subtotal || 0)), 0),
   })), [data.invoices]);
 
   const oldestDays = overdue.reduce((d: number, i: any) => {

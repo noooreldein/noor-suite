@@ -3000,7 +3000,7 @@ BEGIN
   END IF;
 
   SELECT COALESCE(count(*), 0),
-         COALESCE(SUM(total), 0),
+         COALESCE(SUM(CASE WHEN kind IN ('return', 'sale_return') THEN -total ELSE total END), 0),
          COALESCE(SUM(collected) FILTER (WHERE COALESCE(payment_method, 'cash') = 'cash'), 0)
     INTO v_count, v_total, v_cash
     FROM public.ns_invoice_docs
@@ -3041,7 +3041,7 @@ CREATE FUNCTION public.ns_shift_totals(p_shift_id text) RETURNS jsonb
   )
   SELECT jsonb_build_object(
     'count', (SELECT count(*) FROM d),
-    'total', COALESCE((SELECT SUM(total) FROM d), 0),
+    'total', COALESCE((SELECT SUM(CASE WHEN kind IN ('return', 'sale_return') THEN -total ELSE total END) FROM d), 0),
     'cash', COALESCE((SELECT SUM(collected) FROM d WHERE COALESCE(payment_method, 'cash') = 'cash'), 0)
   );
 $$;

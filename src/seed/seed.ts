@@ -1,6 +1,6 @@
 /** Demo seed data — realistic Arabic business dataset. */
 import * as db from '../lib/db';
-import { addDays, today } from '../lib/dates';
+import { addDays, monthKey, today } from '../lib/dates';
 import { CODES, openingLines, purchaseLines, saleLines } from '../lib/accounting';
 import { backfillNumbers } from '../lib/invoiceNumber';
 import { fromGross, saleVatLines, purchaseVatLines, returnVatLines } from '../lib/vat';
@@ -14,23 +14,23 @@ export function seed(): db.DBData {
 
   d.products = [
     { id: 'prd_1', name: 'لابتوب Dell i7', sku: 'LP-001', category: 'إلكترونيات', price: 32000, cost: 27000, stock: 12, minStock: 3, unit: 'جهاز' },
-    { id: 'prd_2', name: 'شاشة Samsung 24 بوصة', sku: 'MN-024', category: 'إلكترونيات', price: 4500, cost: 3600, stock: 20, minStock: 5, unit: 'جهاز' },
-    { id: 'prd_3', name: 'كيبورد ميكانيكي', sku: 'KB-100', category: 'ملحقات', price: 850, cost: 600, stock: 35, minStock: 10, unit: 'قطعة' },
+    { id: 'prd_2', name: 'شاشة Samsung 24 بوصة', sku: 'MN-024', category: 'إلكترونيات', price: 4500, cost: 3600, stock: 30, minStock: 5, unit: 'جهاز' },
+    { id: 'prd_3', name: 'كيبورد ميكانيكي', sku: 'KB-100', category: 'ملحقات', price: 850, cost: 600, stock: 60, minStock: 10, unit: 'قطعة' },
     { id: 'prd_4', name: 'ماوس لاسلكي', sku: 'MS-200', category: 'ملحقات', price: 420, cost: 260, stock: 4, minStock: 10, unit: 'قطعة' },
-    { id: 'prd_5', name: 'سماعة رأس Pro', sku: 'HP-300', category: 'ملحقات', price: 1250, cost: 900, stock: 18, minStock: 6, unit: 'قطعة' },
+    { id: 'prd_5', name: 'سماعة رأس Pro', sku: 'HP-300', category: 'ملحقات', price: 1250, cost: 900, stock: 30, minStock: 6, unit: 'قطعة' },
     { id: 'prd_6', name: 'هارد SSD 1TB', sku: 'SS-1TB', category: 'قطع غيار', price: 2100, cost: 1700, stock: 25, minStock: 8, unit: 'قطعة' },
-    { id: 'prd_7', name: 'كبل HDMI 2م', sku: 'CB-HDMI', category: 'قطع غيار', price: 180, cost: 90, stock: 60, minStock: 20, unit: 'قطعة' },
+    { id: 'prd_7', name: 'كبل HDMI 2م', sku: 'CB-HDMI', category: 'قطع غيار', price: 180, cost: 90, stock: 90, minStock: 20, unit: 'قطعة' },
     { id: 'prd_8', name: 'حبر طابعة HP 12A', sku: 'TN-12A', category: 'قطع غيار', price: 950, cost: 720, stock: 2, minStock: 5, unit: 'خرطوشة' },
     { id: 'prd_9', name: 'طابعة ليزر Canon LBP', sku: 'PR-LBP', category: 'إلكترونيات', price: 6800, cost: 5400, stock: 9, minStock: 3, unit: 'جهاز' },
     { id: 'prd_10', name: 'راوتر TP-Link AX1500', sku: 'RT-AX15', category: 'إلكترونيات', price: 1900, cost: 1450, stock: 14, minStock: 4, unit: 'جهاز' },
     { id: 'prd_11', name: 'شاشة LG 27 بوصة', sku: 'MN-027', category: 'إلكترونيات', price: 7200, cost: 5800, stock: 7, minStock: 2, unit: 'جهاز' },
     { id: 'prd_12', name: 'جهاز عرض Epson X49', sku: 'PJ-X49', category: 'إلكترونيات', price: 14500, cost: 12000, stock: 4, minStock: 2, unit: 'جهاز' },
     { id: 'prd_13', name: 'بطارية لابتوب Dell', sku: 'BT-DELL', category: 'قطع غيار', price: 2350, cost: 1750, stock: 11, minStock: 4, unit: 'قطعة' },
-    { id: 'prd_14', name: 'قاعدة تبريد لابتوب', sku: 'CL-100', category: 'ملحقات', price: 390, cost: 240, stock: 26, minStock: 8, unit: 'قطعة' },
+    { id: 'prd_14', name: 'قاعدة تبريد لابتوب', sku: 'CL-100', category: 'ملحقات', price: 390, cost: 240, stock: 40, minStock: 8, unit: 'قطعة' },
     { id: 'prd_15', name: 'ويب كام Full HD', sku: 'WC-1080', category: 'ملحقات', price: 780, cost: 520, stock: 15, minStock: 5, unit: 'قطعة' },
     { id: 'prd_16', name: 'حافظة لابتوب 15 بوصة', sku: 'BG-15', category: 'ملحقات', price: 550, cost: 340, stock: 22, minStock: 6, unit: 'قطعة' },
-    { id: 'prd_17', name: 'ماوس باد كبير', sku: 'MP-XL', category: 'ملحقات', price: 190, cost: 95, stock: 40, minStock: 12, unit: 'قطعة' },
-    { id: 'prd_18', name: 'شاحن USB-C بقوة 65 واط', sku: 'CH-65', category: 'ملحقات', price: 690, cost: 470, stock: 19, minStock: 6, unit: 'قطعة' },
+    { id: 'prd_17', name: 'ماوس باد كبير', sku: 'MP-XL', category: 'ملحقات', price: 190, cost: 95, stock: 60, minStock: 12, unit: 'قطعة' },
+    { id: 'prd_18', name: 'شاحن USB-C بقوة 65 واط', sku: 'CH-65', category: 'ملحقات', price: 690, cost: 470, stock: 30, minStock: 6, unit: 'قطعة' },
     { id: 'prd_19', name: 'رام DDR4 سعة 16 جيجا', sku: 'RM-16', category: 'قطع غيار', price: 1650, cost: 1280, stock: 16, minStock: 5, unit: 'قطعة' },
     { id: 'prd_20', name: 'معجون حراري', sku: 'TH-01', category: 'قطع غيار', price: 120, cost: 60, stock: 50, minStock: 15, unit: 'أنبوب' },
   ].map(mk);
@@ -75,30 +75,56 @@ export function seed(): db.DBData {
   // Purchases first, because they are what the sales can draw on: a shop cannot sell stock
   // it never bought, and the books say so — opening stock is closing stock minus what came
   // in plus what went out, and that number must never go below zero for a product.
+  // The month has to buy what it sells. Ten purchases scattered at random over ninety days
+  // left the current month holding one of them, 4,104 of stock against 29,695 of goods sold:
+  // a shop whose shelves refilled themselves. The four lots below land in the month that sold
+  // them, in sizes a shop actually buys, and the six behind them fill the two months before.
+  const thisMonthKey = monthKey(today());
+  const dayOfMonth = Number(today().slice(8, 10)) || 1;
+  // day N of the current month, never in the future — the demo runs on whatever day it runs
+  const inThisMonth = (fraction: number) => {
+    const dom = Math.max(1, Math.min(dayOfMonth, Math.round(dayOfMonth * fraction)));
+    return `${thisMonthKey}-${String(dom).padStart(2, '0')}`;
+  };
   const bought: Record<string, number> = {};
   const purchaseInvoices: any[] = [];
-  for (let i = 0; i < 10; i++) {
-    const prd = pick(catalogue);
-    const qty = 5 + Math.floor(rnd() * 10);
-    bought[prd.id] = (bought[prd.id] ?? 0) + qty;
-    purchaseInvoices.push({
-      id: `inv_p${i + 1}`, kind: 'purchase', partnerId: pick(suppliers), date: addDays(today(), -(4 + Math.floor(rnd() * 84))),
-      items: [{ productId: prd.id, name: prd.name, qty, price: costOf.get(prd.id) }],
-      // the supplier's price is net; VAT is added on the invoice, not taken out of the price
-      total: grossUp(qty * (costOf.get(prd.id) ?? 0)),
-      status: rnd() < 0.7 ? 'paid' : 'unpaid', paidAmount: 0,
-    });
-  }
 
   // What the shelf can supply: the closing stock the catalogue shows, plus everything that
   // came in on those purchase invoices. Sales draw it down, so no line ever sells more than
-  // the shop could have had.
-  const avail: Record<string, number> = {};
-  for (const p of catalogue) avail[p.id] = (Number(p.stock) || 0) + (bought[p.id] ?? 0);
+  // the shop could have had. Each month opens with the shelf as catalogued — a shop restocks
+  // between months, and a single pool shared by six months ran the shelf dry by the fourth,
+  // which is how the current month came out as twenty-eight invoices worth 87,300.
+  const freshShelf = () => {
+    const pool: Record<string, number> = {};
+    for (const p of catalogue) pool[p.id] = (Number(p.stock) || 0) + (bought[p.id] ?? 0);
+    return pool;
+  };
+  let avail: Record<string, number> = freshShelf();
 
+  // Six months of trading, not three: the dashboard charts six, and ninety days of history
+  // left the two oldest bars almost empty — a shop that looked like it opened in September.
+  // The months behind it, oldest first, so the six bars on the dashboard are six months of a
+  // shop that is growing rather than three months and two blank columns. The current month is
+  // cut at today: an invoice dated later this month is a document nobody printed.
+  const monthStartOf = (back: number) => {
+    const t = new Date(`${today()}T00:00:00Z`);
+    t.setUTCMonth(t.getUTCMonth() - back, 1);
+    return t.toISOString().slice(0, 7);
+  };
+  const MONTH_PLAN = [22, 22, 22, 24, 24];
   const saleInvoices: any[] = [];
-  for (let i = 0; i < 48; i++) {
-    const daysAgo = 2 + Math.floor(rnd() * 88);
+  let seq = 0;
+  // The current month carries a full month of documents dated inside the days that have
+  // happened. A demo opened on the 2nd otherwise shows a month with two invoices beside five
+  // full months, and the dashboard reads as a business that just collapsed.
+  const plan = [...MONTH_PLAN, Math.max(8, Math.round(24 * Math.min(1, dayOfMonth / 14)))];
+  plan.forEach((count, idx) => {
+  avail = freshShelf();
+  const month = monthStartOf(plan.length - 1 - idx);
+  const lastDay = month === thisMonthKey ? dayOfMonth : 28;
+  for (let i = 0; i < count; i++) {
+    const day = 1 + Math.floor(rnd() * lastDay);
+    const date = `${month}-${String(Math.min(day, lastDay)).padStart(2, '0')}`;
     const items: any[] = [];
     let total = 0;
     const lines = 1 + Math.floor(rnd() * 3);
@@ -116,13 +142,19 @@ export function seed(): db.DBData {
     // left the building. A demo where nothing is ever late or cancelled is the loudest
     // tell there is, so the states are seeded, not implied.
     const roll = rnd();
-    const status = roll < 0.72 ? 'paid' : roll < 0.9 ? 'unpaid' : roll < 0.97 ? 'partial' : 'cancelled';
+    // a shop chases its money: an invoice older than ten weeks is settled in this book, or the
+    // demo shows six months of trading and 720,000 still owed on it
+    const old = (Date.parse(today()) - Date.parse(date)) / 86400000 > 75;
+    const status = old ? 'paid' : roll < 0.72 ? 'paid' : roll < 0.9 ? 'unpaid' : roll < 0.97 ? 'partial' : 'cancelled';
+    const collected = status === 'paid' ? total : status === 'partial' ? Math.round(total * 0.4) : 0;
+    seq += 1;
     saleInvoices.push({
-      id: `inv_${i + 1}`, kind: 'sale', partnerId: pick(customers), date: addDays(today(), -daysAgo),
-      dueDate: addDays(today(), -daysAgo + 14), items, total, status,
-      paidAmount: status === 'partial' ? Math.round(total * 0.4) : 0,
+      id: `inv_${seq}`, kind: 'sale', partnerId: pick(customers), date,
+      dueDate: addDays(date, 14), items, total, status,
+      paidAmount: collected, collected,
     });
   }
+  });
   // ---- the trading day in progress ------------------------------------------
   // A demo that opens on an empty POS teaches the visitor that the product needs setting up
   // before it does anything. This is a shop that has been open since nine: a shift with the
@@ -140,6 +172,8 @@ export function seed(): db.DBData {
     { method: 'card', prd: 'prd_18', qty: 2 },
     { method: 'cash', prd: 'prd_5', qty: 1 },
   ];
+  // the counter draws on the shelf the shop opened today with
+  avail = freshShelf();
   POS_PLAN.forEach((row, i) => {
     const prd = catalogue.find((p: any) => p.id === row.prd);
     if (!prd || (avail[prd.id] ?? 0) < row.qty) return;
@@ -149,7 +183,10 @@ export function seed(): db.DBData {
       id: `inv_pos_${i + 1}`, kind: 'sale', partnerId: pick(customers),
       date: today(), dueDate: addDays(today(), 14), items: [{ productId: prd.id, name: prd.name, qty: row.qty, price: priceOf.get(prd.id) }],
       total, status: row.method === 'credit' ? 'unpaid' : 'paid',
-      paidAmount: 0, paymentMethod: row.method, shiftId,
+      // a cash or card sale is in the drawer before the customer leaves; the credit one is not
+      paidAmount: row.method === 'credit' ? 0 : total,
+      collected: row.method === 'credit' ? 0 : total,
+      paymentMethod: row.method, shiftId,
     });
   });
   // One refund, against the first cash sale, out of the same drawer: a return is its own
@@ -160,6 +197,8 @@ export function seed(): db.DBData {
     id: 'inv_pos_ret_1', kind: 'return', partnerId: refunded.partnerId, date: today(),
     originalId: refunded.id, items: [{ ...refundLine, qty: 1 }],
     total: (priceOf.get(refundLine.productId) ?? 0), status: 'paid', paidAmount: 0,
+    // a refund hands cash back, so the drawer's own sum has to go down by it
+    collected: -(priceOf.get(refundLine.productId) ?? 0),
     paymentMethod: 'cash', shiftId,
   } : null;
   if (refundDoc && refundLine) avail[refundLine.productId] = (avail[refundLine.productId] ?? 0) + 1;
@@ -182,9 +221,57 @@ export function seed(): db.DBData {
   d.stockMoves = [
     { id: 'mv_1', type: 'transfer', productId: 'prd_2', name: 'شاشة Samsung 24 بوصة', delta: -3, branch: BRANCH, ref: 'تحويل', date: addDays(today(), -5) },
     { id: 'mv_2', type: 'transfer', productId: 'prd_6', name: 'هارد SSD 1TB', delta: -2, branch: BRANCH, ref: 'تحويل', date: addDays(today(), -4) },
-    { id: 'mv_3', type: 'sale', productId: 'prd_2', name: 'شاشة Samsung 24 بوصة', delta: -1, branch: BRANCH, ref: 'inv_p1', date: addDays(today(), -2) },
-    { id: 'mv_4', type: 'sale', productId: 'prd_6', name: 'هارد SSD 1TB', delta: -1, branch: BRANCH, ref: 'inv_p2', date: addDays(today(), -1) },
+    // the count at the branch, not a sale: the two movements used to point at purchase
+    // invoices and call them sales, which is a reference a reader can follow and find wrong
+    { id: 'mv_3', type: 'adjustment', productId: 'prd_2', name: 'شاشة Samsung 24 بوصة', delta: -1, branch: BRANCH, ref: 'جرد دوري', date: addDays(today(), -2) },
+    { id: 'mv_4', type: 'adjustment', productId: 'prd_6', name: 'هارد SSD 1TB', delta: -1, branch: BRANCH, ref: 'جرد دوري', date: addDays(today(), -1) },
   ].map(mk);
+
+  // ---- what the shop bought -------------------------------------------------------------
+  // Sized from the month it belongs to, because a month that sold 350,000 of goods and bought
+  // 129,000 of stock is a month whose shelves refilled themselves. The first lot is the
+  // received purchase order's own invoice; the rest carry the month's restocking, and the four
+  // behind them fill the months before at the volumes those months needed.
+  const monthGoodsCost = [...saleInvoices, ...posSales, ...(refundDoc ? [refundDoc] : [])]
+    .filter((i: any) => monthKey(String(i.date)) === thisMonthKey)
+    .reduce((sum: number, i: any) => sum + (i.items as any[])
+      .reduce((c: number, it: any) => c + (costOf.get(it.productId) ?? 0) * it.qty, 0), 0);
+  const purchaseTarget = Math.round(monthGoodsCost * 0.85);
+  const LOT_PLAN = [
+    { prd: 'prd_9', qty: 4, date: addDays(today(), -3), supplier: 'ptn_15' },
+    { prd: 'prd_1', share: 0.42, date: inThisMonth(0.2), supplier: null },
+    { prd: 'prd_2', share: 0.18, date: inThisMonth(0.4), supplier: null },
+    { prd: 'prd_6', share: 0.16, date: inThisMonth(0.6), supplier: null },
+    { prd: 'prd_3', share: 0.12, date: inThisMonth(0.8), supplier: null },
+    { prd: 'prd_19', share: 0.12, date: inThisMonth(0.95), supplier: null },
+    // the months before: fixed lots, because nothing on the dashboard measures them
+    { prd: 'prd_12', qty: 1, date: addDays(today(), -25), supplier: null },
+    { prd: 'prd_11', qty: 2, date: addDays(today(), -40), supplier: null },
+    { prd: 'prd_10', qty: 6, date: addDays(today(), -58), supplier: null },
+    { prd: 'prd_16', qty: 8, date: addDays(today(), -75), supplier: null },
+  ];
+  const fixedCost = 4 * (costOf.get('prd_9') ?? 0);
+  const rest = Math.max(0, purchaseTarget - fixedCost);
+  LOT_PLAN.forEach((row: any, i: number) => {
+    const prd = catalogue.find((p: any) => p.id === row.prd);
+    if (!prd) return;
+    const cost = costOf.get(prd.id) ?? 0;
+    if (!cost) return;
+    const qty = row.qty ?? Math.max(1, Math.round((rest * row.share) / cost));
+    bought[prd.id] = (bought[prd.id] ?? 0) + qty;
+    // the supplier's price is net; VAT is added on the invoice, not taken out of the price
+    const total = grossUp(qty * cost);
+    const paid = rnd() < 0.7;
+    purchaseInvoices.push({
+      id: `inv_p${i + 1}`, kind: 'purchase', partnerId: row.supplier ?? pick(suppliers), date: row.date,
+      items: [{ productId: prd.id, name: prd.name, qty, price: cost }],
+      total, status: paid ? 'paid' : 'unpaid', paidAmount: paid ? total : 0,
+      // what the supplier has actually been paid. Every screen that asks what a document owes
+      // reads this, so a document without it is a document that owes its whole total forever —
+      // which is how the demo came to show 204,000 owed on a month that sold 150,400.
+      collected: paid ? total : 0,
+    });
+  });
 
   // Three purchase orders in the three states that matter to an approver: one still a draft,
   // one above the manager's limit waiting for a decision, one received — and the received one
@@ -241,8 +328,12 @@ export function seed(): db.DBData {
 
   d.invoices = [
     ...saleInvoices, ...purchaseInvoices, ...posSales, ...(refundDoc ? [refundDoc] : []),
-    { id: 'inv_svc_1', kind: 'sale', partnerId: 'ptn_2', date: addDays(today(), -9), items: [{ productId: null, name: 'تصميم موقع تعريفي', qty: 1, price: 18000 }, { productId: null, name: 'تركيب نظام إدارة وتدريب الفريق', qty: 1, price: 30000 }], total: 48000, status: 'paid' },
-    { id: 'inv_svc_2', kind: 'sale', partnerId: 'ptn_4', date: addDays(today(), -4), items: [{ productId: null, name: 'متجر إلكتروني', qty: 1, price: 45000 }, { productId: null, name: 'إدارة صفحات شهرية', qty: 1, price: 6000 }], total: 51000, status: 'paid' },
+    // The two project invoices are delivered by a subcontractor, so they carry a delivery cost
+    // — 35% of the project, paid out of the drawer. Without it a quarter of the company's
+    // revenue had no cost at all and the month's cost of sales read 24.6% of sales, which is
+    // not a margin any shop has. The cost leaves cash, not inventory: no goods moved.
+    { id: 'inv_svc_1', kind: 'sale', partnerId: 'ptn_2', date: addDays(today(), -35), items: [{ productId: null, name: 'تصميم موقع تعريفي', qty: 1, price: 18000 }, { productId: null, name: 'تركيب نظام إدارة وتدريب الفريق', qty: 1, price: 30000 }], total: 48000, status: 'paid', collected: 48000, deliveryCost: 16800 },
+    { id: 'inv_svc_2', kind: 'sale', partnerId: 'ptn_4', date: addDays(today(), -4), items: [{ productId: null, name: 'متجر إلكتروني', qty: 1, price: 45000 }, { productId: null, name: 'إدارة صفحات شهرية', qty: 1, price: 6000 }], total: 51000, status: 'paid', collected: 51000, deliveryCost: 17850 },
   ].map(mk);
   (d.invoices as any[]).forEach((inv: any) => { if (!inv.branchId) inv.branchId = MAIN_BRANCH; });
 
@@ -251,8 +342,15 @@ export function seed(): db.DBData {
   // land in the 61-90 and the over-90 columns; their dates move with their due dates, because
   // an invoice due 105 days ago that was issued last week is not a document anyone printed.
   const openSales = (d.invoices as any[]).filter(i => i.kind === 'sale' && i.status !== 'paid' && i.status !== 'cancelled');
-  if (openSales[0]) { openSales[0].dueDate = addDays(today(), -75); openSales[0].date = addDays(today(), -89); }
-  if (openSales[1]) { openSales[1].dueDate = addDays(today(), -105); openSales[1].date = addDays(today(), -119); }
+  // One open invoice per bucket, placed rather than hoped for: the spread of random dates left
+  // the 31-60 column empty on some run dates, and a report whose middle column is always empty
+  // is a report nobody trusts.
+  [-5, -40, -75, -105].forEach((daysLate, i) => {
+    const inv = openSales[i];
+    if (!inv) return;
+    inv.dueDate = addDays(today(), daysLate);
+    inv.date = addDays(today(), daysLate - 14);
+  });
 
   d.leads = [
     { id: 'ld_1', name: 'م. مصطفى كامل', company: 'شركة الأفق', phone: '01011122233', stage: 'new', value: 15000 },
@@ -277,11 +375,11 @@ export function seed(): db.DBData {
     { id: 'tsk_5', title: 'تحديث كتالوج المنتجات', assignee: 'سارة محمود', stage: 'done', priority: 'medium', due: addDays(today(), -2) },
   ].map(mk);
 
-  d.ledger = [
-    { id: 'ldg_1', date: addDays(today(), -20), account: 'rent', debit: 8000, credit: 0, note: 'إيجار المعرض' },
-    { id: 'ldg_2', date: addDays(today(), -15), account: 'salaries', debit: 36500, credit: 0, note: 'رواتب الشهر الماضي' },
-    { id: 'ldg_3', date: addDays(today(), -10), account: 'utilities', debit: 2400, credit: 0, note: 'كهرباء وإنترنت' },
-  ].map(mk);
+  // Empty on purpose. These three expenses are journals now (see expenseJournals below), and
+  // db.normalize migrates any legacy ledger row into a journal on load: leaving them here
+  // posted the rent, the payroll and the utilities twice, which is how the frame came to show
+  // 49,300 of overhead for 46,900 of bills. The legacy list has no reader left in the app.
+  d.ledger = [];
 
   d.notifications = [
     { id: 'ntf_1', title: 'مخزون منخفض', body: 'ماوس لاسلكي وخرطونة الطابعة تحت حد الطلب', read: false, createdAt: new Date().toISOString() },
@@ -363,9 +461,12 @@ export function seed(): db.DBData {
     const collected = inv.kind === 'return'
       ? -total
       : inv.status === 'paid' ? total : Number(inv.paidAmount) || 0;
-    const cogs = inv.kind === 'sale' || inv.kind === 'return'
-      ? (inv.items as any[]).reduce((sum, it) => sum + (costOf.get(it.productId) ?? 0) * it.qty, 0)
+    // the goods that left the shelf, plus the subcontractor who delivered a project
+    const goodsCogs = inv.kind === 'sale' || inv.kind === 'return'
+      ? (inv.items as any[]).reduce((sum: number, it: any) => sum + (costOf.get(it.productId) ?? 0) * it.qty, 0)
       : 0;
+    const deliveryCost = Number(inv.deliveryCost) || 0;
+    const cogs = goodsCogs + deliveryCost;
     const partner = (d.partners as any[]).find(p => p.id === inv.partnerId)?.name ?? '';
     return {
       id: `jrn_${inv.id}`,
@@ -374,7 +475,10 @@ export function seed(): db.DBData {
       source: inv.kind,
       note: `${inv.kind === 'sale' ? 'فاتورة مبيعات' : 'فاتورة مشتريات'} — ${partner}`,
       lines: inv.kind === 'sale'
-        ? saleVatLines({ net, vat, collected, method: inv.paymentMethod ?? 'cash', cogs })
+        ? saleVatLines({ net, vat, collected, method: inv.paymentMethod ?? 'cash', cogs,
+            // a project's cost leaves the drawer, not the shelf: crediting inventory for it
+            // would empty the stock account of goods that never moved
+            cogsAccount: deliveryCost > 0 && goodsCogs === 0 ? CODES.CASH : CODES.INVENTORY })
         : inv.kind === 'return'
           ? returnVatLines({ net, vat, cashRefunded: true, cogs })
           : purchaseVatLines({ net, vat, paid: collected }),
@@ -385,10 +489,13 @@ export function seed(): db.DBData {
   // income statement did not know about them: a frame showing 139,890 of sales and 86,882 of
   // profit left about 49,000 of cost with nothing behind it. They are journals now, dated in
   // the month they belong to, so sales minus cost minus expenses is the profit on the screen.
+  // Dated inside the month the dashboard opens on. They used to sit 10-20 days back, which
+  // put the rent and the payroll in the month before: the frame then showed 120,526 of sales
+  // against 2,400 of overhead and a 73% net margin, a business with no rent and no staff.
   const expenseJournals = [
-    { id: 'jrn_rent', date: addDays(today(), -20), code: '5202', amount: 8000, note: 'إيجار المعرض' },
-    { id: 'jrn_sal', date: addDays(today(), -15), code: '5201', amount: 36500, note: 'رواتب الشهر الماضي' },
-    { id: 'jrn_util', date: addDays(today(), -10), code: '5203', amount: 2400, note: 'كهرباء وإنترنت' },
+    { id: 'jrn_rent', date: inThisMonth(0.1), code: '5202', amount: 8000, note: 'إيجار المعرض' },
+    { id: 'jrn_sal', date: inThisMonth(0.35), code: '5201', amount: 36500, note: 'رواتب الشهر' },
+    { id: 'jrn_util', date: inThisMonth(0.6), code: '5203', amount: 2400, note: 'كهرباء وإنترنت' },
   ].map(e => ({
     id: e.id, date: e.date, source: 'expense', note: e.note,
     lines: [{ code: e.code, debit: e.amount, credit: 0 }, { code: CODES.CASH, debit: 0, credit: e.amount }],

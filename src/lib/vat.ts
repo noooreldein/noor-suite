@@ -44,8 +44,12 @@ export function fromGross(gross: number, rate: number): { net: number; vat: numb
   return { net, vat: Math.round((total - net) * 100) / 100, total };
 }
 
-/** A sale: revenue at net, VAT to the authority, the rest to cash/bank/receivables. */
-export function saleVatLines(doc: { net: number; vat: number; collected: number; method: 'cash' | 'card' | 'credit' | string; cogs?: number }): JLine[] {
+/** A sale: revenue at net, VAT to the authority, the rest to cash/bank/receivables.
+ *
+ *  `cogsAccount` is where the cost of the sale came out of. Goods come out of inventory; a
+ *  project delivered by a subcontractor comes out of cash, and crediting inventory for it
+ *  would empty the stock account of goods that never moved. */
+export function saleVatLines(doc: { net: number; vat: number; collected: number; method: 'cash' | 'card' | 'credit' | string; cogs?: number; cogsAccount?: string }): JLine[] {
   const lines: JLine[] = [{ code: CODES.SALES, debit: 0, credit: doc.net }];
   if (doc.vat > CENT) lines.push({ code: CODES.OUTPUT_VAT, debit: 0, credit: doc.vat });
   const total = doc.net + doc.vat;
@@ -56,7 +60,7 @@ export function saleVatLines(doc: { net: number; vat: number; collected: number;
   const cogs = Number(doc.cogs) || 0;
   if (cogs > CENT) {
     lines.push({ code: CODES.COGS, debit: cogs, credit: 0 });
-    lines.push({ code: CODES.INVENTORY, debit: 0, credit: cogs });
+    lines.push({ code: doc.cogsAccount ?? CODES.INVENTORY, debit: 0, credit: cogs });
   }
   return lines;
 }

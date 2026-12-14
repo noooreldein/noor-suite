@@ -75,10 +75,79 @@ describe('the seeded business adds up', () => {
     const cogs = month('5101');
     const expenses = pl.totalExp - cogs;
     expect(Math.round((pl.totalRev - cogs - expenses) * 100) / 100).toBe(Math.round(pl.net * 100) / 100);
-    // a real share of what it sold for: not zero, and not the whole of it. The month also
-    // carries two service invoices, which have no cost of goods at all.
-    expect(cogs).toBeGreaterThan(0);
+    // a real share of what it sold for: not zero, and not the whole of it. The two project
+    // invoices are delivered by a subcontractor, so they carry a cost too — without one a
+    // quarter of the revenue had no cost at all and the month read a 75% gross margin.
+    expect(cogs).toBeGreaterThan(pl.totalRev * 0.5);
     expect(cogs).toBeLessThan(pl.totalRev);
+    // and the overhead is in the month the frame shows, not the one before it
+    expect(pl.totalExp - cogs).toBeGreaterThan(0);
+    expect(pl.net).toBeLessThan(pl.totalRev * 0.25);
+  });
+
+  it('no expense is posted twice: the legacy ledger is empty and the journals hold them', () => {
+    expect(d.ledger.length).toBe(0);
+    const mk = monthKey(today());
+    const util = d.journals.filter((j: any) => j.lines.some((l: any) => l.code === '5203') && monthKey(String(j.date)) === mk);
+    expect(util.length, 'one electricity bill, not two').toBe(1);
+    const rent = d.journals.filter((j: any) => j.lines.some((l: any) => l.code === '5202'));
+    expect(rent.length).toBe(1);
+    const sal = d.journals.filter((j: any) => j.lines.some((l: any) => l.code === '5201'));
+    expect(sal.length).toBe(1);
+  });
+
+  it('what a document still owes is its total minus what it collected', () => {
+    // every document states its own collection. One that does not reads as owing its whole
+    // total forever, which is how the frame came to show 204,000 owed on a month that sold
+    // 150,400: every paid invoice was counted as unpaid.
+    for (const i of d.invoices) expect(typeof i.collected, `${i.id} states what it collected`).toBe('number');
+    const mk = monthKey(today());
+    const owed = d.invoices
+      .filter((i: any) => i.kind === 'sale' && i.status !== 'paid' && i.status !== 'cancelled')
+      .reduce((s: number, i: any) => s + Math.max(0, Number(i.total) - Number(i.collected)), 0);
+    const monthGross = d.invoices
+      .filter((i: any) => i.kind === 'sale' && i.status !== 'cancelled' && monthKey(String(i.date)) === mk)
+      .reduce((s: number, i: any) => s + Number(i.total), 0);
+    expect(owed).toBeGreaterThan(0);
+    // six months of trading accumulate receivables, so the yardstick is months of sales, not
+    // one: what it must never do is exceed what the shop has sold at all
+    expect(owed).toBeLessThan(monthGross * 3);
+    const allGross = d.invoices
+      .filter((i: any) => i.kind === 'sale' && i.status !== 'cancelled')
+      .reduce((s: number, i: any) => s + Number(i.total), 0);
+    expect(owed).toBeLessThan(allGross);
+    // and a part-paid document owes the rest, not the whole
+    const partial = d.invoices.find((i: any) => i.status === 'partial');
+    expect(partial, 'a part-paid invoice, so the remainder is real').toBeTruthy();
+    expect(Number(partial.collected)).toBeGreaterThan(0);
+    expect(Number(partial.collected)).toBeLessThan(Number(partial.total));
+  });
+
+  it('a shift reports the sales it rang, not the sales plus the refund it gave back', () => {
+    const shift = d.shifts.find((s: any) => !s.closedAt);
+    const mine = d.invoices.filter((i: any) => i.shiftId === shift.id);
+    const ret = mine.find((i: any) => i.kind === 'return');
+    const rung = mine.filter((i: any) => i.kind === 'sale').reduce((s: number, i: any) => s + Number(i.total), 0);
+    const gross = mine.reduce((s: number, i: any) => s + Number(i.total), 0);
+    const net = mine.reduce((s: number, i: any) => s + (i.kind === 'return' ? -Number(i.total) : Number(i.total)), 0);
+    expect(net).toBe(Math.round((rung - Number(ret.total)) * 100) / 100);
+    expect(net).toBeLessThan(gross);
+  });
+
+  it('the month buys stock in the same league as the goods it sold', () => {
+    const mk = monthKey(today());
+    const pl = incomeStatement(DEFAULT_COA as any, d.journals as any, `${mk}-01`, today());
+    const cogs = pl.expenses.find((r: any) => r.code === '5101')?.amount ?? 0;
+    const inMonth = (i: any) => monthKey(String(i.date)) === mk;
+    const delivery = d.invoices.filter((i: any) => inMonth(i) && i.kind === 'sale')
+      .reduce((s: number, i: any) => s + (Number(i.deliveryCost) || 0), 0);
+    const goodsCogs = cogs - delivery;
+    const purchases = d.invoices.filter((i: any) => inMonth(i) && i.kind === 'purchase')
+      .reduce((s: number, i: any) => s + Number(i.subtotal), 0);
+    // a month that sold 30,000 of goods and bought 4,104 of stock is a month whose shelves
+    // refilled themselves
+    expect(purchases).toBeGreaterThan(goodsCogs * 0.5);
+    expect(purchases).toBeLessThan(goodsCogs * 2);
   });
 
   it('the quotations are three states of one document shape, with the VAT on the document', () => {
