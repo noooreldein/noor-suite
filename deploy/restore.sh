@@ -63,11 +63,23 @@ if [ -n "${EXPECT_USERS:-}" ] && [ "$users" -lt "$EXPECT_USERS" ]; then
   exit 1
 fi
 
-# The scaffolding a database dump cannot carry: the auth schema's owner, its
-# grants, and the role setting that gives Supabase Auth a schema to write in.
-# 00-bootstrap.sql is idempotent by design and is mounted into the db container,
-# so the restore puts that scaffolding back the same way a fresh install makes it.
+# The scaffolding a database dump cannot carry: the auth schema's owner, its grants, and the
+# role setting that gives Supabase Auth a schema to write in.
+# pg_restore runs --no-owner, so the auth
+# schema comes back owned by postgres, and the ACL the dump recorded does not mention
+# supabase_auth_admin at all - an owner's own rights are implicit and never appear in it. The
+# role that Supabase Auth connects as therefore has no USAGE on its own schema, which Postgres
+# reports two ways: "permission denied for schema auth" when it names a table, and "no schema has
+# been selected to create in" when it does not. Both are the same missing ownership.
+echo "restore: giving the auth schema back to the role that owns it on a fresh install"
+docker compose exec -T db psql -U postgres -d "$POSTGRES_DB" -q -v ON_ERROR_STOP=1 -c \
+  "alter schema auth owner to supabase_auth_admin; grant usage on schema auth to anon, authenticated, service_role;"
+
 echo "restore: re-applying the bootstrap the dump cannot carry (roles, auth schema, search_path)"
+docker compose exec -T db sh -c 'psql -q -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \
+  -v authenticator_password="$AUTHENTICATOR_PASSWORD" -v auth_admin_password="$AUTH_ADMIN_PASSWORD" \
+  -f /noor/00-bootstrap.sql'
+
 docker compose exec -T db psql -U postgres -d "$POSTGRES_DB" -qtA -c \
   "select 'schema auth owner: ' || pg_get_userbyid(nspowner) || ' acl: ' || coalesce(nspacl::text,'(default)') from pg_namespace where nspname='auth'"
 docker compose exec -T db psql -U postgres -d "$POSTGRES_DB" -qtA -c \
@@ -87,9 +99,6 @@ if ! docker compose exec -T db psql -U postgres -d "$POSTGRES_DB" -q -v ON_ERROR
   exit 1
 fi
 echo "restore: the auth role can create in the auth schema"
-docker compose exec -T db sh -c 'psql -q -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \
-  -v authenticator_password="$AUTHENTICATOR_PASSWORD" -v auth_admin_password="$AUTH_ADMIN_PASSWORD" \
-  -f /noor/00-bootstrap.sql' > /dev/null
 
 # the files: a dump restores the rows, this restores what they point at
 files="${file%.dump}-files.tar"
