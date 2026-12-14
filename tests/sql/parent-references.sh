@@ -72,7 +72,7 @@ BEGIN
   BEGIN
     DELETE FROM ns_hr_employees WHERE id = 'emp_used';
     RAISE EXCEPTION 'an employee with a leave, an advance and a payroll line was deleted';
-  EXCEPTION WHEN foreign_key_violation THEN NULL;
+  EXCEPTION WHEN foreign_key_violation OR restrict_violation THEN NULL;
   END;
   IF NOT EXISTS (SELECT 1 FROM ns_hr_employees WHERE id = 'emp_used') THEN
     RAISE EXCEPTION 'the refused delete removed the employee anyway';
@@ -81,13 +81,13 @@ BEGIN
   BEGIN
     DELETE FROM ns_catalog_products WHERE id = 'pro_used';
     RAISE EXCEPTION 'a product with a stock movement was deleted';
-  EXCEPTION WHEN foreign_key_violation THEN NULL;
+  EXCEPTION WHEN foreign_key_violation OR restrict_violation THEN NULL;
   END;
 
   BEGIN
     DELETE FROM ns_business_partners WHERE id = 'par_used';
     RAISE EXCEPTION 'a supplier with an order was deleted';
-  EXCEPTION WHEN foreign_key_violation THEN NULL;
+  EXCEPTION WHEN foreign_key_violation OR restrict_violation THEN NULL;
   END;
 
   -- a child in one company cannot name a parent in another
@@ -95,7 +95,7 @@ BEGIN
     INSERT INTO ns_hr_leaves (id, org_id, employee_id, leave_type, days)
     VALUES ('leave_x', 'org_b', 'emp_used', 'annual', 1);
     RAISE EXCEPTION 'a leave in company b was allowed to name company a''s employee';
-  EXCEPTION WHEN foreign_key_violation THEN NULL;
+  EXCEPTION WHEN foreign_key_violation OR restrict_violation THEN NULL;
   END;
 
   -- a parent with nothing pointing at it still deletes
