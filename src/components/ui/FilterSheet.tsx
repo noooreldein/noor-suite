@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { useNarrow } from '../../lib/useNarrow';
 
 /** Filters on a phone: one control in the row, the controls themselves in a sheet.
@@ -13,6 +13,14 @@ import { useNarrow } from '../../lib/useNarrow';
 export function FilterSheet({ children, count }: { children: ReactNode; count?: number }) {
   const narrow = useNarrow();
   const [open, setOpen] = useState(false);
+  // Escape closes it. Found on the live URL: the sheet answered a backdrop tap and «تم» but not
+  // the key every other overlay in this app answers, so a keyboard user was stuck in it.
+  useEffect(() => {
+    if (!open) return;
+    const on = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    window.addEventListener('keydown', on);
+    return () => window.removeEventListener('keydown', on);
+  }, [open]);
   if (!narrow) return <>{children}</>;
   return (
     <>
