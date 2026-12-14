@@ -89,7 +89,10 @@ export function WorkOrdersPage() {
               <b key="t" className="mono">{money(total, CURRENCY)}</b>,
               <Badge key="s" tone={WO_STATUS_TONE[(wo.status as WoStatus)] ?? 'gray'}>{WO_STATUS_LABEL[(wo.status as WoStatus)] ?? wo.status}</Badge>,
               <div key="x" className="row">
-                {!isClosed(wo) && <Button size="sm" onClick={() => advance(wo)}>
+                {/* outline, not the accent fill: this is one row's next step, and a table with
+                    three rows in it was painting three primary buttons beside the header's own.
+                    The screen's one filled action is «+ أمر تشغيل». */}
+                {!isClosed(wo) && <Button size="sm" variant="outline" onClick={() => advance(wo)}>
                   {wo.status === 'ready' ? 'تسليم وإصدار فاتورة' : wo.status === 'new' ? 'بدء العمل' : 'جاهز'}
                 </Button>}
                 {wo.invoiceId && <Button size="sm" variant="outline" onClick={() => toast(`الفاتورة ${wo.invoiceId}`)}>الفاتورة </Button>}
