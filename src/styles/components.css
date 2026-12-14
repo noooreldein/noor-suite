@@ -132,11 +132,24 @@ label.field { font-size: var(--t-xs); font-weight: 600; color: var(--soft); disp
 .onb-note { margin-top: 16px; font-size: var(--t-xs); color: color-mix(in srgb, var(--soft) 70%, transparent); }
 
 /* ===== Empty states ===== */
-.empty-state { text-align: center; padding: 54px 20px; }
-.empty-state .es-icon { font-size: var(--t-3xl); opacity: .8; }
-.empty-state h3 { margin-top: 12px; font-size: var(--t-md); font-weight: 700; }
-.empty-state p { margin-top: 5px; font-size: var(--t-xs); color: var(--soft); }
-.empty-state .btn { margin-top: 16px; }
+/* The first-run hero is not the written empty state further down this file: it is centred, it
+   carries a mark, and it is the first screen a new customer sees. Both had the class .empty-state,
+   and the later rule (display:grid, justify-items:start) silently won, so the hero rendered hard
+   against the right edge in RTL - which is what the capture showed. Two different things now. */
+/* .card.first-run, not .first-run: the later .empty-state rule sets display:grid, and with equal
+   specificity the later one wins on the element that carries both classes. The capture after the
+   first attempt was still hard right, which is how this was found rather than assumed. */
+.card.first-run { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 54px 20px; }
+.first-run .es-icon { font-size: var(--t-3xl); opacity: .8; color: var(--soft); display: flex; justify-content: center; }
+.first-run .es-icon svg { display: block; }
+/* The board's stage arrows are the same chevron the work rows carry: one glyph, one ink, one
+   optical size, so the product has one arrow rather than two. The glyph points the way the flow
+   goes in this direction - inline-forward is left. */
+.stage-arrow { font-size: var(--t-lg); line-height: 1; color: var(--soft); padding: 2px 9px; }
+.stage-arrow:hover:not(:disabled) { color: var(--primary-text); }
+.first-run h3 { margin-top: 12px; font-size: var(--t-md); font-weight: 700; }
+.first-run p { margin-top: 5px; font-size: var(--t-xs); color: var(--soft); }
+.first-run .btn { margin-top: 16px; }
 
 /* ===== Global search ===== */
 .gs-trigger { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border: 1px solid var(--line); border-radius: var(--r-2); background: var(--card); color: var(--soft); font-size: var(--t-xs); font-family: inherit; cursor: pointer; }

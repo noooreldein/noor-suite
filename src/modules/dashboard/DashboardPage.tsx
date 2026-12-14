@@ -102,8 +102,18 @@ export function DashboardPage() {
   }, 0);
 
   if (isEmpty) return (
-    <div className="card empty-state">
-      <div className="es-icon"></div>
+    <div className="card empty-state first-run">
+      {/* An empty workspace is the first screen a new customer sees, so the mark has to be a
+          drawing and not an empty box. One monochrome outline at one stroke width, inheriting the
+          soft ink: no second colour, no icon language. */}
+      <div className="es-icon" aria-hidden="true">
+        <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M4 9.5 5.7 4h12.6L20 9.5" />
+          <path d="M4.6 9.5V19a1 1 0 0 0 1 1h12.8a1 1 0 0 0 1-1V9.5" />
+          <path d="M4 9.5a2.4 2.4 0 0 0 4.8 0 2.4 2.4 0 0 0 4.8 0 2.4 2.4 0 0 0 4.8 0" />
+          <path d="M9.6 20v-5.2h4.8V20" />
+        </svg>
+      </div>
       <h3>نظامك جاهز — ابدأ أول خطوة</h3>
       <p>أضف منتجاتك وعملاءك وأصدر أول فاتورة — تُنشأ جميع التقارير تلقائياً من بياناتك الفعلية.</p>
       <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>

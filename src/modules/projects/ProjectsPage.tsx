@@ -63,9 +63,9 @@ export function ProjectsPage() {
                         pressed, which is the definition of a dead end. It says why instead:
                         disabled at the edge, named for a screen reader, which read «‹». */}
                     <Button size="sm" variant="outline" disabled={STAGES.findIndex(x => x.key === t.stage) === 0}
-                      title="انقل للمرحلة السابقة" aria-label="انقل للمرحلة السابقة" onClick={() => move(t.id, -1)}>‹</Button>
+                      className="stage-arrow" title="انقل للمرحلة السابقة" aria-label="انقل للمرحلة السابقة" onClick={() => move(t.id, -1)}>›</Button>
                     <Button size="sm" variant="outline" disabled={STAGES.findIndex(x => x.key === t.stage) === STAGES.length - 1}
-                      title="انقل للمرحلة التالية" aria-label="انقل للمرحلة التالية" onClick={() => move(t.id, 1)}>›</Button>
+                      className="stage-arrow" title="انقل للمرحلة التالية" aria-label="انقل للمرحلة التالية" onClick={() => move(t.id, 1)}>‹</Button>
                     <Button size="sm" variant="outline" onClick={() => setEditing(t.id)}>تعديل</Button>
                     <Button size="sm" variant="danger-quiet" onClick={() => setConfirmId(t.id)}>حذف</Button>
                   </div>
