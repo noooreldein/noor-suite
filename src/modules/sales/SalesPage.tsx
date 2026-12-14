@@ -77,6 +77,13 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
   }, []);
 
   const [loadingMore, setLoadingMore] = useState(false);
+  // A read that failed is not an empty list: the rows on screen are the last ones that arrived,
+  // and saying so is the difference between «your filter matched nothing» and «we could not ask».
+  const [loadFailed, setLoadFailed] = useState<string | null>(null);
+  useEffect(() => {
+    const failed = backend.getLoadFailures().includes('invoices');
+    setLoadFailed(failed ? 'تعذّر تحميل الفواتير من الخادم' : null);
+  }, []);
   const all = useMemo(() => data.invoices.filter(i => kind === 'sale' ? (i.kind === 'sale' || i.kind === 'return') : i.kind === kind), [data.invoices, kind]);
 
   /** The list holds the newest page. This asks the server for the one before it. */
@@ -268,6 +275,7 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
           ? ['الجهة', 'الإجمالي', 'الحالة', '']
           : ['الرقم', 'الجهة', 'التاريخ', 'الأصناف', 'الإجمالي', 'الحالة', '']}
           widths={narrow ? ['36%', '25%', '15%', '24%'] : undefined} rows={rows}
+          error={loadFailed ? { msg: loadFailed, onRetry: () => location.reload() } : null}
           empty={q ? `مفيش فاتورة تطابق «${q}». جرّب جزء من اسم العميل أو رقم الفاتورة.` : tab === 'overdue' ? 'مفيش فاتورة فاتها ميعادها — كل المستحق لسه في وقته.' : 'مفيش فواتير في الشركة دي لسه. أول فاتورة بتتضاف من «+ فاتورة».'}
           storageKey="sales"
           // the total of what is on screen, not of the page: a footer that sums the visible

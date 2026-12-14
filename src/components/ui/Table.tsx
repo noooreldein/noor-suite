@@ -22,9 +22,12 @@ interface Props<T> {
    *  a spinner replaces the page's structure with a circle, so the page jumps when the rows
    *  arrive, and nobody can tell how much is coming. */
   loading?: boolean;
+  /** A read that failed. Written, not a spinner and not an empty list: what failed, what to do
+   *  about it, a retry, and the raw detail behind a disclosure for whoever is debugging. */
+  error?: { msg: string; onRetry?: () => void; detail?: string } | null;
 }
 
-export function Table<T>({ cols, rows, render, empty, widths, noteFor, footer, storageKey, loading }: Props<T>) {
+export function Table<T>({ cols, rows, render, empty, widths, noteFor, footer, storageKey, loading, error }: Props<T>) {
   const wrap = useRef<HTMLDivElement>(null);
   const [wide, setWide] = useState(false);
   const [chooser, setChooser] = useState(false);
@@ -51,6 +54,21 @@ export function Table<T>({ cols, rows, render, empty, widths, noteFor, footer, s
     window.addEventListener('resize', check);
     return () => { ro?.disconnect(); window.removeEventListener('resize', check); };
   }, [rows.length]);
+  if (error) {
+    return (
+      <div className="tbl-error" role="alert">
+        <div className="tbl-error-title">{error.msg}</div>
+        <div className="tbl-error-sub">اللي على الشاشة هو آخر حاجة وصلت، ومش هيتغيّر لحد ما القراءة تنجح.</div>
+        {error.onRetry && <button className="btn btn-outline btn-sm" onClick={error.onRetry}>إعادة المحاولة</button>}
+        {error.detail && (
+          <details className="ws-error-details">
+            <summary>تفاصيل</summary>
+            <div className="ws-error-detail">{error.detail}</div>
+          </details>
+        )}
+      </div>
+    );
+  }
   if (loading && !rows.length) {
     return (
       <div className="tbl-scroll">

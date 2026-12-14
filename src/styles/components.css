@@ -333,3 +333,10 @@ label.field { font-size: var(--t-xs); font-weight: 600; color: var(--soft); disp
 
 .card-foot { border-top: 1px solid var(--line); padding: 10px 14px; }
 .link-btn { background: none; border: 0; padding: 0; color: var(--primary-text); font-size: var(--t-xs); cursor: pointer; text-decoration: underline; }
+
+/* A failed read, written: what failed, what the screen is showing meanwhile, a retry, and the
+   raw detail one press away. The same shape as the workspace screen, because a person should
+   not have to learn two ways of being told the same thing. */
+.tbl-error { display: grid; gap: 8px; justify-items: start; padding: 22px 18px; }
+.tbl-error-title { font-size: var(--t-md); font-weight: 700; color: var(--ink); }
+.tbl-error-sub { font-size: var(--t-sm); color: var(--soft); max-width: 56ch; line-height: 1.7; }

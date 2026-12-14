@@ -164,6 +164,28 @@ function Gate() {
   if (auth === 'out' && !PUBLIC_DEMO) return <AuthScreen onDone={() => location.reload()} onGuest={() => { localStorage.setItem('ns_guest', '1'); enterLocal(); setAuth('in'); }} />;
   // the demo build never asks for anything on the way in: no setup form, no lock
   if (!PUBLIC_DEMO) {
+    // A cloud read that failed is not «you have no company». Falling through to the setup form
+    // invites a signed-in user to create a second company on top of the one the server could not
+    // reach — the screen looks helpful and the action is wrong. Say what happened and offer the
+    // retry instead.
+    if (!data.settings?.companyName && loadFailures.length > 0) {
+      return (
+        <div className="ws-error" role="alert">
+          <div className="ws-error-card">
+            <div className="ws-error-title">تعذّر الوصول لبيانات شركتك</div>
+            <p className="ws-error-body">
+              الخادم ما ردّش، فالنظام مش عارف يقرأ إعدادات شركتك. ده مش حساب جديد ومش شركة جديدة —
+              البيانات في مكانها، والسيرفر هو اللي مش بيرد. جرّب تاني بعد لحظة.
+            </p>
+            <button className="btn btn-primary" onClick={() => location.reload()}>إعادة المحاولة</button>
+            <details className="ws-error-details">
+              <summary>تفاصيل</summary>
+              <div className="ws-error-detail">{loadFailures.join('، ')}</div>
+            </details>
+          </div>
+        </div>
+      );
+    }
     if (!data.settings?.companyName) return <Onboarding />;
     if (data.settings?.passwordHash && !unlocked) return <LockScreen onUnlock={() => setUnlocked(true)} />;
   }
@@ -178,7 +200,13 @@ function Shell() {
   return (
     <>
       {loadFailures.length > 0 && (
-        <div className="load-failures" role="status">تعذر تحميل: {loadFailures.join('،')} — ما تراه من هذه الأقسام هو آخر ما وصل، وليس فارغًا في الحقيقة.
+        <div className="load-failures" role="alert">
+          <div className="load-failures-title">تعذّر تحميل: {loadFailures.join('، ')}</div>
+          <div className="load-failures-sub">
+            الأقسام دي بتعرض آخر حاجة وصلت، مش إنها فاضية. جرّب تحديث الصفحة، ولو فضلت كده
+            فالخادم هو اللي مش بيرد، مش البيانات.
+          </div>
+          <button className="btn btn-outline btn-sm" onClick={() => location.reload()}>إعادة المحاولة</button>
         </div>
       )}
     <div className="shell">
