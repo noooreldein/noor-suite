@@ -222,6 +222,23 @@ label.field { font-size: var(--t-xs); font-weight: 600; color: var(--soft); disp
   .kpi .k-num { font-size: var(--t-lg); }
 }
 
+/* A finger is not a mouse pointer. On a phone every control that can be pressed gets the
+   smallest target a thumb can hit (44px, the same number the affordance audit measures),
+   without touching the type or the colours: a 24px row button is a control that exists and
+   cannot be used. Desktop keeps its density. */
+@media (max-width: 560px) {
+  .btn, .chip, .topbar-menu, .topbar-branch, .tabs button, .seg button, select, input[type=text], input[type=date], input[type=number], input[type=search] {
+    min-height: 44px;
+  }
+  /* A button inside a table cell keeps its own size. Forcing 44px on every row action makes the
+     fixed column wider, which pushes the table further sideways than it already scrolls - the
+     cure was worse than the complaint on the two list screens. Row actions get their own pass
+     with the table's column widths, not a global rule. */
+  .row .btn, .table .btn { min-height: revert; }
+  /* the row's own padding goes down as the target goes up, so a list is not all buttons */
+  .row { padding-block: 2px; }
+}
+
 /* A five-column pipeline at 390px was five 65px columns with unreadable cards. Below the
    width where five fit, the board scrolls sideways with readable columns instead. */
 .kanban { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }

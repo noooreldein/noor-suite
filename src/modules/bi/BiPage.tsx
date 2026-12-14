@@ -48,14 +48,28 @@ export function BiPage() {
       && i.status !== 'cancelled' && monthKey(i.date) === m)
     .reduce((s: number, i: any) => s + (i.kind === 'purchase' ? -1 : 1) * figuresFromLines(i, data.settings?.vatRate ?? 0).net, 0);
 
+  // The projection is a least-squares trend over the six real months, not the same average
+  // repeated three times: a constant slope drawn from one number is not a forecast, it is the
+  // average wearing a forecast's clothes. With six points the fit is a slope and an intercept,
+  // which is honest about being a straight line and at least follows the direction the business
+  // is actually going.
   const forecastSeries = useMemo(() => {
     const months = lastMonths(6);
     const net = months.map(m => monthNet(m));
     let cum = 0;
     const history = months.map((m, i) => { cum += net[i]; return { label: monthName(m), value: Math.round(cum * 100) / 100 }; });
+    const n = net.length;
+    const meanX = (n - 1) / 2;
+    const meanY = net.reduce((s, v) => s + v, 0) / n;
+    const denom = net.reduce((s, _, i) => s + (i - meanX) ** 2, 0);
+    const slope = denom ? net.reduce((s, v, i) => s + (i - meanX) * (v - meanY), 0) / denom : 0;
+    const at = (i: number) => meanY + slope * (i - meanX);
     return history.concat(
-      lastMonths(3).map((m, i) => { cum += netFlow; return { label: `توقع شهر ${i + 1}`, value: Math.round(cum * 100) / 100 }; }));
-  }, [data.invoices, data.settings?.vatRate, netFlow]);
+      [1, 2, 3].map(k => {
+        cum += at(n - 1 + k);
+        return { label: `توقع شهر ${k}`, value: Math.round(cum * 100) / 100 };
+      }));
+  }, [data.invoices, data.settings?.vatRate]);
 
   /* ===== stock needs: monthly sold per product vs stock + minStock ===== */
   const soldPerProduct = useMemo(() => {
@@ -164,7 +178,7 @@ export function BiPage() {
 
       <div className="grid-2">
         <div className="card"><div className="card-head"><h3>توقع التدفق النقدي التراكمي</h3></div>
-          <div className="card-body"><LineChart data={forecastSeries} /></div></div>
+          <div className="card-body"><LineChart data={forecastSeries} dashedFrom={5} dashedLabel="تقدير — امتداد خطي لمتوسط صافي الفواتير" /></div></div>
         <div className="card"><div className="card-head"><h3>هامش الربح بالمنتج (أعلى 8) — ج.م</h3></div>
           <div className="card-body"><BarChart data={profitability.slice(0, 8).map(r => ({ label: r.name, value: r.profit }))} /></div></div>
       </div>
