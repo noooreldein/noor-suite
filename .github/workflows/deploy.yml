@@ -25,8 +25,22 @@ jobs:
       - run: npm test -- --run
       - run: npm run build
         env:
-          # the public build is guest-only: no sign-in, no server, no credentials
-          VITE_PUBLIC_DEMO: '1'
+          # The public build is a demo on purpose: no sign-in, no server, no credentials,
+          # and the workspace says so in its own words. A live build is the other mode:
+          # set the two repository variables and leave this unset. The gate below refuses
+          # the middle state, which is what shipped a bundle pointing at localhost:54321.
+          VITE_PUBLIC_DEMO: ${{ vars.VITE_PUBLIC_DEMO || '1' }}
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+      # What reaches a link cannot be reviewed afterwards, so it is checked before it leaves:
+      # a build must be a demo with no backend and the banner saying so, or a live build with
+      # its backend in it. The middle state — no backend, no label — is the dead site.
+      - name: The published bundle is what it says it is
+        run: sh scripts/check-bundle-mode.sh dist
+        env:
+          VITE_PUBLIC_DEMO: ${{ vars.VITE_PUBLIC_DEMO || '1' }}
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
       - uses: actions/upload-pages-artifact@v3
         with: { path: dist }
 
