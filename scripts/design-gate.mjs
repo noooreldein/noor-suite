@@ -100,6 +100,10 @@ for (const file of files) {
   // style={{ }}.
   const source = readFileSync(file, 'utf8')
     .replace(/`[\s\S]*?`/g, '``')
+    // A comment cannot paint anything. The hex scan used to read comments as code, so a
+    // stylesheet comment explaining that the page's ink is #111827 failed the gate - a red tick
+    // on prose. Comments are blanked to spaces, newlines kept, so line numbers still line up.
+    .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '))
     .split('\n')
     // A mask gradient is an alpha channel, not a colour: an opaque value inside mask-image is
     // functional. The old line filter forgave it by blanking the WHOLE line, which exempted every

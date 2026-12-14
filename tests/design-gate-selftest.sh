@@ -18,6 +18,8 @@ cat > "$FIX" <<'CSS'
 .selftest-named { color: green; }
 .selftest-hex { background: #0d5a6b; }
 .selftest-mask { -webkit-mask-image: linear-gradient(to left, #000 92%, transparent); color: red; }
+/* a comment is not a paint: the ink here is #111827, and that is prose, not a colour slot */
+.selftest-after-comment { color: var(--ink); }
 CSS
 
 OUT=$(node scripts/design-gate.mjs 2>&1 || true)
@@ -28,6 +30,12 @@ check() { # $1 = must appear, $2 = label
 check "color: green" "a named colour is caught"
 check "#0d5a6b" "a hex outside the token block is caught"
 check "color: red" "a real colour beside a mask gradient on the same line is caught"
+if printf '%s' "$OUT" | grep -q "#111827"; then
+  echo "FAIL  a hex inside a comment is not reported"
+  fails=$((fails+1))
+else
+  echo "PASS  a hex inside a comment is not reported"
+fi
 if printf '%s' "$OUT" | grep -q "__gate_selftest.css:3.*#000"; then
   echo "FAIL  the mask's own alpha value is not reported"
   fails=$((fails+1))
