@@ -89,6 +89,17 @@ label.field { font-size: var(--t-xs); font-weight: 600; color: var(--soft); disp
 
 /* ===== Toolbar ===== */
 .toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+/* The filter sheet: the bottom half of a phone screen, over a dimmed page. It exists because a
+   toolbar of tabs, a search box and four buttons is taller than the first rows of the list. */
+.sheet-backdrop { position: fixed; inset: 0; background: rgb(0 0 0 / 45%); z-index: 90; display: flex; align-items: flex-end; }
+.sheet { width: 100%; max-height: 82vh; overflow-y: auto; background: var(--card); border-top-left-radius: var(--r-3);
+  border-top-right-radius: var(--r-3); padding: 14px 14px calc(14px + env(safe-area-inset-bottom)); box-shadow: var(--shadow-float); }
+.sheet-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.sheet-body { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
+.sheet-body > * { width: 100%; }
+.sheet-body .row { flex-wrap: wrap; }
+.sheet-body .searchbox input { width: 100%; }
+.sheet-body .btn { justify-content: center; }
 .searchbox { position: relative; min-width: 200px; max-width: 340px; flex: 1; }
 .searchbox input { padding-inline-start: 32px; }
 .searchbox::before { content: '⌕'; position: absolute; inset-inline-start: 10px; top: 50%; transform: translateY(-50%); color: var(--soft); }

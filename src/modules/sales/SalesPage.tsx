@@ -9,6 +9,7 @@ import { Button } from '../../components/ui/Button';
 import * as backend from '../../lib/backend';
 import { Badge } from '../../components/ui/Badge';
 import { SearchBox } from '../../components/ui/SearchBox';
+import { FilterSheet } from '../../components/ui/FilterSheet';
 import { Table } from '../../components/ui/Table';
 import { Tabs } from '../../components/ui/Tabs';
 import { StatCard } from '../../components/ui/StatCard';
@@ -271,6 +272,9 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
       </div>
 
       <div className="toolbar">
+        {/* Below the breakpoint these render inside a sheet; the create button stays in
+            the row, because that is the action a phone user came to this screen for. */}
+        <FilterSheet count={tab === "all" ? 0 : 1}>
         {/* Every state the list can hold has a chip, so the counts add up to «الكل» and no row
             is reachable only by scrolling. «فاتها ميعادها» is a view over these, not a state of
             its own, so it is offered beside them and counted separately. */}
@@ -290,6 +294,7 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
         ))}
         <Button variant="outline" onClick={() => download(`${kind}s.csv`, toCSV(all.map((i: any) => ({ id: i.no ?? shortId(i.id), date: i.date, partner: partnerName(data, i.partnerId), total: i.total, status: i.status }))))}>CSV</Button>
         <Button variant="outline" disabled={loadingMore} onClick={loadOlder}>{loadingMore ? '…' : 'فواتير أقدم'}</Button>
+        </FilterSheet>
         <Button onClick={() => setCreating(true)}>+ فاتورة</Button>
       </div>
 

@@ -5,6 +5,7 @@ import { useStore } from '../../store/AppStore';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { SearchBox } from '../../components/ui/SearchBox';
+import { FilterSheet } from '../../components/ui/FilterSheet';
 import { Table } from '../../components/ui/Table';
 import { StatCard } from '../../components/ui/StatCard';
 import { money, num, dateTime, CURRENCY} from '../../lib/format';
@@ -61,12 +62,14 @@ export function InventoryPage() {
       </div>
 
       <div className="toolbar">
-        <SearchBox value={q} onChange={setQ} placeholder="بحث بالاسم / الكود / التصنيف..." />
-        <button className={`chip ${lowOnly ? 'on' : ''}`} onClick={() => setLowOnly(v => !v)}>تحت حد الطلب</button>
-        <Button variant="outline" onClick={() => download(`inventory-${today()}.csv`, toCSV(data.products))}>تصدير CSV</Button>
-        <Button variant="outline" onClick={() => setShowMoves(true)}>سجل حركة المخزون</Button>
-        <Button variant="outline" onClick={() => setShowBranches(true)}>الفروع</Button>
-        <Button variant="outline" onClick={() => setTransfer(true)}>⇄ تحويل بين الفروع</Button>
+        <FilterSheet count={(q ? 1 : 0) + (lowOnly ? 1 : 0)}>
+          <SearchBox value={q} onChange={setQ} placeholder="بحث بالاسم / الكود / التصنيف..." />
+          <button className={`chip ${lowOnly ? 'on' : ''}`} onClick={() => setLowOnly(v => !v)}>تحت حد الطلب</button>
+          <Button variant="outline" onClick={() => download(`inventory-${today()}.csv`, toCSV(data.products))}>تصدير CSV</Button>
+          <Button variant="outline" onClick={() => setShowMoves(true)}>سجل حركة المخزون</Button>
+          <Button variant="outline" onClick={() => setShowBranches(true)}>الفروع</Button>
+          <Button variant="outline" onClick={() => setTransfer(true)}>⇄ تحويل بين الفروع</Button>
+        </FilterSheet>
         <Button onClick={() => setEditing('new')}>+ منتج جديد</Button>
       </div>
 

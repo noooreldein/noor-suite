@@ -5,6 +5,7 @@ import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { Tabs } from '../../components/ui/Tabs';
 import { SearchBox } from '../../components/ui/SearchBox';
+import { FilterSheet } from '../../components/ui/FilterSheet';
 import { Table } from '../../components/ui/Table';
 import { PartnerFormModal } from './PartnerFormModal';
 import { Client360Modal } from './Client360Modal';
@@ -24,12 +25,14 @@ export function PartnersPage() {
   return (
     <>
       <div className="toolbar">
-        <Tabs active={tab} onChange={setTab} tabs={[
-          { key: 'all', label: `الكل (${data.partners.length})` },
-          { key: 'customer', label: `عملاء (${data.partners.filter(p => p.type === 'customer').length})` },
-          { key: 'supplier', label: `موردون (${data.partners.filter(p => p.type === 'supplier').length})` },
-        ]} />
-        <SearchBox value={q} onChange={setQ} placeholder="بحث بالاسم أو الهاتف..." />
+        <FilterSheet count={tab === 'all' && !q ? 0 : 1}>
+          <Tabs active={tab} onChange={setTab} tabs={[
+            { key: 'all', label: `الكل (${data.partners.length})` },
+            { key: 'customer', label: `عملاء (${data.partners.filter(p => p.type === 'customer').length})` },
+            { key: 'supplier', label: `موردون (${data.partners.filter(p => p.type === 'supplier').length})` },
+          ]} />
+          <SearchBox value={q} onChange={setQ} placeholder="بحث بالاسم أو الهاتف..." />
+        </FilterSheet>
         <Button onClick={() => setEditing('new')}>+ جهة جديدة</Button>
       </div>
       <div className="card">
