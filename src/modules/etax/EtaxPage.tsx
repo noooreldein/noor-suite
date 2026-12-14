@@ -155,7 +155,10 @@ export function EtaxPage() {
       </div>
 
       <Tabs
-        tabs={[{ key: 'docs', label: `الفواتير (${issued.length})` }, { key: 'setup', label: 'التجهيز والتسجيل' }]}
+        // The count says what it counts. «الفواتير (0)» beside a page full of invoices read as
+        // «no invoices»; it is the number issued electronically, which is a different thing and
+        // the only thing this page is about.
+        tabs={[{ key: 'docs', label: `الصادرة إلكترونيًا (${issued.length})` }, { key: 'setup', label: 'التجهيز والتسجيل' }]}
         active={tab} onChange={setTab}
       />
 
