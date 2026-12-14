@@ -96,7 +96,7 @@ elif curl -sf -o /dev/null http://localhost:5199/ 2>/dev/null; then
   SURFACE_BLOCKED=1
   SURFACE_MODE="nothing (a stranger was already on $BASE)"
   CANNOT=$((CANNOT + 1))
-  failed_names="$failed_names surface-audit keyboard-audit"
+  failed_names="$failed_names surface-audit keyboard-audit affordance-audit"
   printf 'CANNOT RUN  %-22s %s\n' "surface-audit" "something is already listening on $BASE that this script did not start — stop it, or pass SURFACE_AUDIT_BASE=http://... to audit that server deliberately"
 else
   BASE=http://localhost:5199/
@@ -123,6 +123,11 @@ if [ "$SURFACE_BLOCKED" -eq 0 ]; then
   # of the document, which is why it takes a couple of minutes - the alternative is a green
   # measured from wherever the last click left focus.
   gate "keyboard-audit"     node scripts/keyboard-audit.mjs "$BASE"
+  # overflow, a filled destructive control in a row, and a field that clips its own value - the
+  # three things a browser has to measure, on every route at 1440, 1366 and 1280. It runs its own
+  # self-test first: the filled danger probe has to be flagged and the quiet one left alone, or it
+  # refuses to report a green.
+  gate "affordance-audit"   node scripts/affordance-audit.mjs "$BASE"
 else
   printf 'CANNOT RUN  %-22s %s\n' "keyboard-audit" "no server this script started, and the one on the port is not its own"
 fi

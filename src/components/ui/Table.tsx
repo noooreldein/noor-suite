@@ -60,7 +60,15 @@ export function Table<T>({ cols, rows, render, empty, widths, noteFor, footer, s
   useEffect(() => {
     const el = wrap.current;
     if (!el) return;
-    const check = () => setWide(el.scrollWidth > el.clientWidth + 2);
+    // The table, not the wrapper. `.card table.fixed` makes the table itself a scroll box
+    // (`overflow-x: auto; display: block`), so the wrapper's scrollWidth never exceeds its
+    // clientWidth and the wrapper reported "not wide" while 56px of the journal sat behind an
+    // inner scroll with no hint and no edge fade. Measure the columns' own box against the
+    // space the wrapper has.
+    const check = () => {
+      const table = el.querySelector('table');
+      setWide(!!table && table.scrollWidth > el.clientWidth + 2);
+    };
     check();
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(check) : null;
     ro?.observe(el);

@@ -189,10 +189,9 @@ label.field { font-size: var(--t-xs); font-weight: 600; color: var(--soft); disp
 
 /* A table wider than the card says so in words, because a figure cut at the edge
    reads as a broken number until someone tells you it scrolls. */
-.tbl-hint { display: none; }
-@media (max-width: 900px) {
-  .tbl-hint { display: block; font-size: var(--t-xs); color: var(--soft); padding: 0 2px 6px; }
-}
+/* Shown whenever the table actually scrolls, not only on a phone: the journal needs 1050px of
+   columns at 1280, and the fade at the edge is a hint while a sentence is an instruction. */
+.tbl-hint { display: block; font-size: var(--t-xs); color: var(--soft); padding: 0 2px 6px; }
 
 /* a note that belongs to one row: the refusal appears under the row it was refused from,
    in the same table, rather than at the foot of a list fifty rows long */
