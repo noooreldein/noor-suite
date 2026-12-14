@@ -13,6 +13,9 @@ on:
       - 'scripts/design-gate.mjs'
       - 'public/fonts/**'
       - 'src/lib/printFonts.ts'
+      - 'scripts/dash-after-number.mjs'
+      - 'tests/design-gate-selftest.sh'
+      - 'tests/dash-after-number-selftest.sh'
       - 'tests/e2e/layout-snapshot.mjs'
       - 'tests/e2e/layout-diff.mjs'
       - '.github/workflows/design-gate.yml'
@@ -34,6 +37,14 @@ jobs:
         run: node scripts/workflow-filter-gate.mjs
       - name: Radii, shadows, type, gradients and tracking are inside the closed sets
         run: node scripts/design-gate.mjs
+      # a gate that has never failed is a gate nobody has proved: these run the real gates over a
+      # temporary file holding the shapes they exist for, and require both directions
+      - name: The design gate still catches a named colour and a hex, and still forgives only the mask
+        run: sh tests/design-gate-selftest.sh
+      - name: No dash sits between a numeral and Arabic text
+        run: node scripts/dash-after-number.mjs
+      - name: The dash gate catches the shape it exists for, and not dates
+        run: sh tests/dash-after-number-selftest.sh
       - name: Install
         run: npm ci
       - name: Every font file exists, and the print documents name the same ones

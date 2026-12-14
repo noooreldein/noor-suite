@@ -372,7 +372,7 @@ function IssueModal({ invoice, partners, products, serial, onClose, onIssue }: {
         </tbody>
       </table>
 
-      <div className="muted" style={{ fontSize: 'var(--t-xs)', marginTop: 6 }}>كود الصنف لازم يكون كود EGS مسجل على المنظومة أو باركود GS1 — الـSKU هنا مجرد بداية تتعدل.
+      <div className="muted" style={{ fontSize: 'var(--t-xs)', marginTop: 6 }}>كود الصنف لازم يكون كود EGS مسجل على المنظومة أو باركود GS1 · والـSKU هنا مجرد بداية تتعدل.
       </div>
 
       <div className="row" style={{ justifyContent: 'space-between', marginTop: 12 }}>

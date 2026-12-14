@@ -41,6 +41,27 @@ const SHADOW = /^(var\(--shadow-(float|pin)\)|none)$/;
 // --t-ar is the Arabic step: the same role one pixel larger, so it is part of the scale.
 const FONT = /^var\(--t-(ar|xs|sm|md|lg|xl|2xl|3xl)\)$/;
 const HEX = /#[0-9a-fA-F]{3,8}\b/;
+/* A raw CSS colour name is a colour literal like any other, and the gate read hex only, so
+   `color: 'green'` walked through. The list is the CSS keywords people actually reach for;
+   transparent, currentColor, inherit, none and unset say "no colour here" rather than picking
+   one, so they are not in it. */
+const NAMED_COLOURS = new Set([
+  'black', 'silver', 'gray', 'grey', 'white', 'maroon', 'red', 'purple', 'fuchsia', 'green',
+  'lime', 'olive', 'yellow', 'navy', 'blue', 'teal', 'aqua', 'cyan', 'magenta', 'orange',
+  'gold', 'pink', 'brown', 'beige', 'coral', 'crimson', 'indigo', 'ivory', 'khaki', 'lavender',
+  'orchid', 'plum', 'salmon', 'sienna', 'snow', 'tan', 'thistle', 'tomato', 'turquoise',
+  'violet', 'wheat', 'azure', 'bisque', 'chartreuse', 'chocolate', 'darkblue', 'darkgreen',
+  'darkred', 'darkgray', 'darkgrey', 'deepskyblue', 'dodgerblue', 'forestgreen', 'gainsboro',
+  'goldenrod', 'lightblue', 'lightgreen', 'lightgray', 'lightgrey', 'limegreen', 'midnightblue',
+  'royalblue', 'seagreen', 'skyblue', 'slategray', 'slategrey', 'steelblue', 'whitesmoke',
+  'yellowgreen', 'aliceblue', 'firebrick', 'hotpink', 'indianred', 'lawngreen', 'olivedrab',
+]);
+/* Where a colour goes: a CSS property, a JS style key, or either side of a ternary that picks
+   one. The ternary is the shape that got through - cond ? 'var(--bad)' : 'green' - because the
+   token on one side looked like the system working. */
+const COLOUR_SLOT = /(?:^|[^A-Za-z-])(color|background|backgroundColor|borderColor|borderTopColor|borderBottomColor|fill|stroke|outlineColor|caretColor|textDecorationColor)\s*[:=]\s*['"]?([A-Za-z]+)/g;
+const COLOUR_BRANCH = /\?\s*['"]?([A-Za-z]+)['"]?\s*:\s*['"]?([A-Za-z]+)['"]?/g;
+const named = (w) => NAMED_COLOURS.has(String(w).toLowerCase());
 /* Symbols and emoji used as icons: they render as a different picture on every platform
    and read as decoration rather than as part of the product. One icon set is the rule, and
    until one is wired in, a word is better than a glyph. */
@@ -80,7 +101,12 @@ for (const file of files) {
   const source = readFileSync(file, 'utf8')
     .replace(/`[\s\S]*?`/g, '``')
     .split('\n')
-    .map((l) => (l.includes('style="') || l.includes('mask-image') ? '' : l))
+    // A mask gradient is an alpha channel, not a colour: an opaque value inside mask-image is
+    // functional. The old line filter forgave it by blanking the WHOLE line, which exempted every
+    // other colour on that line too. The allowance is for the property now: the mask's own hex is
+    // neutralised and everything else on the line is still read.
+    .map((l) => (l.includes('style="') ? '' : l))
+    .map((l) => l.replace(/((?:-webkit-)?mask(?:-image)?\s*:)[^;}]*/g, '$1 MASK'))
     .join('\n');
   const lines = source.split('\n');
   lines.forEach((text, i) => {
@@ -88,6 +114,21 @@ for (const file of files) {
     if (rel !== TOKENS && !HEX_ALLOWED.some((h) => h.file === rel)) {
       const hex = text.match(HEX);
       if (hex && !text.trim().startsWith('//') && !text.trim().startsWith('*')) fail(file, line, 'hex literal outside the token block', hex[0]);
+    }
+    // a named colour where a colour goes, or on either side of a ternary that picks one
+    if (rel !== TOKENS) {
+      for (const m of text.matchAll(COLOUR_SLOT)) {
+        if (named(m[2])) fail(file, line, 'named colour where a token goes', `${m[1]}: ${m[2]}`);
+      }
+      // a ternary only matters when what it chooses between is a colour. `tone={x ? 'green' :
+      // 'red'}` is a Badge's own closed set of tones, not a colour, and flagging it would teach
+      // everyone to ignore this gate.
+      const picksAColour = /(?:^|[^A-Za-z-])(color|background|backgroundColor|borderColor|fill|stroke|outlineColor)\s*:/.test(text);
+      if (picksAColour) {
+        for (const m of text.matchAll(COLOUR_BRANCH)) {
+          if (named(m[1]) || named(m[2])) fail(file, line, 'a ternary choosing a named colour', `${m[1]} : ${m[2]}`);
+        }
+      }
     }
     for (const m of text.matchAll(/border-radius:\s*([^;'"}]+)/g)) {
       const v = m[1].trim();
