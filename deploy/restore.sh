@@ -55,6 +55,9 @@ if [ "$users" = "missing" ]; then
   exit 1
 fi
 echo "restore: accounts in the dump: $users"
+migrations=$(docker compose exec -T db psql -U postgres -d "$POSTGRES_DB" -tAc \
+  "select count(*) from auth.schema_migrations" 2>/dev/null || echo missing)
+echo "restore: GoTrue's own migration rows in the dump: $migrations"
 if [ -n "${EXPECT_USERS:-}" ] && [ "$users" -lt "$EXPECT_USERS" ]; then
   echo "restore: the database had $EXPECT_USERS account(s) before the backup and $users came back" >&2
   exit 1
@@ -65,6 +68,25 @@ fi
 # 00-bootstrap.sql is idempotent by design and is mounted into the db container,
 # so the restore puts that scaffolding back the same way a fresh install makes it.
 echo "restore: re-applying the bootstrap the dump cannot carry (roles, auth schema, search_path)"
+docker compose exec -T db psql -U postgres -d "$POSTGRES_DB" -qtA -c \
+  "select 'schema auth owner: ' || pg_get_userbyid(nspowner) || ' acl: ' || coalesce(nspacl::text,'(default)') from pg_namespace where nspname='auth'"
+docker compose exec -T db psql -U postgres -d "$POSTGRES_DB" -qtA -c \
+  "select 'role supabase_auth_admin config: ' || coalesce(array_to_string(rolconfig,','),'(none)') from pg_roles where rolname='supabase_auth_admin'"
+
+# The first thing Supabase Auth does on start is CREATE TABLE in the auth schema as
+# supabase_auth_admin. If that role cannot, GoTrue dies with "no schema has been selected to
+# create in" and the product answers 502 to every sign-in - which is exactly what this gate
+# found. Prove the thing the auth container is about to do, here, where the message can say
+# what is wrong, instead of letting the API come back up over a dead sign-in.
+docker compose exec -T db psql -U postgres -d "$POSTGRES_DB" -qtA -c \
+  "set role supabase_auth_admin; set search_path = auth; select 'search_path inside the auth role: ' || current_setting('search_path'); select 'can it see its own migration table: ' || coalesce((select count(*)::text from auth.schema_migrations), 'no table');"
+if ! docker compose exec -T db psql -U postgres -d "$POSTGRES_DB" -q -v ON_ERROR_STOP=1 -c \
+  "set role supabase_auth_admin; set search_path = auth; create table ns_restore_probe(x int); drop table ns_restore_probe;" >/dev/null; then
+  echo "restore: supabase_auth_admin cannot create a table in the auth schema, so Supabase Auth" >&2
+  echo "restore: will not start and nobody can sign in. The schema is not the one it owns." >&2
+  exit 1
+fi
+echo "restore: the auth role can create in the auth schema"
 docker compose exec -T db sh -c 'psql -q -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \
   -v authenticator_password="$AUTHENTICATOR_PASSWORD" -v auth_admin_password="$AUTH_ADMIN_PASSWORD" \
   -f /noor/00-bootstrap.sql' > /dev/null
