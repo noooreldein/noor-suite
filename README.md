@@ -1,189 +1,64 @@
-<div align="center">
+# Madar Suite — مدار سويت
 
-<br>
+An Arabic ERP for small businesses: point of sale, stock across branches, invoices and
+collections, double-entry accounting, HR and payroll, projects, and the reports a shopkeeper
+actually opens. Multi-company, with roles, on PostgreSQL with row-level security.
 
-<p>
-  <img src="https://img.shields.io/badge/version-3.2.0-4f46e5.svg?style=flat-square" alt="version" />
-  <img src="https://img.shields.io/badge/build-passing-16a34a.svg?style=flat-square" alt="build" />
-  <img src="https://img.shields.io/badge/tests-47%20passing-16a34a.svg?style=flat-square" alt="tests" />
-  <img src="https://img.shields.io/badge/license-MIT-2563eb.svg?style=flat-square" alt="license" />
-  <img src="https://img.shields.io/badge/runtime%20deps-zero-0891b2.svg?style=flat-square" alt="deps" />
-</p>
+![The home screen: what needs attention today](docs/screenshot-home.png)
 
-# Noor Suite
+**Live demo:** https://noooreldein.github.io/noor-suite/ — the public build is a demo on
+purpose. It runs entirely in the browser with seeded data and a banner saying so; there is no
+server behind it and nothing you type leaves your machine. A live install is the same build
+with a backend configured.
 
-### الأعمال كلها في مكان واحد — من نقطة البيع إلى الميزانية العمومية
+## Run it
 
-**نظام ERP عربي متكامل**: فروع ومخازن، فريق بأدوار وصلاحيات، محاسبة قيد مزدوج حقيقية، وتقارير ذكية — يعمل على أي جهاز، وبياناتك على سحابتك.
-
-**🔴 نسخة تجريبية مباشرة:** https://noooreldein.github.io/noor-suite/
-
-`React 18` · `TypeScript` · `Vite` · `Vitest` · `Supabase (PostgreSQL + RLS)` · `PWA` · `Zero Runtime Dependencies`
-
-</div>
-
----
-
-## لماذا Noor Suite؟
-
-معظم أنظمة إدارة الأعمال العربية إما سحابة إيجارية تقفل بياناتك، أو ملفات Excel مبعثرة. Noor Suite نظام واحد متصل:
-
-- **قيد مزدوج حقيقي** — كل فاتورة بيع أو شراء أو مرتجع أو تسوية بتنشئ قيداً متوازناً في دفتر اليومية تلقائياً، بميزان مراجعة وقائمة دخل وميزانية عمومية لأي فترة.
-- **شركة كاملة، مش مستخدم واحد** — مساحة عمل لكل منظمة، دعوات بكود، وأدوار (مالك / مدير / محاسب / كاشير / أمين مخزن / مبيعات) مفروضة على مستوى قاعدة البيانات.
-- **فروع ومخازن حقيقية** — مخزون منفصل لكل فرع، تحويل بين الفروع بسجل حركة، وكل عملية بتحاسب على الفرع النشط.
-- **POS جاد** — ورديات كاشير بتسوية درج، دفع متعدد (نقدي/بطاقة/آجل)، مسح باركود، ومرتجعات مربوطة بالفواتير.
-- **خصوصية كاملة** — استضيف النظام عندك (self-hosted)، بياناتك في مشروع Supabase تملكه أنت، بلا اشتراكات وبلا رسوم.
-- **خفيف وسريع** — بدون أي مكتبة تشغيل خارج React؛ الرسوم البيانية SVG مكتوبة يدوياً، ويعمل كتطبيق مثبت (PWA) أوفلاين بوضع الزائر.
-
-## الموديولات
-
-| | الموديول | ماذا يفعل |
-|---|---|---|
-| ◧ | لوحة التحكم | KPIs حية، مبيعات شهرية، توزيع مخزون، فواتير متأخرة، تنبيهات |
-| ▣ | نقطة البيع | ورديات، دفع متعدد، باركود، إيصالات، مرتبطة بمخزون الفرع |
-| ▤ | فواتير المبيعات | أصناف متعددة، VAT، طباعة A4، تحصيل، مرتجعات، مشاركة واتساب |
-| ◈ | CRM | خط بيع بخمس مراحل، متابعات مجدولة، قمع تحويل، ملف عميل 360 |
-| ▤ | مشتريات متقدمة | أوامر شراء بمسار حياة، استلام يولّد الفاتورة والمخزون والقيد، مقارنة موردين |
-| ❋ | المخازن | فروع، تحويل بينها، حدود إعادة طلب، سجل حركة كامل، تصدير CSV |
-| ₪ | المحاسبة | دليل حسابات مصري، قيود مركبة، ميزان مراجعة، دخل، ميزانية، إغلاق فترة |
-| ⌁ | الذكاء والتوقعات | توقع تدفق نقدي، احتياجات المخزون، ربحية المنتجات، متأخرو السداد، مساعد عربي |
-| ☺ | العملاء والموردون | سجل جهات، مستحقات، كشف حساب، تذكيرات واتساب |
-| ✚ | الموظفين | بيانات، رواتب، حضور يومي، مشاريع Kanban |
-| ▦▦ | التقارير | مبيعات، أعلى العملاء والمنتجات، حسب التصنيف، تصدير Excel/PDF |
-| ⚙ | الإعدادات | الفريق والأدوار، النسخ السحابية والاستعادة، سجل المزامنة، قفل النظام، i18n |
-
-## البنية التقنية
-
-```
-src/
-├── modules/        # كل موديول مستقل (POS، محاسبة، مخازن …) — قابل للفصل
-├── store/          # طبقة بيانات واحدة: React context + write-through للسحابة
-├── lib/
-│   ├── accounting.ts   # محرك القيد المزدوج: دليل الحسابات، ترحيل، ميزان، قوائم
-│   ├── backend.ts      # Supabase: مزامنة، طابور إعادة محاولة، نسخ احتياطية
-│   └── branches.ts     # مخزون لكل فرع + تحويلات
-├── components/     # نظام تصميم موحد (Table, Modal, Badge, charts …)
-└── i18n/           # عربي/إنجليزي RTL/LTR كامل
+```sh
+npm ci
+npm test          # 281 unit tests
+npm run build     # typecheck, then the production bundle
+npm run dev       # the app on http://localhost:5173
 ```
 
-- **عمليات ذرّية على السيرفر**: البيع والاستلام والتحويل بيتطبقوا كمعاملة واحدة (PostgreSQL function بقفل صفوف المنتج) — أي انقطاع شبكة أو جهازين شغالين مع بعض مستحيل يسيبوا نصف عملية أو يضيعوا تحديث مخزون.
-- **Write-through sync**: كل عملية بتتكتب محلياً فوراً (الواجهة مبتستنىش الشبكة) وتتزامن سحابياً، مع طابور إعادة محاولة دائم لو النت قطع.
-- **عزل على مستوى القاعدة**: Row-Level Security على كل جدول — العرض لأعضاء المنظمة، الكتابة حسب الدور، وحذف القيود للمالك فقط.
-- **كشف تعارض الأجهزة + نسخ تلقائية**: نسخة احتياطية سحابية كل 24 ساعة (آخر 7 نسخ) مع استعادة بضغطة، وسجل مزامنة لكل تعارض.
+The demo data is generated at first load: ninety days of trading for a fictional office-supply
+company in Mansoura — fifteen counterparties, sixty invoices across paid, open, part-paid and
+cancelled, and two items below their reorder point.
 
-## التشغيل
+## A real database
 
-```bash
-git clone https://github.com/noooreldein/noor-suite.git
-cd noor-suite
-npm install
-npm run dev        # تشغيل محلي — وضع الزائر يعمل فوراً بدون أي إعداد
+The schema is one dump plus numbered migrations, and the gates check that they still describe
+the same thing.
+
+```sh
+# build a database from the repository, then run every SQL gate
+sh scripts/regen-schema.sh
+for f in tests/sql/*.sh; do sh "$f"; done
 ```
 
-### تشغيل كامل بأمر واحد (سيرفرك)
+The gates are the interesting part. Each one asserts something about the database and reads
+the result back rather than trusting a screen: a collection lands with its journal entry or
+neither does, a closed period refuses a posting, a cancelled payroll keeps its history row, a
+write with no company is refused by the membership check, every table the app reads is granted
+to the signed-in role. `tests/sql/_checks.sh` holds the pass/fail harness so a gate cannot
+exit early and read as a pass.
 
-النظام كله — الواجهة وقاعدة البيانات وتسجيل الدخول — بيقوم في خمس حاويات على سيرفر واحد:
+## What is proven, and what is not
 
-```bash
-git clone https://github.com/noooreldein/noor-suite.git
-cd noor-suite/deploy
-./start.sh
-```
+Proven by tests and gates in this repository: the accounting cycle (every entry balances, cash
+never goes negative, the balance sheet agrees), the invoice and stock write paths, the row
+policies, the schema drift between dump and migrations, and the design system's closed sets.
 
-بعدها افتح العنوان اللي هيطبعه، واعمل أول حساب (بيبقى مالك الشركة). النسخ الاحتياطي والاستعادة والدومين والـHTTPS كلهم في `docs/DEPLOYMENT.md`.
+Not done, and named rather than hidden: the ledger posts invoice totals without splitting VAT,
+which blocks issuing Egyptian e-invoices (see `docs/merge/vat-split.md`); live e-invoice
+submission is deliberately disabled; and the Pages demo has no backend, so signing in there
+does nothing.
 
-### ربط السحابة (اختياري)
+## Layout
 
-النظام يعمل محلياً بالكامل. لتفعيل الحسابات والمزامنة:
+- `src/modules/` — one folder per module; `src/components/ui/` the shared pieces
+- `src/lib/` — the money formatter, the accounting engine, the backend client
+- `docs/merge/port/` — numbered migrations; `docs/supabase-schema.sql` — the dump
+- `tests/sql/` — the database gates; `tests/deploy/` — the publish gate
+- `DESIGN.md` — the design direction and the rules the design gate enforces
 
-1. أنشئ مشروعاً على [Supabase](https://supabase.com) (الخطة المجانية تكفي).
-2. من لوحة المشروع: **SQL Editor → New query** — الصق محتوى `docs/supabase-schema.sql` كاملاً ونفذه.
-   السكربت **idempotent** (كل أوامره `IF NOT EXISTS` / `CREATE OR REPLACE`): ينشئ كل الجداول المنظمة (ns_orgs/ns_members/ns_invites)، جداول البيانات الـ16 بعمود org_id وسياسات RLS بمصفوفة أدوار لكل جدول، الدوال (ns_my_orgs، ns_orgs_with_roles، ns_join_org، ns_apply_op)، triggers لـ updated_at، والمنح — ويصلح للتشغيل على مشروع فارغ أو قائمة موجودة.
-3. فعّل التسجيل: **Authentication → Providers → Email**، و(اختيارياً) عطّل تأكيد البريد من **Authentication → Emails** لتسجيل فوري.
-4. ابنِ الواجهة بمفاتيح مشروعك:
-   ```bash
-   VITE_SUPABASE_URL=https://<ref>.supabase.co \
-   VITE_SUPABASE_ANON_KEY=<anon-key> npm run build
-   ```
-   بدون متغيرات بيئة تعمل النسخة على النطاق المستضاف المدمج (المفاتيح في `src/lib/backend.ts` احتياطية). **لا تستخدم مفاتيح منصات أخرى مثل service_role في الواجهة أبداً** — كل الأمان قائم على RLS + المفتاح العام.
-5. ارفع مجلد `dist` على أي استضافة ثابتة (GitHub Pages، Vercel، سيرفرك).
-
-التفاصيل الكاملة في `docs/DEPLOYMENT.md`، وتكلفة التشغيل الشهرية بأرقام المزوّدين في `docs/COSTS.md`.
-
-## اختبارات على نظام شغال فعلاً
-
-بالإضافة لاختبارات الوحدات، فيه اختبار بيشغّل الشاشات الحقيقية في متصفح بلا واجهة (تسجيل حساب، منتج، عميل، فاتورة، وردية كاشير، أمر شراء، مصروف، تقارير)، وملف SQL بيتحقق من القيد المزدوج من قاعدة البيانات نفسها لا من الشاشات:
-
-```bash
-npm i -D puppeteer-core
-BASE=https://<عنوان-نسختك> node tests/e2e/ui-flow.mjs
-psql -v org_id=<معرّف الشركة> -f tests/e2e/accounting-check.sql
-```
-
-## الاختبارات والنشر
-
-```bash
-npm test           # 47 اختبار: محرك المحاسبة، الفروع، المزامنة، الصلاحيات، deltas الذرية
-npm run build      # فحص TypeScript + حزمة إنتاج
-```
-
-CI على GitHub Actions يمنع النشر إن فشل أي اختبار، وينشر تلقائياً على GitHub Pages عند كل دمج لـ main.
-
-### اختبارات تكامل قاعدة البيانات (Integration)
-
-بالإضافة لوحدات الواجهة، فيه سلسلة تكامل حقيقية تشتغل على قاعدة Supabase بحسابات مؤقتة قابلة للحذف:
-
-```bash
-SUPABASE_URL=https://<ref>.supabase.co SUPABASE_ANON_KEY=<key> node tests/integration/suite.js
-```
-
-نتائج آخر تشغيل (v3.2.0، 2026-10-25، على قاعدة Supabase حقيقية — 9/9):
-
-| السيناريو | النتيجة |
-|---|---|
-| 5 مبيعات متزامنة على نفس المنتج | PASS — نزل بالضبط 5 (صفر تحديثات مفقودة) |
-| بيع كمية أكبر من المتاح | PASS — رفض نظيف، لا فاتورة ولا قيد ولا تغيير مخزون |
-| تكرار نفس العملية (opId) بعد ضياع الرد | PASS — تنفذ مرة واحدة فقط |
-| عزل شركتين (قراءة/كتابة/تشغيل RPC) | PASS — لا وصول من شركة لأخرى |
-| هجوم المعرفات العابرة للشركات (كتابة فوق صف شركة أخرى بنفس id) | PASS — مرفوض والصف الأصلي سليم |
-| هجمات مصفوفة الأدوار عبر RPC (كاشير على القيود والدفتر، جدول غير مسموح) | PASS — مرفوض بـ forbidden_role / forbidden_table |
-| بيع → مرتجع → تحويل → استلام مشتريات | PASS — المخزون متطابق رياضياً وكل القيود متوازنة (مدين = دائن) |
-| نسخة احتياطية: تخزين → تدمير → استعادة حقيقية | PASS — البيانات تعود كاملة ومخفية عن غير الأعضاء |
-| دورة حياة الدعوة: انضمام / إعادة استخدام / منتهية | PASS — الانضمام ينجح والتكرار والمنتهية يرفضان |
-
-**براهين التثبيت (نفس السكربت، ثلاث مسارات):**
-- تشغيل متكرر على قاعدة موجودة (idempotent): PASS — بلا أخطاء وبلا فقدان بيانات
-- ترقية قاعدة قديمة أحادية المستخدم (بدون org_id/updated_at): PASS — الأعمدة تُضاف والسياسات تُنشأ
-- تثبيت من الصفر على قاعدة فارغة: PASS — 21 جدولاً و5 دوال و75 سياسة و20 تريغراً في تشغيلة واحدة
-
-**النسخ الاحتياطية**: تُنشأ نسخة تلقائية كل 24 ساعة عند فتح النظام من أي جهاز (شرط وجود بيانات فعلية، وإحلال النسخ الفارغة)، ويُحتفظ بآخر 7 نسخ لكل شركة، مع استعادة يدوية كاملة من الإعدادات تعيد دفع البيانات للسحابة.
-
-## تطبيق سطح المكتب (Tauri 2)
-
-```bash
-npm run desktop:dev     # تشغيل كنافذة تطبيق أصلية
-npm run desktop:build   # بناء مثبت Windows (.msi/.exe) أو Linux (.deb/.AppImage) أو macOS (.dmg)
-```
-
-المثبتات تُبنى تلقائياً من GitHub: **Actions → Desktop Build → Run workflow**.
-الدليل الكامل والمتطلبات في [`docs/DESKTOP.md`](docs/DESKTOP.md).
-
-## خارطة الطريق
-
-- [x] POS بورديات ودفع متعدد ومرتجعات
-- [x] محاسبة قيد مزدوج + قوائم مالية
-- [x] Multi-tenant: منظمات وأدوار ودعوات
-- [x] الفروع والتحويل بين المخازن
-- [x] موثوقية سحابية: تعارضات + نسخ احتياطية
-- [x] ذرية العمليات على السيرفر — كل عملية كمعاملة RPC واحدة (ns_apply_op)
-- [ ] تطبيق موبايل (React Native)
-
-## الترخيص
-
-MIT — استخدمه وعدّله وسلّمه لعملائك بحرية.
-
----
-
-<div align="center">
-منشور بعناية بواسطة <a href="https://github.com/noooreldein">noooreldein</a>
-</div>
+MIT.
