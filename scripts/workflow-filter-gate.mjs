@@ -26,8 +26,14 @@ for (const f of files) {
   if (pathsSection === null) continue; // no filter: runs on every push
   const paths = [...pathsSection.matchAll(/-\s*'([^']+)'/g)].map(m => m[1]);
   const covered = (p) => paths.some(g => g === p || (g.endsWith('/**') && p.startsWith(g.slice(0, -2))) || p.startsWith(g + '/'));
+  // Comments are prose about a file, not a file the job runs: a note pointing at
+  // docs/HANDOFF.md is not a reason to trigger a Docker build. Strip them before matching.
+  const runnable = text.split('\n')
+    .filter(line => !/^\s*#/.test(line))
+    .map(line => line.replace(/\s+#\s.*$/, ''))
+    .join('\n');
   const refs = new Set();
-  for (const m of text.matchAll(REF)) refs.add(m[1].replace(/[.,;:)]+$/, ''));
+  for (const m of runnable.matchAll(REF)) refs.add(m[1].replace(/[.,;:)]+$/, ''));
   for (const r of refs) {
     // a glob or a directory reference is the author pointing at a set, not a file
     if (r.includes('*')) continue;
