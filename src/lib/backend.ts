@@ -1461,12 +1461,21 @@ export async function renameOrg(name: string): Promise<boolean> {
   return !error;
 }
 
+/** An invite code is a bearer token: whoever types it joins the company with that role.
+ *
+ *  It used Math.random(), which is seeded from the clock and fine for a layout decision and
+ *  wrong for a secret — two companies creating invites in the same millisecond drew from the
+ *  same stream. It comes from the platform's cryptographic generator now, and so does the row
+ *  id, which is a smaller version of the same mistake. */
 export async function createInvite(role: Role): Promise<string | null> {
   if (!activeOrg) return null;
-  const code = Array.from({ length: 8 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const bytes = crypto.getRandomValues(new Uint8Array(12));
+  const code = Array.from(bytes, b => alphabet[b % alphabet.length]).join('');
+  const idBytes = crypto.getRandomValues(new Uint8Array(8));
+  const id = 'inv_' + Array.from(idBytes, b => b.toString(16).padStart(2, '0')).join('');
   const { error } = await sb.from('ns_invites').insert({
-    id: 'inv_' + Math.random().toString(36).slice(2, 10),
-    org_id: activeOrg, code, role,
+    id, org_id: activeOrg, code, role,
   });
   return error ? null : code;
 }
