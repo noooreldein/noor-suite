@@ -95,7 +95,9 @@ export function BiPage() {
   /* ===== smart assistant (rule-based over real data) ===== */
   const ask = () => {
     const s = q.trim();
-    if (!s) return;
+    // pressing «اسأل» with an empty box did nothing at all. A control that answers silence
+    // reads as broken; the answer here is the instruction, in the same place answers appear.
+    if (!s) return setAnswer('اكتب سؤالك الأول — مثلاً «أكثر منتج مبيعاً؟» أو «من المتأخر في السداد؟»');
     let a = 'لم أفهم السؤال — جرّب: "أكثر منتج مبيعاً؟"أو "من المتأخر في السداد؟"أو "ما توقعات الشهر القادم؟"';
     const has = (...words: string[]) => words.some(w => s.includes(w));
     if (has('مبيعاً', 'مبيعا', 'الأكثر', 'اكتر', 'أكثر', 'مبيعات', 'مبيع')) {

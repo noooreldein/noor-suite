@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { routes, RoutePath } from '../../router/router';
 import { useStore } from '../../store/AppStore';
 import { useT } from '../../i18n/I18n';
@@ -7,7 +6,15 @@ import { canAccess, ROLE_LABEL } from '../../lib/permissions';
 import type { Role } from '../../lib/permissions';
 import { moduleAllowed } from '../../lib/license';
 
-interface Props { route: RoutePath; onNavigate: (p: RoutePath) => void; }
+interface Props {
+  route: RoutePath;
+  onNavigate: (p: RoutePath) => void;
+  /** Held by the app, because the control that opens the drawer lives in the top bar. A menu
+   *  button floating over the content is a button that covers a row of the list it is meant
+   *  to help you leave. */
+  open: boolean;
+  setOpen: (v: boolean | ((o: boolean) => boolean)) => void;
+}
 
 /* The navigation is words, not glyphs. It carried a private set of geometric symbols —
    ◧ ▣ ▤ ⧉ ◈ ◫ ⌗ — which were a fifth icon language nobody else used and which rendered as
@@ -23,8 +30,7 @@ const groups: { label: string; items: RoutePath[] }[] = [
   { label: 'التحليلات', items: ['reports', 'bi', 'calendar', 'settings', 'team'] },
 ];
 
-export function Sidebar({ route, onNavigate }: Props) {
-  const [open, setOpen] = useState(false);
+export function Sidebar({ route, onNavigate, open, setOpen }: Props) {
   const { settings, setSettings } = useStore();
   const t = useT();
   const { org } = useOrg();
@@ -71,7 +77,6 @@ export function Sidebar({ route, onNavigate }: Props) {
           </button>
         </div>
       </aside>
-      <button className="burger" style={{ position: 'fixed', bottom: 18, insetInlineEnd: 18, zIndex: 60, background: 'var(--primary)', color: 'var(--primary-ink)', border: 'none', borderRadius: 'var(--r-pill)', width: 44, height: 44, fontSize: 'var(--t-lg)' }} onClick={() => setOpen(o => !o)}></button>
     </>
   );
 }

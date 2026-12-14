@@ -41,7 +41,9 @@ export function TeamPage() {
   };
 
   const joinByCode = async () => {
-    if (!joinCode.trim()) return;
+    // an empty code used to return without a word; the person pressed «انضمام» and the screen
+    // did not move, so they pressed it again
+    if (!joinCode.trim()) return toast('اكتب كود الدعوة الأول — بيوصلك من مالك مساحة العمل', 'err');
     const seatGate = canAdd('seats', members.length);
     if (!seatGate.ok) return toast(seatGate.message!, 'err');
     const orgId = await backend.joinOrg(joinCode);

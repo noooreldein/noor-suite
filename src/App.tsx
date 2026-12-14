@@ -195,6 +195,8 @@ function Gate() {
 function Shell() {
   const { loadFailures } = useStore();
   const [route, navigate] = useRoute();
+  // the phone drawer: one piece of state, in the app, because two components need it
+  const [menuOpen, setMenuOpen] = useState(false);
   const title = useMemo(() => routeTitle(route), [route]);
   const Page = pages[route] ?? DashboardPage;
   return (
@@ -210,9 +212,9 @@ function Shell() {
         </div>
       )}
     <div className="shell">
-      <Sidebar route={route} onNavigate={navigate} />
+      <Sidebar route={route} onNavigate={navigate} open={menuOpen} setOpen={setMenuOpen} />
       <main className="main-area">
-        <Topbar title={title} />
+        <Topbar title={title} onMenu={() => setMenuOpen(o => !o)} menuOpen={menuOpen} />
         <div style={{ padding: '0 16px' }}><ExpiryBanner /></div>
         {moduleAllowed(route) ? <Page /> : <ModuleLock route={route} title={title} />}
         <Toasts />

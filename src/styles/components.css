@@ -6,11 +6,11 @@
    It is pinned with inset-inline-end, which is the LEFT edge in Arabic, so the
    old translateX(100%) moved it 232px to the right — still on screen, over the
    cards, at any phone width. Closed means gone from the layout; open means it
-   overlays at a readable width and the burger (which sits above it) closes it. */
+   overlays at a readable width and the header's menu button (which stays above it) closes it. */
 @media (max-width: 900px) {
   .sidebar { display: none; }
   .sidebar.open { display: flex; width: min(84vw, 300px); box-shadow: var(--shadow-float); }
-  .main-area { margin-inline-end: 0; padding: 0 14px 96px; min-width: 0; }
+  .main-area { margin-inline-end: 0; padding: 0 14px 28px; min-width: 0; }
   .modal { max-width: calc(100vw - 16px); padding: 16px; }
   .card { overflow-x: auto; }
   .card-body { padding: 14px; }
@@ -31,8 +31,12 @@
 
 .topbar { position: sticky; top: 0; z-index: 40; display: flex; align-items: center; gap: 12px; padding: 14px 0; background: var(--bg); border-bottom: 1px solid var(--line); margin-bottom: 18px; }
 .topbar h1 { font-size: var(--t-lg); }
-.burger { display: none; background: none; border: none; font-size: var(--t-xl); color: var(--soft); }
-@media (max-width: 900px) { .burger { display: block; } }
+/* The drawer's button lives in the header row. It used to be a 44px filled circle fixed over
+   the page with no glyph in it, which covered a row of whatever list you were reading. */
+.topbar-menu { display: none; background: var(--card); border: 1px solid var(--line); color: var(--ink);
+  border-radius: var(--r-2); height: 34px; padding: 0 10px; align-items: center; justify-content: center;
+  font-size: var(--t-xs); font-weight: 600; flex: none; }
+@media (max-width: 900px) { .topbar-menu { display: inline-flex; } }
 
 /* ===== Buttons ===== */
 .btn { display: inline-flex; align-items: center; gap: 7px; padding: 9px 16px; border-radius: var(--r-2); border: 1px solid transparent; font-size: var(--t-xs); font-weight: 600; transition: background-color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease); }

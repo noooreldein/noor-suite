@@ -4,6 +4,7 @@
 import { useState } from 'react';
 import { useStore } from '../../store/AppStore';
 import { useOrg, activeRole } from '../../org/Org';
+import { ROLE_LABEL } from '../../lib/permissions';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { Modal } from '../../components/ui/Modal';
@@ -18,7 +19,11 @@ export function QuotationsPage() {
   const { data, append, update, remove, toast } = useStore();
   const { org } = useOrg();
   const role = activeRole();
-  const staff = role === 'owner' || role === 'manager';
+  // null role is local mode (no workspace loaded), where every other screen is unrestricted:
+  // NAV_ROLES says null = unrestricted. Reading it as "not staff" locked the demo's owner out
+  // of creating a quotation on the one screen that asked.
+  const staff = role === null || role === 'owner' || role === 'manager';
+  const roleLabel = role ? ROLE_LABEL[role] : 'بدون مساحة عمل';
   const [open, setOpen] = useState(false);
   const [customer, setCustomer] = useState('');
   const [serviceRequest, setServiceRequest] = useState('');
@@ -57,7 +62,14 @@ export function QuotationsPage() {
         <div className="grow" />
         {staff
           ? <Button onClick={() => setOpen(true)}>+ عرض سعر</Button>
-          : <span className="badge b-amber">الإنشاء للموظفين فقط</span>}
+          : (
+            /* A limit that names neither the role that can act nor the role you hold is a wall
+               with no door: the page said «الإنشاء للموظفين فقط» to the owner of the company,
+               who is staff and still could not create one. */
+            <span className="badge b-amber" title="عروض الأسعار ينشئها المالك أو المدير">
+              الإنشاء للمالك أو المدير — دورك الحالي: {roleLabel}
+            </span>
+          )}
       </div>
 
       <div className="card">
@@ -83,7 +95,13 @@ export function QuotationsPage() {
                 </td>
               </tr>
             ))}
-            {!quotes.length && <tr><td colSpan={8} className="empty">لا عروض أسعار بعد</td></tr>}
+            {!quotes.length && (
+              <tr><td colSpan={8} className="empty">
+                {staff
+                  ? 'مفيش عروض أسعار بعد. أول عرض بيتعمل من «+ عرض سعر» فوق، وبيمشي على العميل بالسعر قبل الضريبة والضريبة مع بعض.'
+                  : `مفيش عروض أسعار بعد، وإنشاؤها متاح للمالك أو المدير. دورك الحالي ${roleLabel} — كلّم المالك لو محتاج تنشئ واحد.`}
+              </td></tr>
+            )}
           </tbody>
         </table>
       </div>

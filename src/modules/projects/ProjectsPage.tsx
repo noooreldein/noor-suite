@@ -59,8 +59,13 @@ export function ProjectsPage() {
                     <span className="mono" style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>{fmtDate(t.due)}</span>
                   </div>
                   <div className="row" style={{ gap: 4 }}>
-                    <Button size="sm" variant="outline" onClick={() => move(t.id, -1)}>‹</Button>
-                    <Button size="sm" variant="outline" onClick={() => move(t.id, 1)}>›</Button>
+                    {/* A stage arrow that is live at the end of the board does nothing when
+                        pressed, which is the definition of a dead end. It says why instead:
+                        disabled at the edge, named for a screen reader, which read «‹». */}
+                    <Button size="sm" variant="outline" disabled={STAGES.findIndex(x => x.key === t.stage) === 0}
+                      title="انقل للمرحلة السابقة" aria-label="انقل للمرحلة السابقة" onClick={() => move(t.id, -1)}>‹</Button>
+                    <Button size="sm" variant="outline" disabled={STAGES.findIndex(x => x.key === t.stage) === STAGES.length - 1}
+                      title="انقل للمرحلة التالية" aria-label="انقل للمرحلة التالية" onClick={() => move(t.id, 1)}>›</Button>
                     <Button size="sm" variant="outline" onClick={() => setEditing(t.id)}>تعديل</Button>
                     <Button size="sm" variant="danger" onClick={() => setConfirmId(t.id)}>حذف</Button>
                   </div>

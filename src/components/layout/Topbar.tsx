@@ -4,12 +4,20 @@ import { PUBLIC_DEMO } from '../../lib/demoMode';
 import { GlobalSearch } from '../system/GlobalSearch';
 import { NotificationCenter } from '../../modules/notifications/NotificationCenter';
 
-export function Topbar({ title }: { title: string }) {
+export function Topbar({ title, onMenu, menuOpen }: { title: string; onMenu: () => void; menuOpen: boolean }) {
   const t = useT();
   const { data, branch, setBranch } = useStore();
   const date = new Date().toLocaleDateString('ar-EG-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long' });
   return (
     <header className="topbar">
+      {/* The drawer's control belongs in the header, in its own row, not floating over the
+          list: the floating circle it replaces sat on top of the status chip of whichever
+          row happened to be under it. It had no glyph and no name either, so it read as a
+          decoration that did nothing. */}
+      <button className="topbar-menu" onClick={onMenu} aria-label={menuOpen ? 'إغلاق القائمة' : 'القائمة'}
+        aria-expanded={menuOpen} aria-controls="side-nav">
+        القائمة
+      </button>
       <h1>{title}</h1>
       {/* one row of controls; at phone widths it drops under the title and the
           keyboard hint goes away, because a touch screen has no Ctrl key */}
