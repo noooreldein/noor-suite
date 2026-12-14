@@ -40,8 +40,14 @@ NOMEMBER=$($PSQL -c "select count(*) from pg_policies where tablename='ns_member
 [ "$NOMEMBER" -gt 0 ] || { echo "regen: ns_members has no policy — the apply stopped before the policies" >&2; exit 1; }
 
 git show HEAD:docs/supabase-schema.sql | head -20 > /tmp/regen-head.txt
+# pg_dump 14 writes one `ALTER TABLE ... ALTER COLUMN x SET (pg_attver=N)` line per column,
+# where N is a per-database attribute version. It is a dump-time hint, not schema: dropping it
+# changes nothing about a restore, and keeping it made every regen on a different server a
+# 900-line diff in which a real schema change could not be seen. Stripped here rather than
+# remembered by hand, so the file is byte-stable across servers and the next real change is
+# the only thing in the diff.
 pg_dump --schema-only --no-owner --no-comments --schema=public -d "$DB" \
-  | grep -vE '^\\(un)?restrict|^CREATE SCHEMA|^ALTER SCHEMA|^COMMENT ON SCHEMA' > /tmp/regen-body.sql
+  | grep -vE '^\\(un)?restrict|^CREATE SCHEMA|^ALTER SCHEMA|^COMMENT ON SCHEMA|pg_attver=' > /tmp/regen-body.sql
 cat /tmp/regen-head.txt /tmp/regen-body.sql > docs/supabase-schema.sql
 psql -q -d postgres -c "drop database if exists $DB" >/dev/null
 echo "regen: docs/supabase-schema.sql rebuilt — $(wc -l < docs/supabase-schema.sql) lines, $POLICIES policies"

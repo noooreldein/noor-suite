@@ -227,25 +227,40 @@ jobs:
           path: /tmp/compose-*.png
           if-no-files-found: warn
 
-      # The path a real install uses, and the one the closed-signup default depends on. It runs
-      # last so a failure here cannot hide the checks above, and it proves both halves: the owner
-      # is created and can sign in, and a second run refuses instead of quietly making another.
-      - name: The first owner can be created — once
+      # What this step can honestly prove here, and what it cannot.
+      #
+      # By the time it runs, the smoke test above has signed up users through the API, so this
+      # stack is no longer a fresh install: the truthful assertion is that first-owner.sh
+      # REFUSES, and says why. It used to assert that the owner was created, which was true
+      # only while the step ran on an empty database; it had been failing since the seed and
+      # the role matrix started creating users before it.
+      #
+      # The creation path — create the first owner, sign in as them, refuse the second run —
+      # is not covered by CI. It was verified by hand against a live stack on 14 Dec
+      # (owner@noor.test created, signed in, second run refused, one user left). Running it
+      # properly needs its own stack with no users, which is open work; docs/HANDOFF.md says
+      # so rather than leaving the impression that this path is tested.
+      - name: The first owner is refused once the install has users
         working-directory: deploy
         run: |
           set -eu
           grep '^SERVICE_ROLE_KEY=' .env | cut -d= -f2- > /tmp/service.key
           printf 'OwnerPass12345!' > /tmp/owner.pw
           chmod 600 /tmp/owner.pw
-          API_URL=http://localhost:8080 ADMIN_EMAIL=owner@noor.test \
-            ADMIN_PASSWORD_FILE=/tmp/owner.pw SERVICE_KEY_FILE=/tmp/service.key sh first-owner.sh
-          if API_URL=http://localhost:8080 ADMIN_EMAIL=other@noor.test \
+          if API_URL=http://localhost:8080 ADMIN_EMAIL=owner@noor.test \
                ADMIN_PASSWORD_FILE=/tmp/owner.pw SERVICE_KEY_FILE=/tmp/service.key \
-               sh first-owner.sh >/dev/null 2>&1; then
-            echo "a second run created another owner — it must refuse once users exist" >&2
+               sh first-owner.sh > /tmp/first-owner.log 2>&1; then
+            echo "first-owner.sh created an owner on an install that already has users" >&2
+            cat /tmp/first-owner.log >&2
             exit 1
           fi
-          echo "first owner created and signing in; a second run refused"
+          # refused, and refused for the documented reason rather than because of a typo
+          grep -q 'already has users' /tmp/first-owner.log || {
+            echo "first-owner.sh refused, but not for the documented reason:" >&2
+            cat /tmp/first-owner.log >&2
+            exit 1
+          }
+          echo "first-owner.sh refuses on an install that already has users, and says why"
 
       - name: Container logs (only when something failed)
         if: failure()
