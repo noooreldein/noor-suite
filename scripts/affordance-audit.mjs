@@ -45,7 +45,7 @@ try {
 for (let i = 0; i < 30; i++) { await sleep(400); if (await page.evaluate(() => !!document.querySelector('.dash'))) break; }
 
 const measure = () => page.evaluate(() => {
-  const results = { overflow: [], danger: [], clippedNumbers: [], pointerOnly: 0, pointerSamples: [], collisions: [], neutralFilled: 0 };
+  const results = { overflow: [], danger: [], clippedNumbers: [], pointerOnly: 0, pointerSamples: [], collisions: [], textOverlaps: [], neutralFilled: 0 };
   const px = (v) => Math.round(v);
 
   // 1. overflow. Children's own rects against the parent's content box, both edges - not
@@ -198,6 +198,37 @@ const measure = () => page.evaluate(() => {
     }
   }
 
+  // 6. one text label drawn over another. The value-label check above only covers elements that
+  //    were marked for it, so the same collision in a table header or a KPI row would have passed.
+  //    This one looks at layout instead of at markup: two in-flow siblings that both paint text and
+  //    whose boxes intersect. In-flow is the line - an absolutely positioned child is meant to sit
+  //    over something, which is why the value labels needed their own check and why a tooltip is
+  //    not a finding here.
+  const paintsText = (el) => {
+    const cs = getComputedStyle(el);
+    if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) return false;
+    if (cs.position === 'absolute' || cs.position === 'fixed') return false;
+    return [...el.childNodes].some((n) => n.nodeType === 3 && (n.textContent ?? '').trim().length > 0);
+  };
+  for (const parent of document.querySelectorAll('main *')) {
+    const kids = [...parent.children].filter((el) => {
+      if (!paintsText(el)) return false;
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0;
+    });
+    for (let i = 0; i < kids.length; i++) {
+      for (let k = i + 1; k < kids.length; k++) {
+        const a = kids[i].getBoundingClientRect();
+        const b = kids[k].getBoundingClientRect();
+        const w = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+        const h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+        if (w > 4 && h > 4) {
+          results.textOverlaps.push(`«${(kids[i].textContent ?? '').trim().slice(0, 14)}» over «${(kids[k].textContent ?? '').trim().slice(0, 14)}» (${Math.round(w)}x${Math.round(h)}px)`);
+        }
+      }
+    }
+  }
+
   return results;
 });
 
@@ -212,7 +243,9 @@ await page.evaluate(() => {
   host.id = '__affordance_probe';
   host.innerHTML = '<table><tbody><tr><td id="__probe_filled"></td><td id="__probe_quiet"></td></tr></tbody></table>' +
     '<div style="width:120px;overflow-x:auto;display:block"><table><tbody><tr><td>' +
-    '<span style="display:inline-block;width:300px;height:10px;background:#000"></span></td></tr></tbody></table></div>';
+    '<span style="display:inline-block;width:300px;height:10px;background:#000"></span></td></tr></tbody></table></div>' +
+    // two in-flow labels, one pulled onto the other: the shape measurement 6 exists for
+    '<div style="width:120px"><span style="display:block">تداخل</span><span style="display:block;margin-top:-10px">تاني</span></div>';
   document.querySelector('main').appendChild(host);
   const mk = (cls) => { const b = document.createElement('button'); b.className = cls; b.textContent = 'حذف'; return b; };
   document.getElementById('__probe_filled').appendChild(mk('btn btn-danger btn-sm'));
@@ -223,11 +256,12 @@ await page.evaluate(() => document.getElementById('__affordance_probe')?.remove(
 const probeFilled = probe.danger.some((d) => /^btn btn-danger btn-sm/.test(d.cls));
 const probeQuiet = probe.danger.some((d) => /btn-danger-quiet/.test(d.cls));
 const probeScroll = probe.overflow.some((o) => o.scrolls && !o.signposted);
-if (!probeFilled || probeQuiet || !probeScroll) {
-  console.error(`affordance-audit SELFTEST FAILED: filled danger flagged=${probeFilled} (want true), quiet variant flagged=${probeQuiet} (want false), unsignposted scroll flagged=${probeScroll} (want true)`);
+const probeText = probe.textOverlaps.length > 0;
+if (!probeFilled || probeQuiet || !probeScroll || !probeText) {
+  console.error(`affordance-audit SELFTEST FAILED: filled danger flagged=${probeFilled} (want true), quiet variant flagged=${probeQuiet} (want false), unsignposted scroll flagged=${probeScroll} (want true), overlapping text labels flagged=${probeText} (want true)`);
   process.exit(1);
 }
-console.log('self-test: a filled danger button in a row is flagged, the quiet variant is not, an unsignposted scroll is flagged');
+console.log('self-test: a filled danger button in a row is flagged, the quiet variant is not, an unsignposted scroll is flagged, two in-flow labels drawn over each other are flagged');
 
 const problems = [];
 const rows = [];
@@ -244,6 +278,7 @@ for (const width of WIDTHS) {
     if (worst && !signposted) problems.push(`${route}@${width}: overflows by ${worst.start + worst.end}px (start ${worst.start}, end ${worst.end}) on .${worst.cls} with nothing saying it scrolls`);
     if (worst && signposted) scrolls.push(`${route}@${width}: ${worst.start + worst.end}px, signposted`);
     if (m.collisions.length) problems.push(`${route}@${width}: ${m.collisions.length} pair(s) of value labels overlap (${m.collisions[0]})`);
+    if (m.textOverlaps.length) problems.push(`${route}@${width}: ${m.textOverlaps.length} pair(s) of text labels overlap - ${m.textOverlaps.slice(0, 2).join('; ')}`);
     if (m.danger.length) problems.push(`${route}@${width}: ${m.danger.length} filled destructive button(s) inside a row — e.g. «${m.danger[0].label}» ${m.danger[0].cls}`);
   }
 }
