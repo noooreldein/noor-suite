@@ -15,6 +15,8 @@
  *    delete is not counted. Counted per route, so "we swept it" is a number and not a memory.
  * 3. pointer-only controls — anything that shows a pointer cursor and answers a click but is
  *    not in the tab order. A control only a mouse can reach is not reachable.
+ * 4. value labels that overlap each other. Two money labels on top of each other read as one
+ *    number, which is worse than no number: it looks like data.
  *
  * Exit 1 when a route overflows or carries a filled row-destructive button. Pointer-only
  * controls are printed but not failed here: some are legitimate wrappers, and the number is
@@ -43,7 +45,7 @@ try {
 for (let i = 0; i < 30; i++) { await sleep(400); if (await page.evaluate(() => !!document.querySelector('.dash'))) break; }
 
 const measure = () => page.evaluate(() => {
-  const results = { overflow: [], danger: [], clippedNumbers: [], pointerOnly: 0, pointerSamples: [] };
+  const results = { overflow: [], danger: [], clippedNumbers: [], pointerOnly: 0, pointerSamples: [], collisions: [] };
   const px = (v) => Math.round(v);
 
   // 1. overflow. Children's own rects against the parent's content box, both edges - not
@@ -183,6 +185,19 @@ const measure = () => page.evaluate(() => {
     results.pointerOnly++;
     if (results.pointerSamples.length < 3) results.pointerSamples.push(el.tagName.toLowerCase() + '.' + String(el.className).slice(0, 22));
   }
+  // 5. value labels that collide. Two money labels printed over each other read as one number:
+  //    dashboard@1280 showed 312,078.9796,464.9184,236.85 for three bars, and bi@1280 put eight
+  //    labels on one line. The component drops a label that does not fit, so this measures the
+  //    outcome rather than the intention - no two rendered value labels may share a pixel.
+  const labels = [...document.querySelectorAll('[data-value-label]')].map((el) => el.getBoundingClientRect());
+  for (let i = 0; i < labels.length; i++) {
+    for (let j = i + 1; j < labels.length; j++) {
+      const w = Math.min(labels[i].right, labels[j].right) - Math.max(labels[i].left, labels[j].left);
+      const h = Math.min(labels[i].bottom, labels[j].bottom) - Math.max(labels[i].top, labels[j].top);
+      if (w > 0.5 && h > 0.5) results.collisions.push(`${Math.round(w)}x${Math.round(h)}px`);
+    }
+  }
+
   return results;
 });
 
@@ -228,6 +243,7 @@ for (const width of WIDTHS) {
     rows.push({ width, route, overflow: worst ? worst.start + worst.end : 0, worst, signposted, danger: m.danger.length, dangerSample: m.danger[0], pointer: m.pointerOnly, samples: m.pointerSamples, clipped: m.clippedNumbers });
     if (worst && !signposted) problems.push(`${route}@${width}: overflows by ${worst.start + worst.end}px (start ${worst.start}, end ${worst.end}) on .${worst.cls} with nothing saying it scrolls`);
     if (worst && signposted) scrolls.push(`${route}@${width}: ${worst.start + worst.end}px, signposted`);
+    if (m.collisions.length) problems.push(`${route}@${width}: ${m.collisions.length} pair(s) of value labels overlap (${m.collisions[0]})`);
     if (m.danger.length) problems.push(`${route}@${width}: ${m.danger.length} filled destructive button(s) inside a row — e.g. «${m.danger[0].label}» ${m.danger[0].cls}`);
   }
 }
