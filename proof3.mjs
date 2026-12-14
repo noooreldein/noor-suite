@@ -1,0 +1,23 @@
+import puppeteer from 'puppeteer-core';
+const b = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: 'new', userDataDir: '/tmp/prof-proof', args: ['--no-sandbox','--disable-gpu','--lang=ar'] });
+const c = await b.newPage();
+await c.setViewport({ width: 1440, height: 1200 });
+await c.goto('http://127.0.0.1:8096/#/inventory', { waitUntil: 'domcontentloaded' });
+await new Promise(r => setTimeout(r, 3000));
+await c.evaluate(() => { const b = [...document.querySelectorAll('button')].find(e => /منتج جديد/.test(e.textContent||'')); b && b.click(); });
+await new Promise(r => setTimeout(r, 1200));
+const filled = await c.evaluate(() => {
+  const ins = [...document.querySelectorAll('input')];
+  const set = (el, v) => { const d = Object.getOwnPropertyDescriptor(el.constructor.prototype, 'value'); d.set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); };
+  set(ins[1], 'صنف كتبته أنا'); set(ins[2], 'MINE-1'); set(ins[5], '125'); set(ins[7], '7');
+  return { name: ins[1].value, sku: ins[2].value, price: ins[5].value, stock: ins[7].value };
+});
+await new Promise(r => setTimeout(r, 400));
+const saved = await c.evaluate(() => { const b = [...document.querySelectorAll('button')].find(e => /^حفظ$/.test((e.textContent||'').trim())); if (b) { b.click(); return true; } return false; });
+await new Promise(r => setTimeout(r, 2000));
+const before = await c.evaluate(() => { const db = JSON.parse(localStorage.getItem('noor-suite-db-v1')||'{}'); return { seededAt: db.meta?.seededAt, seedVersion: db.meta?.seedVersion, mine: (db.products||[]).filter(p=>p.sku==='MINE-1').length, invoices: (db.invoices||[]).length, products: (db.products||[]).length }; });
+await c.reload({ waitUntil: 'domcontentloaded' });
+await new Promise(r => setTimeout(r, 5000));
+const after = await c.evaluate(() => { const db = JSON.parse(localStorage.getItem('noor-suite-db-v1')||'{}'); return { seededAt: db.meta?.seededAt, seedVersion: db.meta?.seedVersion, mine: (db.products||[]).filter(p=>p.sku==='MINE-1').length, invoices: (db.invoices||[]).length, products: (db.products||[]).length }; });
+console.log(JSON.stringify({ filled, saved, before, after }));
+await b.close();

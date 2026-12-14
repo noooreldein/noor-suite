@@ -27,7 +27,7 @@ import { figuresFromLines } from '../../lib/invoiceMath';
 import { lastMonths, monthKey, monthName } from '../../lib/dates';
 
 export function DashboardPage() {
-  const { data } = useStore();
+  const { data, reseed, toast } = useStore();
   const [, navigate] = useRoute();
 
   const isEmpty = !data.products.length && !data.invoices.length && !data.partners.length;
@@ -212,7 +212,21 @@ export function DashboardPage() {
         demo's numbers, not at a business. A demo that admits it is a demo reads as confident; one
         that lets a visitor believe 382,526.32 is theirs reads as a trick. */}
     {data.settings?.seededDemo && (
-      <p className="seed-note">الأرقام اللي فوق بيانات تجريبية جاهزة، مش شغل شركتك — وأي حاجة تضيفها بتتحفظ على جهازك وتفضل موجودة بعد ما تعمل ريفريش.</p>
+      <p className="seed-note">
+        الأرقام اللي فوق بيانات تجريبية جاهزة، مش شغل شركتك — وأي حاجة تضيفها بتتحفظ على جهازك وتفضل موجودة بعد ما تعمل ريفريش.{' '}
+        {/* The reset sits where the demo admits what it is, because that is the sentence a
+            visitor reads before deciding whether to type anything: the next person on this
+            browser should not inherit this one's mess, and a demo nobody can put back is a
+            demo that gets worse every time it is shown. */}
+        <button
+          className="link-btn"
+          onClick={() => {
+            if (!confirm('إعادة تعيين الديمو؟ اللي على الجهاز هيتشال وترجع بيانات تجريبية جديدة من الأول.')) return;
+            reseed();
+            toast('اتعملت إعادة تعيين — البيانات التجريبية جديدة من الأول');
+          }}
+        >إعادة تعيين الديمو</button>
+      </p>
     )}
 
     <div className="dash-two">

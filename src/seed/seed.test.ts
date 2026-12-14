@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { seed } from './seed';
+import { seed, seedIsStale, SEED_VERSION } from './seed';
 import { MAIN_BRANCH } from '../lib/branches';
 import { bucketOf, daysLate } from '../lib/receivables';
 import { incomeStatement, DEFAULT_COA } from '../lib/accounting';
@@ -189,5 +189,37 @@ describe('the seeded business adds up', () => {
       const sum = po.items.reduce((s: number, l: any) => s + l.qty * l.cost, 0);
       expect(po.total).toBe(sum);
     }
+  });
+});
+
+/** The demo's shape changes between builds, and a browser keeps yesterday's workspace. The
+ *  question this answers is narrow on purpose: is the stored workspace one the demo wrote, and
+ *  can this build read it honestly? A workspace someone built themselves must never match, or a
+ *  shop's own numbers get replaced by a demo. */
+describe('an older demo workspace is stale, a visitor’s own is not', () => {
+  it('the seed stamps the version it was written by', () => {
+    const d = seed() as any;
+    expect(d.meta.seedVersion).toBe(SEED_VERSION);
+    expect(typeof d.meta.seededAt).toBe('string');
+  });
+
+  it('a workspace from an older demo is stale, including one with no version at all', () => {
+    expect(seedIsStale({ seededAt: '2026-12-12T18:00:00.000Z', seedVersion: SEED_VERSION - 1 })).toBe(true);
+    // what Saturday's build wrote: seededAt and no seedVersion, which is exactly the workspace
+    // that rendered 0.00 sales next to its own list of invoices
+    expect(seedIsStale({ seededAt: '2026-12-12T18:00:00.000Z' })).toBe(true);
+  });
+
+  it('a workspace this build wrote is not stale, so a reload keeps what the visitor typed', () => {
+    expect(seedIsStale({ seededAt: '2026-12-14T10:00:00.000Z', seedVersion: SEED_VERSION })).toBe(false);
+    const typed = seed() as any;
+    typed.products.push({ id: 'mine', name: 'صنف ضفته أنا', stock: 1 });
+    expect(seedIsStale(typed.meta)).toBe(false);
+  });
+
+  it('a workspace someone built themselves is never stale', () => {
+    expect(seedIsStale({ version: 2 } as any)).toBe(false);
+    expect(seedIsStale(null)).toBe(false);
+    expect(seedIsStale(undefined)).toBe(false);
   });
 });

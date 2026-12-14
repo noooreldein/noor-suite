@@ -8,6 +8,7 @@ import { Topbar } from './components/layout/Topbar';
 // licence warning main added and it belongs above the page, where the workspace renders.
 import { ExpiryBanner } from './components/system/ExpiryBanner';
 import { Reveal } from './components/ui/Reveal';
+import { seedIsStale } from './seed/seed';
 import { DashboardPage } from './modules/dashboard/DashboardPage';
 import { PosPage } from './modules/pos/PosPage';
 import { SalesPage } from './modules/sales/SalesPage';
@@ -92,7 +93,20 @@ function Gate() {
       // The site's button promises you are inside in one click, so a visitor with
       // nothing saved yet gets the demo company instead of the setup form. A
       // visitor who already has local data keeps it, and nothing leaves the device.
+      //
+      // Unless that local data is an older demo. The demo is not a business, it is a
+      // picture of one, and a build that reads yesterday's rows gets yesterday's answers:
+      // the month's sales are derived from ledger rows the old seed never wrote, so the
+      // dashboard reads 0.00 next to a list of that workspace's own invoices. That is the
+      // screen contradicting itself, and the visitor cannot tell it from a broken product.
+      // So a workspace the demo wrote and this build cannot read is reseeded, once, and the
+      // visitor is told in one line instead of being left to wonder. A workspace someone
+      // built themselves is never touched: `seededAt` is only ever written by seed().
       if (!data.settings?.companyName) reseed();
+      else if (seedIsStale(data.meta)) {
+        reseed();
+        toast('النسخة التجريبية اتحدّثت، فاتعملت بيانات تجريبية جديدة — أي حاجة كنت ضفتها في النسخة القديمة اتمسحت.');
+      }
       enterLocal();
       setAuth('in');
       return;

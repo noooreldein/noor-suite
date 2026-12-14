@@ -6,6 +6,30 @@ import { backfillNumbers } from '../lib/invoiceNumber';
 import { fromGross, saleVatLines, purchaseVatLines, returnVatLines } from '../lib/vat';
 import { MAIN_BRANCH } from '../lib/branches';
 
+/** Which shape of demo this is.
+ *
+ *  Bump it whenever the seed writes rows a reader depends on and an older workspace does not
+ *  have — a new collection, a ledger in a new shape, a total that is now derived from rows that
+ *  did not exist before. A workspace stamped with an older number is not a workspace this build
+ *  can read honestly: it has the old rows, so the new derived figures come out at zero while the
+ *  old stored ones still show, and the screen contradicts itself instead of looking stale.
+ *
+ *  It is stamped on the workspace when the seed writes it and checked on load (see
+ *  seedIsStale). The check is what makes "the demo changed shape" a decision instead of a
+ *  surprise: a visitor with an old workspace is reseeded and told, rather than shown a business
+ *  whose month reads 0.00 next to a list of its invoices. */
+export const SEED_VERSION = 3;
+
+/** True when this stored workspace was written by the demo and by an older demo than this build.
+ *
+ *  Two conditions, and both matter. `seededAt` is only ever set by seed(), so a workspace someone
+ *  built themselves is never stale and never reseeded — a shop's own numbers are not the demo's
+ *  to replace. And a matching version means the rows are the ones this build expects, so a
+ *  reload leaves whatever the visitor typed exactly where it is. */
+export function seedIsStale(meta: { seededAt?: string; seedVersion?: number } | null | undefined): boolean {
+  return Boolean(meta?.seededAt) && meta?.seedVersion !== SEED_VERSION;
+}
+
 export function seed(): db.DBData {
   const d = db.empty();
   const mk = (o: any) => ({ ...o, createdAt: new Date().toISOString() });
@@ -640,5 +664,6 @@ export function seed(): db.DBData {
     }));
 
   d.meta.seededAt = new Date().toISOString();
+  d.meta.seedVersion = SEED_VERSION;
   return d;
 }

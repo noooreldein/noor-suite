@@ -39,7 +39,7 @@ export interface DBData {
   /** The service catalogue: what this company sells, by key, unit and price. */
   services: any[];
   settings: any;
-  meta: { version: number; seededAt?: string; legacyMigrated?: boolean };
+  meta: { version: number; seededAt?: string; seedVersion?: number; legacyMigrated?: boolean };
 }
 
 const KEY = 'noor-suite-db-v1';
