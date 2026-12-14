@@ -182,9 +182,22 @@ jobs:
           [ -n "$tok" ] || { echo "sign-up succeeded but sign-in did not, before the backup" >&2; exit 1; }
           uid=$(docker compose exec -T db psql -U postgres -d "$POSTGRES_DB" -tAc \
             "select id from auth.users where email='$SIGNIN_EMAIL'")
+          # The account has to own something, or "it came back" only proves an auth row survived
+          # and says nothing about the data next to it. Same shape the smoke test uses: the
+          # signed-in user creates their own membership row.
+          RESTORE_ORG="org_restore_$(date +%s)"
+          curl -fsS -X POST "http://localhost:8080/rest/v1/ns_members" \
+            -H "apikey: $ANON_KEY" -H "Authorization: Bearer $tok" -H 'content-type: application/json' \
+            -d "{\"id\":\"mem_restore_$RESTORE_ORG\",\"org_id\":\"$RESTORE_ORG\",\"user_id\":\"$uid\",\"role\":\"owner\"}" >/dev/null
+          memberships=$(docker compose exec -T db psql -U postgres -d "$POSTGRES_DB" -tAc \
+            "select count(*) from ns_members where user_id='$uid'")
+          [ "$memberships" -ge 1 ] \
+            || { echo "the probe account has no company before the backup, so the post-restore check would prove nothing" >&2; exit 1; }
+          members_before=$(docker compose exec -T db psql -U postgres -d "$POSTGRES_DB" -tAc "select count(*) from ns_members")
           users_before=$(docker compose exec -T db psql -U postgres -d "$POSTGRES_DB" -tAc "select count(*) from auth.users")
           echo "signed in before the backup as $SIGNIN_EMAIL ($uid), $users_before account(s) in the database"
-          printf '%s %s %s %s\n' "$SIGNIN_EMAIL" "$SIGNIN_PASS" "$uid" "$users_before" > /tmp/restore-user.txt
+          echo "the probe account owns $memberships company row(s); $members_before membership row(s) in the database"
+          printf '%s %s %s %s %s %s\n' "$SIGNIN_EMAIL" "$SIGNIN_PASS" "$uid" "$users_before" "$RESTORE_ORG" "$members_before" > /tmp/restore-user.txt
 
           echo "== backup (database + files)"
           ./backup.sh
@@ -211,7 +224,7 @@ jobs:
           # a fresh volume has no bucket: the door answers 502 until it exists, which
           # is why the download below used to fail after a restore
           docker compose run --rm --no-deps -T files-init
-          read _EMAIL _PASS UID_BEFORE USERS_BEFORE < /tmp/restore-user.txt
+          read _EMAIL _PASS UID_BEFORE USERS_BEFORE RESTORE_ORG MEMBERS_BEFORE < /tmp/restore-user.txt
           EXPECT_USERS="$USERS_BEFORE" ./restore.sh "$dump"
 
           echo "== the file and the transaction are back"
@@ -273,10 +286,14 @@ jobs:
           [ "$uid_after" = "$UID_BEFORE" ] \
             || { echo "the account came back as $uid_after, not $UID_BEFORE" >&2; exit 1; }
           owned=$(docker compose exec -T db psql -U postgres -d "$POSTGRES_DB" -tAc \
-            "select count(*) from ns_members where user_id='$UID_BEFORE'")
-          echo "the restored account still belongs to $owned company row(s)"
+            "select count(*) from ns_members where user_id='$UID_BEFORE' and org_id='$RESTORE_ORG'")
+          echo "the restored account still belongs to $owned company row(s), the one it owned before the backup"
           [ "$owned" -ge 1 ] \
-            || { echo "the account came back with no company: its data did not travel with it" >&2; exit 1; }
+            || { echo "the account came back without the company it owned: its data did not travel with it" >&2; exit 1; }
+          members_after=$(docker compose exec -T db psql -U postgres -d "$POSTGRES_DB" -tAc "select count(*) from ns_members")
+          echo "membership rows: $MEMBERS_BEFORE before the backup, $members_after after the restore"
+          [ "$members_after" -ge "$MEMBERS_BEFORE" ] \
+            || { echo "the restore lost company memberships: $MEMBERS_BEFORE before, $members_after after" >&2; exit 1; }
           echo "RESTORE PROOF OK: file $before, journals $rows_before -> $rows_after, accounts $USERS_BEFORE -> $users_after, sign-in $code"
 
       - name: The screens' screenshots
