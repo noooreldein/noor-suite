@@ -23,7 +23,7 @@ export function seed(): db.DBData {
   // 218 invoices to look at.
   d.workOrders = [
     { id: 'wo_1', number: 'WO-1041', status: 'in_progress', customerId: 'ptn_1',
-      description: 'صيانة لابتوب Dell i7 — شاشة مكسورة', technician: 'م. كريم فؤاد',
+      description: 'صيانة لابتوب Dell i7: شاشة مكسورة', technician: 'م. كريم فؤاد',
       dueDate: addDays(today(), 3),
       parts: [{ productId: 'prd_2', name: 'شاشة Samsung 24 بوصة', qty: 1, price: 4500, cost: 3600 }],
       labor: [{ desc: 'مصنعية تركيب وتجربة', amount: 300 }],
