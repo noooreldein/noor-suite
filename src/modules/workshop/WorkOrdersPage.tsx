@@ -62,7 +62,7 @@ export function WorkOrdersPage() {
       add('journals', { date: today(), note: `أمر تشغيل #${wo.number}`, ref: invId, source: 'sale', lines: jl });
       update('workOrders', wo.id, { status: 'delivered', invoiceId: invId, deliveredAt: new Date().toISOString(), total: t.total, vat: t.vat, subtotal: t.subtotal });
     });
-    done.then(r => { if (r.status === 'applied') toast(`تم التسليم وإصدار الفاتورة #${wo.number} بمبلغ ${money(t.total, CURRENCY)} ✓`); });
+    done.then(r => { if (r.status === 'applied') toast(`تم التسليم وإصدار الفاتورة #${wo.number} بمبلغ ${money(t.total, CURRENCY)} `); });
   };
 
   return (
@@ -90,7 +90,7 @@ export function WorkOrdersPage() {
                 {!isClosed(wo) && <Button size="sm" onClick={() => advance(wo)}>
                   {wo.status === 'ready' ? 'تسليم وإصدار فاتورة' : wo.status === 'new' ? 'بدء العمل' : 'جاهز'}
                 </Button>}
-                {wo.invoiceId && <Button size="sm" variant="outline" onClick={() => toast(`الفاتورة ${wo.invoiceId}`)}>الفاتورة ✓</Button>}
+                {wo.invoiceId && <Button size="sm" variant="outline" onClick={() => toast(`الفاتورة ${wo.invoiceId}`)}>الفاتورة </Button>}
                 {!isClosed(wo) && <Button size="sm" variant="outline" onClick={() => setEditing(wo.id)}>تعديل</Button>}
                 <Button size="sm" variant="danger" onClick={() => setConfirmId(wo.id)}>حذف</Button>
               </div>,
@@ -160,7 +160,7 @@ function WoForm({ id, onClose }: { id: string | null; onClose: () => void }) {
           <input style={{ width: 70 }} type="number" min={1} value={l.qty} onChange={e => setParts(ps => ps.map((x, xi) => xi === i ? { ...x, qty: Number(e.target.value) || 0 } : x))} />
           <input style={{ width: 90 }} type="number" value={l.price} onChange={e => setParts(ps => ps.map((x, xi) => xi === i ? { ...x, price: Number(e.target.value) || 0 } : x))} />
           <span className="mono" style={{ width: 90, textAlign: 'end' }}>{num(l.qty * l.price)}</span>
-          <Button size="sm" variant="danger" onClick={() => setParts(ps => ps.filter((_, xi) => xi !== i))}>✕</Button>
+          <Button size="sm" variant="danger" onClick={() => setParts(ps => ps.filter((_, xi) => xi !== i))}>حذف</Button>
         </div>
       ))}
       <Button size="sm" variant="outline" className="mt" onClick={addPart}>+ قطعة</Button>
@@ -170,7 +170,7 @@ function WoForm({ id, onClose }: { id: string | null; onClose: () => void }) {
         <div key={i} className="row" style={{ marginTop: 6 }}>
           <input style={{ flex: 2 }} value={l.desc} onChange={e => setLabor(ls => ls.map((x, xi) => xi === i ? { ...x, desc: e.target.value } : x))} placeholder="وصف العمل" />
           <input style={{ width: 110 }} type="number" value={l.amount} onChange={e => setLabor(ls => ls.map((x, xi) => xi === i ? { ...x, amount: Number(e.target.value) || 0 } : x))} />
-          <Button size="sm" variant="danger" onClick={() => setLabor(ls => ls.filter((_, xi) => xi !== i))}>✕</Button>
+          <Button size="sm" variant="danger" onClick={() => setLabor(ls => ls.filter((_, xi) => xi !== i))}>حذف</Button>
         </div>
       ))}
       <Button size="sm" variant="outline" className="mt" onClick={() => setLabor(ls => [...ls, { desc: '', amount: 0 }])}>+ أجرة</Button>
@@ -192,7 +192,7 @@ function WoForm({ id, onClose }: { id: string | null; onClose: () => void }) {
           };
           if (id) update('workOrders', id, payload);
           else add('workOrders', { ...payload, number: `WO-${Date.now().toString(36).slice(-4).toUpperCase()}`, status: 'new' });
-          toast('تم حفظ أمر التشغيل ✓'); onClose();
+          toast('تم حفظ أمر التشغيل'); onClose();
         }}>حفظ</Button>
       </div>
     </Modal>

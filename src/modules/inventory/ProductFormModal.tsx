@@ -27,7 +27,7 @@ export function ProductFormModal({ id, onClose }: { id: string | null; onClose: 
     // the branch the person is working in, so a plain stock figure lands in
     // the right branch's stock row (the function writes both in one transaction)
     id ? update('products', id, { ...payload, __branch: branch }) : add('products', { ...payload, __branch: branch });
-    toast('تم حفظ المنتج ✓');
+    toast('تم حفظ المنتج');
     onClose();
   };
 

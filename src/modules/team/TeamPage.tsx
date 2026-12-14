@@ -47,7 +47,7 @@ export function TeamPage() {
     const orgId = await backend.joinOrg(joinCode);
     if (!orgId) return toast('الكود غير صالح أو منتهي الصلاحية', 'err');
     localStorage.setItem('ns_active_org', orgId);
-    toast('تم انضمامك لمساحة العمل — جاري التحميل ✓');
+    toast('تم انضمامك لمساحة العمل — جاري التحميل');
     setTimeout(() => location.reload(), 600);
   };
 
@@ -55,7 +55,7 @@ export function TeamPage() {
     if (!isOwner) return toast('تغيير الأدوار متاح للمالك فقط', 'err');
     if (await backend.setMemberRole(m.id, role)) {
       setMembers(members.map(x => x.id === m.id ? { ...x, role } : x));
-      toast(`تم تحديث دور العضو إلى ${ROLE_LABEL[role]} ✓`);
+      toast(`تم تحديث دور العضو إلى ${ROLE_LABEL[role]} `);
     } else toast('تعذر تحديث الدور', 'err');
   };
 
@@ -71,12 +71,10 @@ export function TeamPage() {
     return (
       <div className="card"><div className="card-body">
         <h3>الشركة والفريق</h3>
-        <p style={{ color: 'var(--soft)', fontSize: 'var(--t-sm)' }}>
-          تتوفر مساحة العمل والفريق والأدوار في الحساب السحابي (دخول / حساب جديد) — وستُرفع بياناتك المحلية تلقائياً عند أول تسجيل دخول.
+        <p style={{ color: 'var(--soft)', fontSize: 'var(--t-sm)' }}>تتوفر مساحة العمل والفريق والأدوار في الحساب السحابي (دخول / حساب جديد) — وستُرفع بياناتك المحلية تلقائياً عند أول تسجيل دخول.
         </p>
         {data.settings?.companyName && (
-          <p style={{ marginTop: 10 }}>
-            عندك كود دعوة من شركة؟
+          <p style={{ marginTop: 10 }}>عندك كود دعوة من شركة؟
             <div className="row" style={{ marginTop: 8 }}>
               <input style={{ width: 200 }} value={joinCode} placeholder="كود الدعوة" onChange={e => setJoinCode(e.target.value.toUpperCase())} />
               <Button onClick={joinByCode}>انضمام</Button>
@@ -206,7 +204,7 @@ export function TeamPage() {
             <Button onClick={async () => {
               if (!name.trim()) return;
               if (await backend.renameOrg(name.trim())) {
-                toast('تم تحديث اسم الشركة ✓');
+                toast('تم تحديث اسم الشركة');
                 await refresh();
                 setRenaming(null);
               } else toast('تعذر التحديث', 'err');

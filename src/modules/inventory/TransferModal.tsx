@@ -29,7 +29,7 @@ export function TransferModal({ onClose }: { onClose: () => void }) {
     add('stockMoves', { type: 'transfer', productId: product.id, name: product.name, delta: -qty,
       ref: `${branchName(data.branches, from)} ⇄ ${branchName(data.branches, to)}`, from, to });
     });
-    done.then(r => { if (r.status === 'applied') toast(`تم تحويل ${qty} من ${product.name} إلى ${branchName(data.branches, to)} ✓`); });
+    done.then(r => { if (r.status === 'applied') toast(`تم تحويل ${qty} من ${product.name} إلى ${branchName(data.branches, to)} `); });
     onClose();
   };
 

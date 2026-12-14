@@ -53,7 +53,7 @@ export function EmployeeFormModal({ id, onClose }: { id: string | null; onClose:
             const nextHistory = changed ? [...history, { from: effectiveFrom || today(), ...money }] : history;
             update('employees', id, { ...rest, salaryHistory: nextHistory });
           }
-          toast('تم الحفظ ✓'); onClose();
+          toast('تم الحفظ'); onClose();
         }}>حفظ</Button>
       </div>
     </Modal>

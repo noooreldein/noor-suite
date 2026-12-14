@@ -242,10 +242,7 @@ export function AnalysisPage() {
       </div>
 
       {kind === 'local' && (
-        <div className="card" style={{ padding: 12, marginBottom: 12, fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>
-          التشغيل الآن بلا مزوّد نموذج: النتائج تأتي من قالب مطابق للمخطط، لا من تحليل حقيقي. لتفعيل التحليل
-          الحقيقي يُضبط <code>AI_PROVIDER</code> على خدمة <code>ai-api</code> في هذا التنصيب، ثم يُحوَّل
-          الإعداد إلى «مزوّد على الخادم». لا يوجد مفتاح في المتصفح في الحالتين.
+        <div className="card" style={{ padding: 12, marginBottom: 12, fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>التشغيل الآن بلا مزوّد نموذج: النتائج تأتي من قالب مطابق للمخطط، لا من تحليل حقيقي. لتفعيل التحليل الحقيقي يُضبط <code>AI_PROVIDER</code>على خدمة <code>ai-api</code>في هذا التنصيب، ثم يُحوَّل الإعداد إلى «مزوّد على الخادم». لا يوجد مفتاح في المتصفح في الحالتين.
         </div>
       )}
 
@@ -289,8 +286,7 @@ export function AnalysisPage() {
           <div className="toolbar" style={{ marginBottom: 8 }}>
             <div>
               <h3 style={{ margin: 0 }}>{blueprint.title}</h3>
-              <div style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>
-                النسخة {blueprint.version} · الثقة {blueprint.confidence} ·
+              <div style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>النسخة {blueprint.version} · الثقة {blueprint.confidence} ·
               </div>
             </div>
             <div className="grow" />
@@ -357,8 +353,7 @@ export function AnalysisPage() {
               <Button variant="danger" onClick={() => decide('reject')}>رفض</Button>
             </div>
           ) : (
-            <div style={{ marginTop: 10, fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>
-              الاعتماد أو الرفض للمالك أو المدير.
+            <div style={{ marginTop: 10, fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>الاعتماد أو الرفض للمالك أو المدير.
             </div>
           )}
         </div>

@@ -68,7 +68,7 @@ export function PayrollPanel() {
     run.lines.filter(l => l.advance > 0).forEach(l => {
       advanceSettlement(openAdvances, l.employeeId, l.advance).forEach(s => update('advances', s.id, { remaining: s.remaining }));
     });
-    toast(`تم تشغيل مرتب ${month} — الصافي ${money(run.total, CURRENCY)} ✓`);
+    toast(`تم تشغيل مرتب ${month} — الصافي ${money(run.total, CURRENCY)} `);
   };
 
   /** Undo a posted month: a mirror-image entry puts the money back, the run is
@@ -93,7 +93,7 @@ export function PayrollPanel() {
       if (open) update('advances', open.id, { remaining: Number(open.remaining) + Number(l.advance) });
     });
     setCancelId(null);
-    toast(`تم إلغاء مرتب ${r.month} — القيد العكسي اتسجل ✓`);
+    toast(`تم إلغاء مرتب ${r.month} — القيد العكسي اتسجل`);
   };
 
   if (!allowed) {
@@ -118,9 +118,8 @@ export function PayrollPanel() {
                 <option value="2101">استحقاق (يتسجل كمستحق على الشركة)</option>
               </select>
             </div>
-            <Button onClick={doRun} disabled={!!existing}>{existing ? 'تم تشغيل الشهر ✓' : 'تشغيل المرتب'}</Button>
-            <div className="muted" style={{ fontSize: 'var(--t-xs)' }}>
-              الصافي {money(run.total, CURRENCY)} {cur} — منها سلف {money(run.advances, CURRENCY)} {cur}
+            <Button onClick={doRun} disabled={!!existing}>{existing ? 'تم تشغيل الشهر ' : 'تشغيل المرتب'}</Button>
+            <div className="muted" style={{ fontSize: 'var(--t-xs)' }}>الصافي {money(run.total, CURRENCY)} {cur} — منها سلف {money(run.advances, CURRENCY)} {cur}
             </div>
           </div>
           <Table cols={['الموظف', 'الأساسي', 'بدلات', 'خصم', 'سلفة', 'بدون راتب', 'الصافي', '']} rows={run.lines} empty="لا موظفين"
@@ -144,7 +143,7 @@ export function PayrollPanel() {
             render={(r: any) => [
               <b key="m" className="mono">{r.month}</b>,
               <span key="t" className="mono">{money(r.total, CURRENCY)}</span>,
-              r.cancelledAt ? <Badge key="s" tone="red">ملغي</Badge> : <Badge key="s" tone="green">مصروف ✓</Badge>,
+              r.cancelledAt ? <Badge key="s" tone="red">ملغي</Badge> : <Badge key="s" tone="green">مصروف </Badge>,
               r.cancelledAt
                 ? <span key="x" className="muted" style={{ fontSize: 'var(--t-xs)' }}>اتلغى — الشهر متاح للتشغيل تاني</span>
                 : <Button key="x" size="sm" variant="danger" onClick={() => setCancelId(r.id)}>إلغاء الشهر</Button>,
@@ -162,7 +161,7 @@ export function PayrollPanel() {
               <span key="m" className="mono">{money(a.amount, CURRENCY)}</span>,
               Number(a.remaining) > 0
                 ? <Badge key="r" tone="amber">متبقي {money(a.remaining, CURRENCY)}</Badge>
-                : <Badge key="r" tone="green">مسددة ✓</Badge>,
+                : <Badge key="r" tone="green">مسددة </Badge>,
               <span key="x" />,
             ]} />
         </div>
@@ -180,13 +179,13 @@ export function PayrollPanel() {
                 <span key="f" className="mono">{l.from}</span>,
                 <span key="t" className="mono">{l.to}</span>,
                 <span key="d" className="mono">{l.days}</span>,
-                l.status === 'approved' ? <Badge key="s" tone="green">معتمدة ✓</Badge>
+                l.status === 'approved' ? <Badge key="s" tone="green">معتمدة </Badge>
                   : l.status === 'rejected' ? <Badge key="s" tone="red">مرفوضة</Badge>
                   : <Badge key="s" tone="amber">بانتظار الموافقة</Badge>,
                 <span key="b" className="mono">{emp ? leaveBalance(emp, data.leaves) : '—'}</span>,
                 l.status === 'pending'
                   ? <div key="a" className="row">
-                      <Button size="sm" onClick={() => { update('leaves', l.id, { status: 'approved', approvedAt: new Date().toISOString() }); toast('تم اعتماد الإجازة ✓'); }}>موافقة</Button>
+                      <Button size="sm" onClick={() => { update('leaves', l.id, { status: 'approved', approvedAt: new Date().toISOString() }); toast('تم اعتماد الإجازة'); }}>موافقة</Button>
                       <Button size="sm" variant="danger" onClick={() => update('leaves', l.id, { status: 'rejected' })}>رفض</Button>
                     </div>
                   : <span key="a" />,
@@ -224,7 +223,7 @@ export function PayrollPanel() {
               add('journals', { date: today(), note: 'سلفة موظف', source: 'manual', lines: [
                 { code: '1105', debit: advForm.amount, credit: 0 }, { code: payFrom, debit: 0, credit: advForm.amount },
               ] });
-              toast('تم تسجيل السلفة ✓'); setAdvForm(null);
+              toast('تم تسجيل السلفة'); setAdvForm(null);
             }}>حفظ</Button>
           </div>
         </Modal>
@@ -251,7 +250,7 @@ export function PayrollPanel() {
               const days = daysBetween(leaveForm.from, leaveForm.to);
               if (!days) return toast('تاريخ غير صحيح', 'err');
               add('leaves', { ...leaveForm, days, status: 'pending', requestedAt: new Date().toISOString() });
-              toast('تم إرسال الطلب للموافقة ✓'); setLeaveForm(null);
+              toast('تم إرسال الطلب للموافقة'); setLeaveForm(null);
             }}>إرسال</Button>
           </div>
         </Modal>

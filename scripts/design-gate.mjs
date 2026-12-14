@@ -38,8 +38,13 @@ const HEX_ALLOWED = [{ file: 'src/lib/etax/qr.ts', why: 'the white behind a QR c
 
 const RADIUS = /^(var\(--r-(1|2|3|pill)\)|50%|0)$/;
 const SHADOW = /^(var\(--shadow-(float|pin)\)|none)$/;
-const FONT = /^var\(--t-(xs|sm|md|lg|xl|2xl|3xl)\)$/;
+// --t-ar is the Arabic step: the same role one pixel larger, so it is part of the scale.
+const FONT = /^var\(--t-(ar|xs|sm|md|lg|xl|2xl|3xl)\)$/;
 const HEX = /#[0-9a-fA-F]{3,8}\b/;
+/* Symbols and emoji used as icons: they render as a different picture on every platform
+   and read as decoration rather than as part of the product. One icon set is the rule, and
+   until one is wired in, a word is better than a glyph. */
+const EMOJI = /[\u{1F000}-\u{1FAFF}\u2600-\u27BF\u2B06\u2B07\uFE0F]/u;
 
 const files = [];
 const walk = (dir) => {
@@ -111,6 +116,8 @@ for (const file of files) {
       if (!allowed) fail(file, line, 'a gradient that is not the shimmer', text.trim().slice(0, 60));
     }
     if (/letter-spacing/.test(text)) fail(file, line, 'tracking on Arabic text', text.trim().slice(0, 60));
+    const em = text.match(EMOJI);
+    if (em && !text.trim().startsWith('//') && !text.trim().startsWith('*')) fail(file, line, 'a symbol or emoji used as an icon', em[0]);
   });
 }
 
@@ -122,8 +129,10 @@ const theme = readFileSync(join(ROOT, TOKENS), 'utf8');
 // app-only one carries the surfaces. Read all of them, or this check fails on the file
 // that is right.
 const darkBlocks = [...theme.matchAll(/\[data-theme='dark'\]\s*\{([\s\S]*?)\}/g)].map((m) => m[1]).join('\n');
-if (!darkBlocks) problems.push(`${TOKENS}  no dark block at all`);
-else {
+/* Dark mode is a product decision, not a law: this app deleted it (the toggle wrote a
+   setting nothing applied). The check therefore applies only to an app that has one — a
+   half-declared dark mode, surfaces missing, is still a failure. */
+if (darkBlocks) {
   for (const surface of ['--bg', '--card', '--ink', '--line']) {
     if (!darkBlocks.includes(`${surface}:`)) problems.push(`${TOKENS}  no dark block sets ${surface}, so dark mode has no surface for it`);
   }

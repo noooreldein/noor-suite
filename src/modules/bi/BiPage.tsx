@@ -96,7 +96,7 @@ export function BiPage() {
   const ask = () => {
     const s = q.trim();
     if (!s) return;
-    let a = 'لم أفهم السؤال — جرّب: "أكثر منتج مبيعاً؟" أو "من المتأخر في السداد؟" أو "ما توقعات الشهر القادم؟"';
+    let a = 'لم أفهم السؤال — جرّب: "أكثر منتج مبيعاً؟"أو "من المتأخر في السداد؟"أو "ما توقعات الشهر القادم؟"';
     const has = (...words: string[]) => words.some(w => s.includes(w));
     if (has('مبيعاً', 'مبيعا', 'الأكثر', 'اكتر', 'أكثر', 'مبيعات', 'مبيع')) {
       const top = profitability[0];
@@ -109,7 +109,7 @@ export function BiPage() {
       a = `متوسط مبيعاتك الشهري ${money(monthlyAvg, CURRENCY)} والمشتريات ${money(purchasesMonthly, CURRENCY)} — الفرق المتوقع ${netFlow >= 0 ? '+' : ''}${money(netFlow, CURRENCY)} شهرياً، إضافة إلى مستحقات قيمتها ${money(outstanding, CURRENCY)} إذا تم تحصيلها.`;
     } else if (has('هتخلص', 'مخزون', 'مخازن', 'ينتهي', 'نواقص', 'تنفد', 'نفد', 'ناقص')) {
       a = stockNeeds.length
-        ? `${stockNeeds.length} منتج يحتاج إعادة طلب: ${stockNeeds.slice(0, 3).map(r => `${r.p.name} (${r.p.stock} ${r.p.unit})`).join('، ')}`
+        ? `${stockNeeds.length} منتج يحتاج إعادة طلب: ${stockNeeds.slice(0, 3).map(r => `${r.p.name} (${r.p.stock} ${r.p.unit})`).join('،')}`
         : 'المخزون في حالة جيدة — لا نواقص متوقعة.';
     } else if (has('ربح', 'هامش')) {
       a = profitability.slice(0, 3).map(r => `${r.name}: هامش ${money(r.profit, CURRENCY)}`).join(' — ') || 'لا توجد بيانات هامش بعد.';
@@ -132,7 +132,7 @@ export function BiPage() {
 
       {/* assistant */}
       <div className="card" style={{ marginBottom: 14 }}>
-        <div className="card-head"><h3>🤖 اسأل بياناتك</h3></div>
+        <div className="card-head"><h3> اسأل بياناتك</h3></div>
         <div className="card-body">
           <div className="row" style={{ gap: 8 }}>
             <input style={{ flex: 1 }} value={q} onChange={e => setQ(e.target.value)}
@@ -155,7 +155,7 @@ export function BiPage() {
 
       <div className="grid-2">
         <div className="card" style={{ marginTop: 14 }}>
-          <div className="card-head"><h3>📦 احتياجات المخزون</h3><Badge tone={stockNeeds.length ? 'red' : 'green'}>{stockNeeds.length} صنف</Badge></div>
+          <div className="card-head"><h3> احتياجات المخزون</h3><Badge tone={stockNeeds.length ? 'red' : 'green'}>{stockNeeds.length} صنف</Badge></div>
           <div className="card-body" style={{ display: 'grid', gap: 8 }}>
             {stockNeeds.length ? stockNeeds.map(r => (
               <div key={r.p.id} className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
@@ -166,7 +166,7 @@ export function BiPage() {
                 </Badge>
                 <span style={{ color: 'var(--soft)' }}>مبيعات: {r.monthlySold.toFixed(1)}/شهر</span>
               </div>
-            )) : <span style={{ color: 'var(--soft)' }}>كل المنتجات فوق حد الأمان ✓</span>}
+            )) : <span style={{ color: 'var(--soft)' }}>كل المنتجات فوق حد الأمان </span>}
           </div>
         </div>
 
@@ -179,7 +179,7 @@ export function BiPage() {
                 <span>{money(r.amount, CURRENCY)}</span>
                 <Badge tone={r.oldest > 30 ? 'red' : r.oldest > 14 ? 'amber' : 'gray'}>{r.oldest} يوم ({r.count} فاتورة)</Badge>
               </div>
-            )) : <span style={{ color: 'var(--soft)' }}>لا توجد متأخرات ✓</span>}
+            )) : <span style={{ color: 'var(--soft)' }}>لا توجد متأخرات </span>}
             {marginDrops.length > 0 && (
               <div style={{ marginTop: 8, borderTop: '1px solid var(--line)', paddingTop: 8 }}>
                 <b style={{ color: 'var(--bad)' }}>هبوط هامش ربح:</b>

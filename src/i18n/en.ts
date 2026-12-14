@@ -11,7 +11,7 @@ export const en: Dict = {
   search: 'Search...',
   confirm: 'Confirm',
   confirm_delete: 'Are you sure you want to delete?',
-  saved: 'Saved ✓',
+  saved: 'Saved ',
   deleted: 'Deleted',
   empty: 'No data yet',
   today: 'Today',

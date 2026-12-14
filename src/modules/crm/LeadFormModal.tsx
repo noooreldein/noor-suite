@@ -36,7 +36,7 @@ export function LeadFormModal({ id, onClose }: { id: string | null; onClose: () 
           if (!form.name.trim()) return toast('الاسم مطلوب', 'err');
           const payload = { ...form, nextFollowUp: form.nextFollowUp || undefined };
           id ? update('leads', id, payload) : add('leads', payload);
-          toast('تم الحفظ ✓'); onClose();
+          toast('تم الحفظ'); onClose();
         }}>حفظ</Button>
       </div>
     </Modal>

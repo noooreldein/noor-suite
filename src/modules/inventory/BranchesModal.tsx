@@ -24,14 +24,14 @@ export function BranchesModal({ onClose }: { onClose: () => void }) {
     if (!gate.ok) return toast(gate.message!, 'err');
     add('branches', { name: n, createdAt: new Date().toISOString() });
     setName('');
-    toast('تم إضافة الفرع ✓');
+    toast('تم إضافة الفرع');
   };
 
   const saveRename = () => {
     if (!editing || !ren.trim()) return setEditing(null);
     update('branches', editing, { name: ren.trim() });
     setEditing(null);
-    toast('تم تحديث الاسم ✓');
+    toast('تم تحديث الاسم');
   };
 
   const del = (id: string) => {
@@ -83,8 +83,7 @@ export function BranchesModal({ onClose }: { onClose: () => void }) {
           </div>
         ))}
       </div>
-      <p style={{ marginTop: 12, fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>
-        الفرع الحالي هو مكان العمل الافتراضي للبيع والاستلام والتسويات — بدّله من الشريط العلوي أو من هنا.
+      <p style={{ marginTop: 12, fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>الفرع الحالي هو مكان العمل الافتراضي للبيع والاستلام والتسويات — بدّله من الشريط العلوي أو من هنا.
       </p>
     </Modal>
   );

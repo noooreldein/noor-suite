@@ -53,10 +53,10 @@ export function InventoryPage() {
 
       <div className="toolbar">
         <SearchBox value={q} onChange={setQ} placeholder="بحث بالاسم / الكود / التصنيف..." />
-        <button className={`chip ${lowOnly ? 'on' : ''}`} onClick={() => setLowOnly(v => !v)}>⚠ تحت حد الطلب</button>
+        <button className={`chip ${lowOnly ? 'on' : ''}`} onClick={() => setLowOnly(v => !v)}>تحت حد الطلب</button>
         <Button variant="outline" onClick={() => download(`inventory-${today()}.csv`, toCSV(data.products))}>تصدير CSV</Button>
         <Button variant="outline" onClick={() => setShowMoves(true)}>سجل حركة المخزون</Button>
-        <Button variant="outline" onClick={() => setShowBranches(true)}>🏪 الفروع</Button>
+        <Button variant="outline" onClick={() => setShowBranches(true)}>الفروع</Button>
         <Button variant="outline" onClick={() => setTransfer(true)}>⇄ تحويل بين الفروع</Button>
         <Button onClick={() => setEditing('new')}>+ منتج جديد</Button>
       </div>

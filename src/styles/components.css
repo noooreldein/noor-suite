@@ -273,3 +273,7 @@ label.field { font-size: var(--t-xs); font-weight: 600; color: var(--soft); disp
 @media (max-width: 560px) {
   .expiry-actions { flex-basis: 100%; justify-content: flex-start; }
 }
+
+/* A module outside the plan says so in a word. It used to be a padlock emoji, which renders
+   as a different picture on every platform and reads as decoration rather than a limit. */
+.side-locked { margin-inline-start: auto; font-size: var(--t-xs); opacity: .7; }

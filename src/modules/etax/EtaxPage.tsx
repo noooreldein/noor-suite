@@ -81,7 +81,7 @@ export function EtaxPage() {
     const record = transition(draft, 'issued', { note: `أُصدرت بالرقم ${serial}`, at: issuedAt });
     update('invoices', invoiceId, { etax: record });
     setIssueFor(null);
-    toast(`الفاتورة ${serial} اتقفلت واتسجلت — مش هتتعدل بعد كده ✓`);
+    toast(`الفاتورة ${serial} اتقفلت واتسجلت — مش هتتعدل بعد كده`);
   };
 
   const advance = (invoiceId: string, to: 'queued' | 'sent' | 'accepted') => {
@@ -137,7 +137,7 @@ export function EtaxPage() {
 
   const check = async (record: EtaxRecord) => {
     const ok = await verifyIntegrity(record);
-    toast(ok ? 'البصمة مطابقة — المستند ما اتغيرش بعد الإصدار ✓' : 'تحذير: المستند اتغير بعد الإصدار!', ok ? 'ok' : 'err');
+    toast(ok ? 'البصمة مطابقة — المستند ما اتغيرش بعد الإصدار ' : 'تحذير: المستند اتغير بعد الإصدار!', ok ? 'ok' : 'err');
   };
 
   return (
@@ -145,8 +145,7 @@ export function EtaxPage() {
       <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 12 }}>
         <div>
           <h2 style={{ margin: 0 }}>الفاتورة الإلكترونية</h2>
-          <div className="muted" style={{ fontSize: 'var(--t-xs)' }}>
-            منظومة مصلحة الضرائب المصرية · {ENVIRONMENTS[cfg.environment].label} · الترقيم التسلسلي شغال، والإرسال مقفول
+          <div className="muted" style={{ fontSize: 'var(--t-xs)' }}>منظومة مصلحة الضرائب المصرية · {ENVIRONMENTS[cfg.environment].label} · الترقيم التسلسلي شغال، والإرسال مقفول
           </div>
         </div>
         <Badge tone={ready === checklist.length ? 'green' : 'amber'}>{ready}/{checklist.length} خطوة تجهيز</Badge>
@@ -162,7 +161,7 @@ export function EtaxPage() {
           <div className="card" style={{ padding: 12, marginBottom: 12, display: 'flex', gap: 18, flexWrap: 'wrap' }}>
             <div><div className="muted" style={{ fontSize: 'var(--t-xs)' }}>الرقم التسلسلي القادم</div><div className="mono" style={{ fontWeight: 700 }}>{nextSerial}</div></div>
             <div><div className="muted" style={{ fontSize: 'var(--t-xs)' }}>آخر بصمة في السلسلة</div><div className="mono" style={{ fontSize: 'var(--t-xs)' }}>{lastHash ? `${lastHash.slice(0, 18)}…` : '— أول فاتورة'}</div></div>
-            <div><div className="muted" style={{ fontSize: 'var(--t-xs)' }}>الإرسال للمصلحة</div><div style={{ fontWeight: 700, color: 'var(--warn-ink)' }}>مقفول 🔒</div></div>
+            <div><div className="muted" style={{ fontSize: 'var(--t-xs)' }}>الإرسال للمصلحة</div><div style={{ fontWeight: 700, color: 'var(--warn-ink)' }}>مقفول </div></div>
           </div>
 
           <Table
@@ -186,7 +185,7 @@ export function EtaxPage() {
                   {rec && <Button size="sm" variant="outline" onClick={() => pdfRecord(rec)}>PDF</Button>}
                   {rec && <Button size="sm" variant="outline" onClick={() => check(rec)}>تحقق</Button>}
                   {rec && rec.status === 'issued' && <Button size="sm" variant="outline" onClick={() => advance(inv.id, 'queued')}>للإرسال</Button>}
-                  {rec && rec.status === 'queued' && <Button size="sm" variant="outline" onClick={() => advance(inv.id, 'sent')}>إرسال 🔒</Button>}
+                  {rec && rec.status === 'queued' && <Button size="sm" variant="outline" onClick={() => advance(inv.id, 'sent')}>إرسال </Button>}
                   {rec && (rec.status === 'issued' || rec.status === 'queued') && (
                     <Button size="sm" variant="outline" onClick={() => cancel(inv.id, 'إلغاء يدوي قبل الإرسال')}>إلغاء</Button>
                   )}
@@ -270,13 +269,11 @@ function SetupTab({ cfg, patchCfg, checklist, onIssuer }: {
           ))}
         </div>
         <div className="card" style={{ padding: 10, background: 'var(--warn-fill)', border: '1px solid var(--warn)' }}>
-          <div style={{ fontWeight: 700, fontSize: 'var(--t-xs)' }}>🔒 الإرسال الحقيقي مقفول</div>
-          <div className="muted" style={{ fontSize: 'var(--t-xs)' }}>
-            المفتاح بيدور لما يبقى في شهادة ختم إلكتروني (E-Seal) ونظام ERP متسجل على المنظومة.
+          <div style={{ fontWeight: 700, fontSize: 'var(--t-xs)' }}>الإرسال الحقيقي مقفول</div>
+          <div className="muted" style={{ fontSize: 'var(--t-xs)' }}>المفتاح بيدور لما يبقى في شهادة ختم إلكتروني (E-Seal) ونظام ERP متسجل على المنظومة.
           </div>
           <label className="row" style={{ gap: 6, marginTop: 6, fontSize: 'var(--t-xs)' }}>
-            <input type="checkbox" checked={cfg.liveSubmissionEnabled} disabled onChange={() => {}} />
-            تفعيل التقديم للمصلحة (معطّل لحد ما التسجيل يخلص)
+            <input type="checkbox" checked={cfg.liveSubmissionEnabled} disabled onChange={() => {}} />تفعيل التقديم للمصلحة (معطّل لحد ما التسجيل يخلص)
           </label>
         </div>
       </div>
@@ -298,8 +295,7 @@ function SetupTab({ cfg, patchCfg, checklist, onIssuer }: {
             </span>
           </label>
         ))}
-        <div className="muted" style={{ fontSize: 'var(--t-xs)', marginTop: 8 }}>
-          عناوين المنظومة: {ENVIRONMENTS[cfg.environment].api} · الهوية {ENVIRONMENTS[cfg.environment].identity}
+        <div className="muted" style={{ fontSize: 'var(--t-xs)', marginTop: 8 }}>عناوين المنظومة: {ENVIRONMENTS[cfg.environment].api} · الهوية {ENVIRONMENTS[cfg.environment].identity}
         </div>
       </div>
     </div>
@@ -376,16 +372,14 @@ function IssueModal({ invoice, partners, products, serial, onClose, onIssue }: {
         </tbody>
       </table>
 
-      <div className="muted" style={{ fontSize: 'var(--t-xs)', marginTop: 6 }}>
-        كود الصنف لازم يكون كود EGS مسجل على المنظومة أو باركود GS1 — الـSKU هنا مجرد بداية تتعدل.
+      <div className="muted" style={{ fontSize: 'var(--t-xs)', marginTop: 6 }}>كود الصنف لازم يكون كود EGS مسجل على المنظومة أو باركود GS1 — الـSKU هنا مجرد بداية تتعدل.
       </div>
 
       <div className="row" style={{ justifyContent: 'space-between', marginTop: 12 }}>
         <div className="muted" style={{ fontSize: 'var(--t-xs)' }}>الإجمالي بعد الضريبة: <b className="mono">{money(total, CURRENCY)}</b></div>
         <div className="row" style={{ gap: 8 }}>
           <Button variant="outline" onClick={onClose}>إلغاء</Button>
-          <Button onClick={() => onIssue(invoice.id, { type: receiverType, id: receiverId, name: receiverName }, lines)}>
-            إصدار وقفل الفاتورة
+          <Button onClick={() => onIssue(invoice.id, { type: receiverType, id: receiverId, name: receiverName }, lines)}>إصدار وقفل الفاتورة
           </Button>
         </div>
       </div>
@@ -412,8 +406,7 @@ function DetailModal({ record, onClose }: { record: EtaxRecord; onClose: () => v
             ))}
           </ol>
           {record.rejection && (
-            <div className="card" style={{ padding: 8, background: 'var(--bad-fill)', border: '1px solid var(--bad)', fontSize: 'var(--t-xs)' }}>
-              رفض المصلحة: <b>{record.rejection.code}</b> — {record.rejection.message}
+            <div className="card" style={{ padding: 8, background: 'var(--bad-fill)', border: '1px solid var(--bad)', fontSize: 'var(--t-xs)' }}>رفض المصلحة: <b>{record.rejection.code}</b> — {record.rejection.message}
             </div>
           )}
         </div>

@@ -59,13 +59,11 @@ export function Client360Modal({ id, onClose }: { id: string; onClose: () => voi
         <a className="btn btn-sm" target="_blank" rel="noreferrer"
           href={wa(p.type === 'customer'
             ? `مرحباً ${p.name}، معاك ${data.settings?.companyName ?? ''} — بنحب نتابع معاك، في حاجة تقدر نساعدك فيها؟`
-            : `مرحباً ${p.name}، معاك ${data.settings?.companyName ?? ''} — بخصوص التوريدات، عندنا استفسار.`)}>
-          متابعة واتساب
+            : `مرحباً ${p.name}، معاك ${data.settings?.companyName ?? ''} — بخصوص التوريدات، عندنا استفسار.`)}>متابعة واتساب
         </a>
         {outstanding > 0 && (
           <a className="btn btn-sm btn-outline" target="_blank" rel="noreferrer"
-            href={wa(`مرحباً ${p.name}، نود تذكيركم بوجود فاتورة مستحقة بقيمة ${money(outstanding, CURRENCY)} ${data.settings?.currency ?? ''} بتاريخ ${lastUnpaidDate}. شكراً لتعاونكم.`)}>
-            تذكير بمستحقات
+            href={wa(`مرحباً ${p.name}، نود تذكيركم بوجود فاتورة مستحقة بقيمة ${money(outstanding, CURRENCY)} ${data.settings?.currency ?? ''} بتاريخ ${lastUnpaidDate}. شكراً لتعاونكم.`)}>تذكير بمستحقات
           </a>
         )}
       </div>

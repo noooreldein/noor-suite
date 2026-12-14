@@ -97,7 +97,7 @@ export function CartPanel({ cart, setQty, setUnit, clear, shiftOpen, shiftId }: 
     });
     setCheckout(false);
     clear();
-    done.then(r => { if (r.status === 'applied') toast(status === 'paid' ? 'تم إتمام البيع ✓' : status === 'partial' ? 'تم البيع — دفعة جزئية مسجلة ✓' : 'تم البيع آجل — مسجل على العميل ✓'); });
+    done.then(r => { if (r.status === 'applied') toast(status === 'paid' ? 'تم إتمام البيع ' : status === 'partial' ? 'تم البيع — دفعة جزئية مسجلة ' : 'تم البيع آجل — مسجل على العميل'); });
     printHTML('إيصال بيع', `
       <h1>${data.settings.companyName}</h1><div class="muted">إيصال نقطة بيع</div>
       <table><tbody>${items.map(i => `<tr><td>${i.name} ×${i.qty} ${i.unit ?? ''}</td><td>${num(i.qty * i.price)}</td></tr>`).join('')}</tbody></table>
@@ -105,7 +105,7 @@ export function CartPanel({ cart, setQty, setUnit, clear, shiftOpen, shiftId }: 
       <div class="tot"><span>طريقة الدفع</span><span>${METHODS.find(m => m.key === method)?.label}</span></div>
       ${method !== 'credit' ? `<div class="tot"><span>المحصل</span><span>${money(Math.min(paidNow, net), CURRENCY)}</span></div>
       ${change > 0 ? `<div class="tot"><span>الباقي للعميل</span><span>${money(change, CURRENCY)}</span></div>` : ''}` : ''}
-      <p class="muted">شكراً لزيارتكم 🙏</p>`);
+      <p class="muted">شكراً لزيارتكم </p>`);
   };
 
   return (
@@ -126,14 +126,14 @@ export function CartPanel({ cart, setQty, setUnit, clear, shiftOpen, shiftId }: 
             <input type="number" style={{ width: 62 }} value={l.qty} min={1} max={l.max}
               onChange={e => setQty(l.pid, Math.min(Number(e.target.value) || 0, l.max))} />
             <span className="mono" style={{ width: 70, textAlign: 'end', fontSize: 'var(--t-xs)' }}>{num(l.qty * l.price)}</span>
-            <button className="btn btn-sm btn-danger" onClick={() => setQty(l.pid, 0)}>✕</button>
+            <button className="btn btn-sm btn-danger" onClick={() => setQty(l.pid, 0)}>حذف</button>
           </div>
         ))}
         {lines.length > 0 && <>
           <div className="row" style={{ justifyContent: 'space-between', fontWeight: 700, borderTop: '1px solid var(--line)', paddingTop: 12, marginTop: 6 }}>
             <span>الإجمالي</span><span className="mono">{money(net, CURRENCY)}</span>
           </div>
-          <Button className="mt" style={{ width: '100%', justifyContent: 'center' }} disabled={!shiftOpen} onClick={() => setCheckout(true)}>إتمام البيع ✓</Button>
+          <Button className="mt" style={{ width: '100%', justifyContent: 'center' }} disabled={!shiftOpen} onClick={() => setCheckout(true)}>إتمام البيع </Button>
         </>}
       </div>
       {checkout && (

@@ -20,7 +20,7 @@ export function PartnerFormModal({ id, onClose }: { id: string | null; onClose: 
     if (taxError) return toast(taxError, 'err');
     const clean = { ...form, taxId: normaliseTaxId(rawTax) ?? undefined } as any;
     id ? update('partners', id, clean) : add('partners', clean);
-    toast('تم الحفظ ✓');
+    toast('تم الحفظ');
     onClose();
   };
 

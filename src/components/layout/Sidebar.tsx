@@ -9,12 +9,11 @@ import { moduleAllowed } from '../../lib/license';
 
 interface Props { route: RoutePath; onNavigate: (p: RoutePath) => void; }
 
-const icons: Record<string, string> = {
-  dashboard: '◧', pos: '▣', sales: '▤', purchases: '▦', purchaseOrders: '⧉', inventory: '❋',
-  partners: '☺', crm: '◈', hr: '✚', workshop: '⚒', projects: '◫', accounting: '₪',
-  reports: '▤▤', bi: '⌁', calendar: '▦▦', settings: '⚙', etax: '⌗',
-  quotations: '☺', pipeline: '☺', reminders: '☺', team: '☺', analysis: '✧', services: '❖',
-};
+/* The navigation is words, not glyphs. It carried a private set of geometric symbols —
+   ◧ ▣ ▤ ⧉ ◈ ◫ ⌗ — which were a fifth icon language nobody else used and which rendered as
+   whatever the platform's fallback font had. An icon earns its place when it labels an
+   action at a glance; a nav label already says what it is, and at this width the words are
+   the fastest thing on the screen. */
 
 const groups: { label: string; items: RoutePath[] }[] = [
   { label: 'الرئيسية', items: ['dashboard', 'pos'] },
@@ -49,9 +48,8 @@ export function Sidebar({ route, onNavigate }: Props) {
                 <div className="side-group">{g.label}</div>
                 {items.map(p => (
                   <a key={p} className={`side-link ${route === p ? 'active' : ''}`} onClick={() => onNavigate(p)}>
-                    <span style={{ width: 18, textAlign: 'center' }}>{icons[p] ?? '☺'}</span>
                     {routes.find(r => r.path === p)!.title}
-                    {!moduleAllowed(p) && <span style={{ marginInlineStart: 'auto', fontSize: 'var(--t-xs)', opacity: .65 }}>🔒</span>}
+                    {!moduleAllowed(p) && <span className="side-locked">مقفول</span>}
                   </a>
                 ))}
               </div>
@@ -61,19 +59,19 @@ export function Sidebar({ route, onNavigate }: Props) {
         {org && (
           <div style={{ padding: '6px 10px 10px', borderTop: '1px solid var(--line)', fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>
             <div style={{ fontWeight: 700, color: 'var(--ink)', fontSize: 'var(--t-xs)' }}>{org.name}</div>
-            <div>{ROLE_LABEL[role as Role]} {role === 'owner' ? '👑' : ''}</div>
+            <div>{ROLE_LABEL[role as Role]}</div>
           </div>
         )}
         <div style={{ display: 'flex', gap: 8, padding: '0 6px' }}>
-          <button className="btn btn-sm btn-outline grow" onClick={() => setSettings({ theme: settings.theme === 'dark' ? 'light' : 'dark' })}>
-            {settings.theme === 'dark' ? '☀' : '☾'} {t('dark_mode')}
-          </button>
+          {/* The dark-mode toggle is gone rather than shipped half-designed: it wrote a
+              setting nothing ever applied, so it changed nothing on screen. A control that
+              does nothing is worse than an absent one. */}
           <button className="btn btn-sm btn-outline" onClick={() => setSettings({ lang: settings.lang === 'ar' ? 'en' : 'ar' })}>
             {t('language')}
           </button>
         </div>
       </aside>
-      <button className="burger" style={{ position: 'fixed', bottom: 18, insetInlineEnd: 18, zIndex: 60, background: 'var(--primary)', color: 'var(--primary-ink)', border: 'none', borderRadius: 'var(--r-pill)', width: 44, height: 44, fontSize: 'var(--t-lg)' }} onClick={() => setOpen(o => !o)}>☰</button>
+      <button className="burger" style={{ position: 'fixed', bottom: 18, insetInlineEnd: 18, zIndex: 60, background: 'var(--primary)', color: 'var(--primary-ink)', border: 'none', borderRadius: 'var(--r-pill)', width: 44, height: 44, fontSize: 'var(--t-lg)' }} onClick={() => setOpen(o => !o)}></button>
     </>
   );
 }

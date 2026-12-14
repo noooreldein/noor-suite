@@ -85,7 +85,7 @@ export function DashboardPage() {
 
   if (isEmpty) return (
     <div className="card empty-state">
-      <div className="es-icon">🗂️</div>
+      <div className="es-icon"></div>
       <h3>نظامك جاهز — ابدأ أول خطوة</h3>
       <p>أضف منتجاتك وعملاءك وأصدر أول فاتورة — تُنشأ جميع التقارير تلقائياً من بياناتك الفعلية.</p>
       <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
@@ -144,8 +144,7 @@ export function DashboardPage() {
               </div>
             ))}
             {figs && Number(figs.overdue_count) > overdue.length && (
-              <div className="muted" style={{ fontSize: 'var(--t-xs)', marginTop: 10 }}>
-                تُعرض أقدم {num(overdue.length)} فاتورة من {num(Number(figs.overdue_count))} — القائمة الكاملة في فواتير المبيعات
+              <div className="muted" style={{ fontSize: 'var(--t-xs)', marginTop: 10 }}>تُعرض أقدم {num(overdue.length)} فاتورة من {num(Number(figs.overdue_count))} — القائمة الكاملة في فواتير المبيعات
               </div>
             )}
             <button className="btn" style={{ marginTop: 12, border: '1px solid var(--bad)' }} onClick={() => navigate('sales')}>مراجعة فواتير المبيعات</button>
@@ -161,7 +160,7 @@ export function DashboardPage() {
               <div key={p.id} className="row" style={{ justifyContent: 'space-between', padding: '9px 0', borderBottom: '1px solid var(--line)' }}>
                 <span>{p.name}</span><Badge tone="red">{p.stock} متبقي</Badge>
               </div>
-            )) : <div className="empty">المخزون سليم ✓</div>}
+            )) : <div className="empty">المخزون سليم </div>}
           </div>
         </div>
         <div className="card">

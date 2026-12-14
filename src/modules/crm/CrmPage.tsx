@@ -17,7 +17,7 @@ const STAGES: { key: Lead['stage']; label: string; tone: 'gray' | 'blue' | 'ambe
   { key: 'new', label: 'جديد', tone: 'gray' },
   { key: 'contacted', label: 'تم التواصل', tone: 'blue' },
   { key: 'proposal', label: 'عرض سعر', tone: 'amber' },
-  { key: 'won', label: 'مغلقة ✓', tone: 'green' },
+  { key: 'won', label: 'مغلقة', tone: 'green' },
   { key: 'lost', label: 'خسارة', tone: 'red' },
 ];
 
@@ -62,10 +62,9 @@ export function CrmPage() {
                 <span style={{ color: 'var(--soft)', fontSize: 'var(--t-xs)' }}>{l.company}</span>
                 <div className="grow" />
                 <a className="btn btn-sm" target="_blank" rel="noreferrer"
-                  href={waLink(l.phone, `مرحباً ${l.name}، معكم ${data.settings?.companyName ?? ''} — نتابع معكم فرصة التعاون، هل من مستجدات؟`)}>
-                  واتساب
+                  href={waLink(l.phone, `مرحباً ${l.name}، معكم ${data.settings?.companyName ?? ''} — نتابع معكم فرصة التعاون، هل من مستجدات؟`)}>واتساب
                 </a>
-                <Button size="sm" onClick={() => { update('leads', l.id, { lastContact: today(), nextFollowUp: undefined }); toast('تم تسجيل المتابعة ✓'); }}>تمت المتابعة</Button>
+                <Button size="sm" onClick={() => { update('leads', l.id, { lastContact: today(), nextFollowUp: undefined }); toast('تم تسجيل المتابعة'); }}>تمت المتابعة</Button>
               </div>
             ))}
           </div>
@@ -98,8 +97,8 @@ export function CrmPage() {
                   <div className="row" style={{ gap: 4 }}>
                     <Button size="sm" variant="outline" onClick={() => move(l.id, -1)}>‹</Button>
                     <Button size="sm" variant="outline" onClick={() => move(l.id, 1)}>›</Button>
-                    <Button size="sm" variant="outline" onClick={() => setEditing(l.id)}>✎</Button>
-                    <Button size="sm" variant="danger" onClick={() => setConfirmId(l.id)}>✕</Button>
+                    <Button size="sm" variant="outline" onClick={() => setEditing(l.id)}>تعديل</Button>
+                    <Button size="sm" variant="danger" onClick={() => setConfirmId(l.id)}>حذف</Button>
                   </div>
                 </div>
               ))}

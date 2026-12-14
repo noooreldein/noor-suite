@@ -40,8 +40,7 @@ export function RecordHistory({ recordId, title, onClose }: { recordId: string; 
           <button className="btn btn-outline btn-sm" onClick={onClose}>إغلاق</button>
         </div>
         {shown.length === 0 ? (
-          <p className="muted" style={{ fontSize: 'var(--t-sm)' }}>
-            مفيش حركات مسجّلة على السجل ده لحد الآن. السجل بيتكتب لما يحصل فعل على المستند نفسه — تحصيل، إلغاء، تعديل.
+          <p className="muted" style={{ fontSize: 'var(--t-sm)' }}>مفيش حركات مسجّلة على السجل ده لحد الآن. السجل بيتكتب لما يحصل فعل على المستند نفسه — تحصيل، إلغاء، تعديل.
           </p>
         ) : (
           <div>

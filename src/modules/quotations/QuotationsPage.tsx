@@ -79,7 +79,7 @@ export function QuotationsPage() {
                   {staff && q.status === 'draft' && (
                     <Button size="sm" variant="outline" onClick={() => update('quotations' as any, q.id, { status: 'sent' })}>إرسال</Button>
                   )}
-                  {staff && <Button size="sm" variant="danger" onClick={() => remove('quotations' as any, q.id)}>✕</Button>}
+                  {staff && <Button size="sm" variant="danger" onClick={() => remove('quotations' as any, q.id)}>حذف</Button>}
                 </td>
               </tr>
             ))}

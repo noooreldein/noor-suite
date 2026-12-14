@@ -144,7 +144,7 @@ function Gate() {
               const fresh = await backend.loadAll();
               ingest(backend.mergeLocal(data, fresh ?? remote));
               if (rep.failed > 0) toast(`ترحيل البيانات: نجح ${rep.ok} — فشل ${rep.failed} (سيُعاد تلقائيًا)`, 'err');
-              else toast(`تم ترحيل ${rep.ok} سجل إلى حسابك السحابي ✓`);
+              else toast(`تم ترحيل ${rep.ok} سجل إلى حسابك السحابي`);
             } else {
               ingest(remote);
               // say which collections could not be read; the screen keeps the
@@ -178,8 +178,7 @@ function Shell() {
   return (
     <>
       {loadFailures.length > 0 && (
-        <div className="load-failures" role="status">
-          تعذر تحميل: {loadFailures.join('، ')} — ما تراه من هذه الأقسام هو آخر ما وصل، وليس فارغًا في الحقيقة.
+        <div className="load-failures" role="status">تعذر تحميل: {loadFailures.join('،')} — ما تراه من هذه الأقسام هو آخر ما وصل، وليس فارغًا في الحقيقة.
         </div>
       )}
     <div className="shell">

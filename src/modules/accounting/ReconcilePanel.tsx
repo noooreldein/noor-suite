@@ -75,7 +75,7 @@ export function ReconcilePanel() {
     const key = lineKey(line);
     update('payments', paymentId, { reconciledAt: new Date().toISOString(), reconciledRef: key });
     setWritten((w) => ({ ...w, [key]: paymentId }));
-    toast('تم تسجيل المطابقة ✓');
+    toast('تم تسجيل المطابقة');
   };
 
   const paymentOf = (id?: string) => payments.find((p) => p.id === id);
@@ -94,7 +94,7 @@ export function ReconcilePanel() {
     const done = written[lineKey(line)];
     if (done) {
       const p = paymentOf(done);
-      return { text: `مسجَّل ✓ — ${p ? describe(p) : done}`, tone: 'ok' as const };
+      return { text: `مسجَّل  — ${p ? describe(p) : done}`, tone: 'ok' as const };
     }
     if (outcome.kind === 'matched') {
       const p = paymentOf(outcome.paymentId);
@@ -163,8 +163,7 @@ export function ReconcilePanel() {
       )}
 
       {report && report.results.length === 0 && (
-        <div className="card" style={{ padding: 20, textAlign: 'center', color: 'var(--soft)' }}>
-          الكشف فاضي أو مفيش سطور مقروءة — مفيش حاجة اتطابقت ومفيش حاجة اتسقطت
+        <div className="card" style={{ padding: 20, textAlign: 'center', color: 'var(--soft)' }}>الكشف فاضي أو مفيش سطور مقروءة — مفيش حاجة اتطابقت ومفيش حاجة اتسقطت
         </div>
       )}
     </div>

@@ -118,7 +118,7 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
       `الإجمالي قبل الضريبة: ${money(fig.net, CURRENCY)}`,
       `الضريبة (${st?.vatRate ?? 0}%): ${money(fig.vat, CURRENCY)}`,
       `*الإجمالي: ${money(fig.total, CURRENCY)} ${st?.currency ?? ''}*`,
-      inv.status === 'unpaid' ? '\nالحالة: غير مدفوعة — برجاء السداد' : '\nالحالة: مدفوعة ✓',
+      inv.status === 'unpaid' ? '\nالحالة: غير مدفوعة — برجاء السداد' : '\nالحالة: مدفوعة',
     ].join('\n');
     const url = p?.phone
       ? `https://wa.me/2${String(p.phone).replace(/\D/g, '')}?text=${encodeURIComponent(lines)}`
@@ -137,7 +137,7 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
     const fig = figuresOf(inv, st?.vatRate ?? 0);
     const partner = (data.partners ?? []).find((x: any) => x.id === inv.partnerId);
     printHTML('فاتورة', `
-      <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #4f46e5;padding-bottom:14px">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #0d5a6b;padding-bottom:14px">
         <div>
           <h1 style="margin:0">${st?.companyName ?? ''}</h1>
           ${(() => { const id = st?.etax?.issuer?.id ?? (st as any)?.taxId ?? ''; return id
@@ -145,14 +145,14 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
             : `<div class="muted" style="color:#b45309">الرقم الضريبي: غير مُسجَّل — أضفه من الإعدادات، فاتورة ضريبية بلا رقم ضريبي للبائع مش مستند سليم</div>`; })()}
         </div>
         <div style="text-align:left">
-          <div style="font-size: var(--t-xl);font-weight:800;color:#4f46e5">${kind === 'sale' ? 'فاتورة مبيعات' : 'فاتورة مشتريات'}</div>
+          <div style="font-size: var(--t-xl);font-weight:800;color:#0d5a6b">${kind === 'sale' ? 'فاتورة مبيعات' : 'فاتورة مشتريات'}</div>
           <div class="mono muted" style="font-size: var(--t-xs)">${inv.no ?? 'بدون رقم'}</div>
           <div class="muted">${fmtDate(inv.date)}</div>
         </div>
       </div>
       <table style="margin-top:16px;border:none"><tr>
         <td style="border:none;padding:4px 0"><b>${kind === 'sale' ? 'العميل' : 'المورد'}:</b> ${partnerName(data, inv.partnerId)}${partner ? `<div class="muted">${[partner.taxId ? `الرقم الضريبي: ${partner.taxId}` : 'الرقم الضريبي: غير مُسجَّل', partner.address ?? ''].filter(Boolean).join(' — ')}</div>` : ''}</td>
-        <td style="border:none;padding:4px 0;text-align:left"><b>الحالة:</b> <span style="color:${inv.status === 'paid' ? '#059669' : '#dc2626'};font-weight:700">${inv.status === 'paid' ? 'مدفوعة ✓' : 'غير مدفوعة'}</span></td>
+        <td style="border:none;padding:4px 0;text-align:left"><b>الحالة:</b> <span style="color:${inv.status === 'paid' ? '#059669' : '#dc2626'};font-weight:700">${inv.status === 'paid' ? 'مدفوعة ' : 'غير مدفوعة'}</span></td>
       </tr></table>
       <table><thead><tr><th>م</th><th>الصنف</th><th>الكمية</th><th>سعر الوحدة (شامل الضريبة)</th><th>الإجمالي (شامل الضريبة)</th></tr></thead>
       <tbody>${inv.items.map((it: any, i: number) => `<tr><td>${i + 1}</td><td>${it.name}</td><td>${it.qty}</td><td>${money(it.price, CURRENCY)}</td><td>${money(it.qty * it.price, CURRENCY)}</td></tr>`).join('')}</tbody></table>
@@ -160,7 +160,7 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
         <table style="width:280px;border:none">
           <tr><td style="border:none;padding:4px 0">الإجمالي قبل الضريبة (${st?.currency ?? ''})</td><td style="border:none;padding:4px 0;text-align:left" class="mono">${money(fig.net, CURRENCY)}</td></tr>
           <tr><td style="border:none;padding:4px 0">ضريبة (${st?.vatRate ?? 0}%) (${st?.currency ?? ''})</td><td style="border:none;padding:4px 0;text-align:left" class="mono">${money(fig.vat, CURRENCY)}</td></tr>
-          <tr style="font-weight:800;font-size: var(--t-md)"><td style="border:none;border-top:2px solid #4f46e5;padding:8px 0;color:#4f46e5">${inv.status === 'paid' ? 'الإجمالي' : 'الإجمالي المستحق'} (${st?.currency ?? ''})</td><td style="border:none;border-top:2px solid #4f46e5;padding:8px 0;text-align:left" class="mono">${money(fig.total, CURRENCY)}</td></tr>
+          <tr style="font-weight:800;font-size: var(--t-md)"><td style="border:none;border-top:2px solid #0d5a6b;padding:8px 0;color:#0d5a6b">${inv.status === 'paid' ? 'الإجمالي' : 'الإجمالي المستحق'} (${st?.currency ?? ''})</td><td style="border:none;border-top:2px solid #0d5a6b;padding:8px 0;text-align:left" class="mono">${money(fig.total, CURRENCY)}</td></tr>
         </table>
       </div>
       <div style="display:flex;justify-content:space-between;margin-top:48px">
@@ -207,8 +207,7 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
       {queued.length > 0 && (
         <div className="card" style={{ padding: 12, marginBottom: 12, border: '1px solid var(--warn)', background: 'var(--warn-fill)' }}>
           <b style={{ fontSize: 'var(--t-sm)', color: 'var(--warn-ink)' }}>{queued.length} تحصيل لم يصل للخادم</b>
-          <div style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)', marginTop: 2 }}>
-            محفوظ بنفس رقم التحصيل، فلما يتعاد مش هيتحسب مرتين. اللي فشل {MAX_ATTEMPTS} مرات بيتقفل ويفضل هنا بسببه لحد ما حد يراجعه.
+          <div style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)', marginTop: 2 }}>محفوظ بنفس رقم التحصيل، فلما يتعاد مش هيتحسب مرتين. اللي فشل {MAX_ATTEMPTS} مرات بيتقفل ويفضل هنا بسببه لحد ما حد يراجعه.
           </div>
           {queued.map(q => {
             const pay = q.doc?.payment ?? {};
@@ -216,7 +215,7 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
             return (
               <div key={q.id} className="row" style={{ justifyContent: 'space-between', fontSize: 'var(--t-xs)', marginTop: 4 }}>
                 <span>
-                  <b>{money(pay.amount ?? 0, CURRENCY)}</b> على فاتورة{' '}
+                  <b>{money(pay.amount ?? 0, CURRENCY)}</b>على فاتورة{' '}
                   <b className="mono">{inv?.no ?? shortId(pay.invoiceId ?? '')}</b>
                   {' — '}{partnerName(data, inv?.partnerId ?? pay.partnerId)}
                 </span>

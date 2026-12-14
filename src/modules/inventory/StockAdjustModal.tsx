@@ -26,7 +26,7 @@ export function StockAdjustModal({ id, onClose }: { id: string; onClose: () => v
     });
     onClose();
     // say it worked only after the server says it worked
-    done.then(r => { if (r.status === 'applied') toast(`تمت إضافة ${qty} للمخزون ✓`); });
+    done.then(r => { if (r.status === 'applied') toast(`تمت إضافة ${qty} للمخزون`); });
   };
 
   return (

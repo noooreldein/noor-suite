@@ -55,7 +55,7 @@ export function ReturnModal({ invoiceId, onClose }: { invoiceId: string; onClose
     });
     add('journals', { date: today(), note: 'مرتجع مبيعات', ref: retId, source: 'return', lines: jl });
     });
-    done.then(r => { if (r.status === 'applied') toast(`تم تسجيل المرتجع (${money(total, CURRENCY)}) والكميات رجعت للمخزون ✓`); });
+    done.then(r => { if (r.status === 'applied') toast(`تم تسجيل المرتجع (${money(total, CURRENCY)}) والكميات رجعت للمخزون`); });
     onClose();
   };
 
@@ -68,8 +68,7 @@ export function ReturnModal({ invoiceId, onClose }: { invoiceId: string; onClose
           <span>الفاتورة <b className="mono">{inv.no ?? inv.id}</b></span>
           <b>{partnerName(data, inv.partnerId)}</b>
         </div>
-        <div className="muted" style={{ fontSize: 'var(--t-xs)', marginTop: 2 }}>
-          إجمالي الفاتورة {money(inv.total, CURRENCY)} · اترجّع منها قبل كده {money(priorReturns.reduce((s: number, r: any) => s + (r.total ?? 0), 0), CURRENCY)}
+        <div className="muted" style={{ fontSize: 'var(--t-xs)', marginTop: 2 }}>إجمالي الفاتورة {money(inv.total, CURRENCY)} · اترجّع منها قبل كده {money(priorReturns.reduce((s: number, r: any) => s + (r.total ?? 0), 0), CURRENCY)}
         </div>
       </div>
       <table style={{ width: '100%', fontSize: 'var(--t-sm)' }}>
@@ -97,8 +96,7 @@ export function ReturnModal({ invoiceId, onClose }: { invoiceId: string; onClose
       <div className="row" style={{ justifyContent: 'space-between', marginTop: 14, fontWeight: 700 }}>
         <span>قيمة المرتجع</span><span className="mono">{money(total, CURRENCY)}</span>
       </div>
-      <p className="muted" style={{ fontSize: 'var(--t-xs)', margin: '4px 0 0' }}>
-        بيتسجل مستند مرتجع بيقلّل اللي على العميل — مش كاش خارج من الدرج. لو رجّعت له فلوس، سجّلها كمصروف من المحاسبة.
+      <p className="muted" style={{ fontSize: 'var(--t-xs)', margin: '4px 0 0' }}>بيتسجل مستند مرتجع بيقلّل اللي على العميل — مش كاش خارج من الدرج. لو رجّعت له فلوس، سجّلها كمصروف من المحاسبة.
       </p>
       {/* money leaving: the safe choice is the filled button, the action that moves the
           balance is the outline one */}

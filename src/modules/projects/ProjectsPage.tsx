@@ -61,8 +61,8 @@ export function ProjectsPage() {
                   <div className="row" style={{ gap: 4 }}>
                     <Button size="sm" variant="outline" onClick={() => move(t.id, -1)}>‹</Button>
                     <Button size="sm" variant="outline" onClick={() => move(t.id, 1)}>›</Button>
-                    <Button size="sm" variant="outline" onClick={() => setEditing(t.id)}>✎</Button>
-                    <Button size="sm" variant="danger" onClick={() => setConfirmId(t.id)}>✕</Button>
+                    <Button size="sm" variant="outline" onClick={() => setEditing(t.id)}>تعديل</Button>
+                    <Button size="sm" variant="danger" onClick={() => setConfirmId(t.id)}>حذف</Button>
                   </div>
                 </div>
               ))}

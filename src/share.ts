@@ -25,7 +25,7 @@ css.textContent = printFontFacesCSS() + `
   .tot{display:flex;justify-content:space-between;font-size:15px;font-weight:700;padding:8px 0}
   label{display:block;font-size:13px;color:#68718a;margin-bottom:6px}
   input{width:100%;padding:11px 12px;border:1px solid #d7deec;border-radius:9px;font-size:14px;font-family:inherit}
-  button{margin-top:12px;width:100%;padding:12px;border:0;border-radius:9px;background:#4f46e5;color:#fff;font-size:15px;font-weight:600;cursor:pointer}
+  button{margin-top:12px;width:100%;padding:12px;border:0;border-radius:9px;background:#0d5a6b;color:#fff;font-size:15px;font-weight:600;cursor:pointer}
   button:disabled{opacity:.6;cursor:default}
   .ok{background:#eef7f0;border:1px solid #cfe8d6;color:#1c6b3a;border-radius:10px;padding:10px 12px;font-size:13px;margin-bottom:14px}
   .bad{background:#fdf0f0;border:1px solid #f2d0d0;color:#a32020;border-radius:10px;padding:16px;font-size:14px}
@@ -71,11 +71,11 @@ function renderDoc(d: any, approval: any) {
   const company = d?.company?.name || d?.company || '';
   c.appendChild(el('h1', '', company || 'مستند'));
   const typeAr: Record<string, string> = { invoice: 'فاتورة', quotation: 'عرض سعر', statement: 'كشف حساب', project: 'مشروع' };
-  c.appendChild(el('div', 'sub', (typeAr[d?.doc_type] || 'مستند') + (d?.reference ? ' رقم ' + d.reference : '') + (d?.revision ? ' — نسخة ' + d.revision : '')));
+  c.appendChild(el('div', 'sub', (typeAr[d?.doc_type] || 'مستند') + (d?.reference ? 'رقم ' + d.reference : '') + (d?.revision ? ' — نسخة ' + d.revision : '')));
 
   if (approval?.name) {
     const when = approval.at ? new Date(approval.at).toLocaleString('ar-EG') : '';
-    const ok = el('div', 'ok', `اطّلع على هذه النسخة ${approval.name}${when ? ' في ' + when : ''}.`);
+    const ok = el('div', 'ok', `اطّلع على هذه النسخة ${approval.name}${when ? 'في ' + when : ''}.`);
     c.appendChild(ok);
   }
 

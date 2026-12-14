@@ -91,8 +91,7 @@ export function ServicesPage() {
         <Button onClick={startNew} disabled={!org && rows.length === 0 ? false : false}>+ خدمة جديدة</Button>
       </div>
 
-      <div className="card" style={{ padding: 12, marginBottom: 12, fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>
-        المفتاح هو ما يشير إليه مخطط الأعمال حين يقترح خدمة، ولذلك لا يتغير بعد إنشاء الخدمة عمليًا:
+      <div className="card" style={{ padding: 12, marginBottom: 12, fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>المفتاح هو ما يشير إليه مخطط الأعمال حين يقترح خدمة، ولذلك لا يتغير بعد إنشاء الخدمة عمليًا:
         تغييره يفصل التوصيات القديمة عن الخدمة. الخدمة الموقوفة تبقى في الكتالوج ولا تُقترح ولا تُسعَّر.
       </div>
 
@@ -119,13 +118,12 @@ export function ServicesPage() {
                 <td>
                   <Button size="sm" variant="outline" onClick={() => startEdit(row)}>تعديل</Button>{' '}
                   <Button size="sm" variant="outline" onClick={() => toggle(row)}>{row.active === false ? 'إتاحة' : 'إيقاف'}</Button>{' '}
-                  <Button size="sm" variant="danger" onClick={() => { remove('services' as any, row.id); toast('تم حذف الخدمة'); }}>✕</Button>
+                  <Button size="sm" variant="danger" onClick={() => { remove('services' as any, row.id); toast('تم حذف الخدمة'); }}>حذف</Button>
                 </td>
               </tr>
             ))}
             {!rows.length && (
-              <tr><td colSpan={8} className="empty">
-                لا خدمات بعد — أضف أول خدمة، وبعدها يستطيع مخطط الأعمال أن يقترحها ويُبنى منها عرض سعر.
+              <tr><td colSpan={8} className="empty">لا خدمات بعد — أضف أول خدمة، وبعدها يستطيع مخطط الأعمال أن يقترحها ويُبنى منها عرض سعر.
               </td></tr>
             )}
           </tbody>
@@ -177,8 +175,7 @@ export function ServicesPage() {
             </label>
           </div>
           <label style={{ fontSize: 'var(--t-xs)', display: 'flex', gap: 6, alignItems: 'center' }}>
-            <input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} />
-            متاحة للاقتراح والتسعير
+            <input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} />متاحة للاقتراح والتسعير
           </label>
           <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
             <Button onClick={save}>{editing ? 'حفظ التعديل' : 'إضافة الخدمة'}</Button>

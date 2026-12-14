@@ -14,8 +14,7 @@ export function Topbar({ title }: { title: string }) {
       {/* one row of controls; at phone widths it drops under the title and the
           keyboard hint goes away, because a touch screen has no Ctrl key */}
       <div className="topbar-actions">
-        <button className="gs-trigger" onClick={() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true })); }}>
-          بحث سريع <span className="gs-kbd">Ctrl K</span>
+        <button className="gs-trigger" onClick={() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true })); }}>بحث سريع <span className="gs-kbd">Ctrl K</span>
         </button>
         {data.branches.length > 1 && (
           <select value={branch} onChange={e => setBranch(e.target.value)} className="topbar-branch">

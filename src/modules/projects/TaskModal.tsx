@@ -50,7 +50,7 @@ export function TaskModal({ id, onClose }: { id: string | null; onClose: () => v
         <Button onClick={() => {
           if (!form.title.trim()) return toast('العنوان مطلوب', 'err');
           id ? update('tasks', id, form) : add('tasks', form);
-          toast('تم الحفظ ✓'); onClose();
+          toast('تم الحفظ'); onClose();
         }}>حفظ</Button>
       </div>
     </Modal>

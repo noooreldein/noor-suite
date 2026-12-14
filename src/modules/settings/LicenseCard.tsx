@@ -14,8 +14,7 @@ export function LicenseCard() {
       <div className="card" style={{ maxWidth: 640 }}>
         <div className="card-head"><h3>الترخيص</h3></div>
         <div className="card-body">
-          <p style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>
-            النسخة دي مش متفعّلة من بوابة مدار، فمفيش ترخيص مسجّل على الجهاز ده.
+          <p style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>النسخة دي مش متفعّلة من بوابة مدار، فمفيش ترخيص مسجّل على الجهاز ده.
             لو دي نسخة اتباعت لك، اكتب كود التفعيل اللي وصلك من مدار.
           </p>
         </div>
@@ -74,11 +73,9 @@ export function LicenseCard() {
         </div>
 
         <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', borderTop: '1px solid var(--line)', paddingTop: 12 }}>
-          <span style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>
-            كود التفعيل: <b style={{ direction: 'ltr', display: 'inline-block' }}>{l.code}</b>
+          <span style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>كود التفعيل: <b style={{ direction: 'ltr', display: 'inline-block' }}>{l.code}</b>
           </span>
-          <a className="btn btn-primary" href={upgradeLink('تجديد أو ترقية')} target="_blank" rel="noreferrer">
-            تجديد / ترقية على واتساب
+          <a className="btn btn-primary" href={upgradeLink('تجديد أو ترقية')} target="_blank" rel="noreferrer">تجديد / ترقية على واتساب
           </a>
         </div>
       </div>

@@ -28,7 +28,7 @@ export function HrPage() {
     const existing = attToday.find(a => a.employeeId === empId);
     if (existing) update('attendance', existing.id, { status });
     else add('attendance', { employeeId: empId, date: today(), status });
-    toast('تم تسجيل الحضور ✓');
+    toast('تم تسجيل الحضور');
   };
 
   return (

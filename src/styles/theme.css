@@ -1,10 +1,15 @@
 /* CANONICAL: noor-suite@0aac1b6 src/styles/theme.css
    Do not edit here. Change it in the Suite and copy it.
-   tokens-sha256: ad9ed00656312c1205e06bf2020c7393ba90fb161b08e1f32d8d75b24ae1c745 */
+   tokens-sha256: fcb485f7c7954eeb6191ece0df1dfce4533b47f4d57755ec3c99196b105f1e08 */
 /* tokens:start */
 :root{
   --bg:#f5f6fa; --card:#ffffff; --ink:#111827; --soft:#6b7280; --line:#e5e7eb;
-  --primary:#4f46e5; --primary-ink:#ffffff; --primary-soft:#eef2ff; --primary-text:#4338ca;
+  /* Petrol: the colour of a ledger's ink and its cloth binding, and the only accent on the
+     screen. Chosen against the three state hues already here — amber for attention, red for
+     failure, green for settled — so an accent can never be read as a status. Not indigo or
+     violet (the SaaS default this product wore), and not cream-and-terracotta, which is the
+     same default one trend later. */
+  --primary:#0d5a6b; --primary-ink:#ffffff; --primary-soft:#e6f1f3; --primary-text:#0a4756;
 
   /* state is a pair, never a single hue */
   --ok:#16a34a;   --ok-fill:#e8f7ee;  --ok-ink:#166534;
@@ -26,29 +31,17 @@
   /* type: seven steps, 13px is the floor */
   --t-xs:13px; --t-sm:14px; --t-md:15px; --t-lg:18px; --t-xl:22px; --t-2xl:32px; --t-3xl:44px;
 }
-[data-theme='dark']{
-  --primary-soft:#312e81; --primary-text:#a5b4fc;
-  --ok-fill:#14532d; --ok-ink:#86efac;
-  --warn-fill:#78350f; --warn-ink:#fcd34d;
-  --bad-fill:#7f1d1d; --bad-ink:#fca5a5;
-  --line-strong:rgba(255,255,255,.14);
-}
 /* tokens:end */
 
 /* App-only tokens. Not part of the shared block: the Suite's sidebar and mono face, and
    --blue/--blue-soft, which the state-pair commit deletes once its four uses have a
    state to point at. */
 :root{ --sidebar:#111827; --mono:'JetBrains Mono',monospace;
+  /* Arabic runs a pixel above the Latin step at the same role, so it is its own token. */
+  --t-ar:15px;
   /* the focus ring as it lands on the near-black sidebar, 8.90:1 there */
-  --ring-inverse:#a5b4fc;
+  --ring-inverse:#8fd3da;
   /* Ink and surface for the places that are dark in both themes: the sidebar, the toast,
      the code block. Named by role, not by place — the toast is not the sidebar. */
   --ink-inverse:#e2e8f0; --ink-inverse-muted:#94a3b8; --ink-inverse-faint:#475569;
   --surface-inverse:#111827; }
-[data-theme='dark']{
-  /* Surfaces are per app: the shared block carries only what every app shares, and a
-     dark theme is a set of surfaces, not a set of states. Losing these left dark mode
-     with a dark sidebar and a light page. */
-  --bg:#0f172a; --card:#1e293b; --ink:#e5e7eb; --soft:#94a3b8; --line:#334155;
-  --sidebar:#0f172a;
-}

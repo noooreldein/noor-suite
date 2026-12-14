@@ -84,14 +84,12 @@ export function SettingsPage() {
             {taxIdError((form as any).taxId ?? '') && (
               <div style={{ color: 'var(--bad-ink)', fontSize: 'var(--t-xs)', marginTop: -4 }}>{taxIdError((form as any).taxId ?? '')}</div>
             )}
-            <div className="muted" style={{ fontSize: 'var(--t-xs)', marginTop: -6, marginBottom: 8 }}>
-              بيظهر على كل فاتورة مطبعة. فاتورة ضريبية بلا رقم ضريبي للبائع مش مستند سليم.
+            <div className="muted" style={{ fontSize: 'var(--t-xs)', marginTop: -6, marginBottom: 8 }}>بيظهر على كل فاتورة مطبعة. فاتورة ضريبية بلا رقم ضريبي للبائع مش مستند سليم.
             </div>
             {!String((form as any).taxId ?? '').trim() && (
               // the fact that it is missing lives here, with the field that fixes it — not as a
               // standing banner over a list nobody was trying to print from
-              <div style={{ fontSize: 'var(--t-xs)', color: 'var(--warn-ink)', background: 'var(--warn-fill)', border: '1px solid var(--warn)', borderRadius: 'var(--r-1)', padding: '6px 8px', marginBottom: 8 }}>
-                الرقم فاضي: زر الطباعة في فواتير المبيعات مقفول وبيقول السبب، ومش هيطلع مستند ضريبي لحد ما يتسجل هنا.
+              <div style={{ fontSize: 'var(--t-xs)', color: 'var(--warn-ink)', background: 'var(--warn-fill)', border: '1px solid var(--warn)', borderRadius: 'var(--r-1)', padding: '6px 8px', marginBottom: 8 }}>الرقم فاضي: زر الطباعة في فواتير المبيعات مقفول وبيقول السبب، ومش هيطلع مستند ضريبي لحد ما يتسجل هنا.
               </div>
             )}
             <div className="form-grid">
@@ -131,7 +129,7 @@ export function SettingsPage() {
               </div>
             </div>
             <div className="modal-actions">
-              <Button onClick={() => { setSettings(form); toast('تم حفظ الإعدادات ✓'); }}>حفظ الإعدادات</Button>
+              <Button onClick={() => { setSettings(form); toast('تم حفظ الإعدادات'); }}>حفظ الإعدادات</Button>
             </div>
           </div>
         </div>
@@ -140,13 +138,12 @@ export function SettingsPage() {
       {tab === 'backup' && (
         <div className="card" style={{ maxWidth: 560 }}>
           <div className="card-body">
-            <p style={{ color: 'var(--soft)', marginBottom: 14 }}>
-              البيانات محفوظة محلياً في المتصفح. صدّر نسخة JSON للاحتياط أو لنقل البيانات.
+            <p style={{ color: 'var(--soft)', marginBottom: 14 }}>البيانات محفوظة محلياً في المتصفح. صدّر نسخة JSON للاحتياط أو لنقل البيانات.
             </p>
             <div className="row">
-              <Button onClick={() => { download(`madar-suite-backup-${new Date().toISOString().slice(0, 10)}.json`, exportAll(), 'application/json'); toast('تم تصدير النسخة ✓'); }}>⬇ تصدير</Button>
+              <Button onClick={() => { download(`madar-suite-backup-${new Date().toISOString().slice(0, 10)}.json`, exportAll(), 'application/json'); toast('تم تصدير النسخة'); }}>تصدير</Button>
               <CloudBackups />
-              <Button variant="outline" onClick={() => fileRef.current?.click()}>⬆ استيراد</Button>
+              <Button variant="outline" onClick={() => fileRef.current?.click()}>استيراد</Button>
               <div className="card" style={{ marginTop: 16 }}>
               <div className="card-head"><h3>الحساب السحابي</h3></div>
               <div className="card-body" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -173,7 +170,7 @@ export function SettingsPage() {
               if (!f) return;
               const reader = new FileReader();
               reader.onload = ev => {
-                if (importAll(String(ev.target?.result))) toast('تم استيراد البيانات ✓');
+                if (importAll(String(ev.target?.result))) toast('تم استيراد البيانات');
                 else toast('الملف غير صالح', 'err');
               };
               reader.readAsText(f);
@@ -220,7 +217,7 @@ function CloudBackups() {
     setBusy(true);
     const ok = await backend.createBackup(exportAll());
     setBusy(false);
-    toast(ok ? 'اتعملت نسخة سحابية ✓' : 'تعذّر عمل النسخة', ok ? 'ok' : 'err');
+    toast(ok ? 'اتعملت نسخة سحابية ' : 'تعذّر عمل النسخة', ok ? 'ok' : 'err');
     logSync({ at: new Date().toISOString(), kind: 'backup', msg: 'نسخة سحابية يدوية' });
     reload();
   };
@@ -236,7 +233,7 @@ function CloudBackups() {
       ingest(parsed);
       await backend.migrateLocal(parsed); // re-push everything to the cloud
       logSync({ at: new Date().toISOString(), kind: 'restore', msg: `استعادة نسخة ${id.slice(3, 12)}` });
-      toast('تمت الاستعادة ✓ — هيتجدد التطبيق');
+      toast('تمت الاستعادة  — هيتجدد التطبيق');
       setTimeout(() => location.reload(), 900);
     } catch { toast('النسخة غير صالحة', 'err'); }
   };

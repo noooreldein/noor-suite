@@ -20,7 +20,7 @@ export function AttendancePanel({ onMark }: { onMark: (empId: string, s: 'presen
             <div className="row">
               {rec && (rec.status === 'present' ? <Badge tone="green">حاضر</Badge>
                 : rec.status === 'absent' ? <Badge tone="red">غائب</Badge> : <Badge tone="amber">إجازة</Badge>)}
-              <Button size="sm" variant="outline" onClick={() => onMark(e.id, 'present')}>حاضر ✓</Button>
+              <Button size="sm" variant="outline" onClick={() => onMark(e.id, 'present')}>حاضر </Button>
               <Button size="sm" variant="outline" onClick={() => onMark(e.id, 'absent')}>غائب</Button>
               <Button size="sm" variant="outline" onClick={() => onMark(e.id, 'leave')}>إجازة</Button>
             </div>

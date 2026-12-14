@@ -10,10 +10,9 @@ export function ModuleLock({ route, title }: { route: string; title: string }) {
   return (
     <div className="card" style={{ maxWidth: 620, margin: '24px auto' }}>
       <div className="card-body" style={{ textAlign: 'center', padding: '34px 26px' }}>
-        <div style={{ fontSize: 'var(--t-3xl)', lineHeight: 1 }}>🔒</div>
+        <div style={{ fontSize: 'var(--t-3xl)', lineHeight: 1 }}></div>
         <h3 style={{ margin: '12px 0 6px', fontSize: 'var(--t-lg)' }}>{moduleName} مش جوه باقتك</h3>
-        <p style={{ color: 'var(--soft)', fontSize: 'var(--t-sm)', margin: '0 auto 6px', maxWidth: 440 }}>
-          الباقة الحالية <b>{planLabel(l)}</b> {l ? `لـ ${PRODUCT_LABEL[l.product] ?? l.product}` : ''} مش بتشمل موديول {moduleName}.
+        <p style={{ color: 'var(--soft)', fontSize: 'var(--t-sm)', margin: '0 auto 6px', maxWidth: 440 }}>الباقة الحالية <b>{planLabel(l)}</b> {l ? `لـ ${PRODUCT_LABEL[l.product] ?? l.product}` : ''} مش بتشمل موديول {moduleName}.
           لو محتاجه، الترقية بتفتحه فورًا وبنفس بياناتك — مفيش أي حاجة هتضيع.
         </p>
         {l && (
@@ -24,8 +23,7 @@ export function ModuleLock({ route, title }: { route: string; title: string }) {
           </div>
         )}
         <div className="row" style={{ justifyContent: 'center', gap: 10 }}>
-          <a className="btn btn-primary" href={upgradeLink(`فتح موديول ${moduleName}`)} target="_blank" rel="noreferrer">
-            ترقية الباقة على واتساب
+          <a className="btn btn-primary" href={upgradeLink(`فتح موديول ${moduleName}`)} target="_blank" rel="noreferrer">ترقية الباقة على واتساب
           </a>
           <Button variant="outline" onClick={() => { location.hash = '/settings'; }}>عرض باقتي</Button>
         </div>

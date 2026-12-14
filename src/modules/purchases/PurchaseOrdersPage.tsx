@@ -32,7 +32,7 @@ const STATUS: Record<string, { label: string; tone: 'gray' | 'blue' | 'green' | 
   draft: { label: 'مسودة', tone: 'gray' },
   [PO_APPROVAL_STATUS]: { label: 'بانتظار موافقة', tone: 'amber' },
   ordered: { label: 'تم الطلب', tone: 'blue' },
-  received: { label: 'مُستلَم ✓', tone: 'green' },
+  received: { label: 'مُستلَم', tone: 'green' },
   partially_received: { label: 'مستلَم جزئياً', tone: 'amber' },
   cancelled: { label: 'ملغي', tone: 'red' },
 };
@@ -79,7 +79,7 @@ export function PurchaseOrdersPage() {
       approvedByName: (user as any).email ?? user.id,
       approvedAt: new Date().toISOString(),
     });
-    toast('تمت الموافقة على أمر الشراء ✓');
+    toast('تمت الموافقة على أمر الشراء');
   };
   const [editing, setEditing] = useState<string | null>(null);
   const [cmpProduct, setCmpProduct] = useState('');
@@ -190,7 +190,7 @@ export function PurchaseOrdersPage() {
     done.then(r => { if (r.status === 'applied') toast(`تم استلام ${receiptStatus(po.items.map((it: any, i: number) => {
       const got = taken.find(l => l.index === i);
       return got ? { ...it, receivedQty: (Number(it.receivedQty) || 0) + got.qty } : it;
-    })) === 'received' ? 'الأمر بالكامل' : 'الجزء اللي وصل'} — المخزون اتحدث ✓`); });
+    })) === 'received' ? 'الأمر بالكامل' : 'الجزء اللي وصل'} — المخزون اتحدث`); });
   };
 
   const [returning, setReturning] = useState<any | null>(null);
@@ -254,7 +254,7 @@ export function PurchaseOrdersPage() {
         returns: [...(po.returns ?? []), { date: today(), ref: retId, lines: taken.map(l => ({ name: po.items[l.index].name, qty: l.qty })) }],
       });
     });
-    done.then(r => { if (r.status === 'applied') toast('تم تسجيل المرتجع — الكميات رجعت من المخزون والقيد اتسجل ✓'); });
+    done.then(r => { if (r.status === 'applied') toast('تم تسجيل المرتجع — الكميات رجعت من المخزون والقيد اتسجل'); });
   };
 
   // supplier price comparison for a product (from past purchase invoices)
@@ -301,8 +301,7 @@ export function PurchaseOrdersPage() {
       {tab === 'orders' && queued.length > 0 && (
         <div className="card" style={{ padding: 12, marginBottom: 12, border: '1px solid var(--warn)', background: 'var(--warn-fill)' }}>
           <b style={{ fontSize: 'var(--t-sm)', color: 'var(--warn-ink)' }}>{queued.length} مستند مخزون لم يصل للخادم</b>
-          <div style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)', marginTop: 2 }}>
-            محفوظ بنفس رقم المستند، فلما يتعاد مش هيتسجل مرتين. اللي فشل {MAX_ATTEMPTS} مرات بيتقفل ويفضل هنا بسببه لحد ما حد يراجعه.
+          <div style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)', marginTop: 2 }}>محفوظ بنفس رقم المستند، فلما يتعاد مش هيتسجل مرتين. اللي فشل {MAX_ATTEMPTS} مرات بيتقفل ويفضل هنا بسببه لحد ما حد يراجعه.
           </div>
           {queued.map(q => {
             // the row names the document the way the person knows it — the order, the
@@ -342,7 +341,7 @@ export function PurchaseOrdersPage() {
                 data.partners.find(p => p.id === po.supplierId)?.name ?? '—',
                 <span key="d" className="mono">{fmtDate(po.date)}</span>,
                 <span key="e" className="mono" style={late ? { color: 'var(--bad)', fontWeight: 700 } : undefined}>
-                  {fmtDate(po.expectedDate)}{late ? ' ⚠' : ''}
+                  {fmtDate(po.expectedDate)}{late ? ' ' : ''}
                 </span>,
                 <b key="t">{money(po.total, CURRENCY)}<div className="muted" style={{ fontSize: 'var(--t-xs)', fontWeight: 400 }}>إجمالي الأمر</div></b>,
                 <span key="s">
@@ -424,7 +423,7 @@ export function PurchaseOrdersPage() {
                     <span key="a">{money(r.avg, CURRENCY)}</span>,
                     <span key="t">{r.times}</span>,
                     <span key="d" className="mono">{r.lastDate}</span>,
-                    i === 0 ? <Badge key="b" tone="green">الأقل سعراً ✓</Badge> : <span key="b" />,
+                    i === 0 ? <Badge key="b" tone="green">الأقل سعراً </Badge> : <span key="b" />,
                   ]} />
               ) : <p style={{ color: 'var(--soft)' }}>لا مشتريات سابقة لهذا المنتج بعد.</p>
             )}
@@ -511,7 +510,7 @@ function POFormModal({ id, onClose }: { id: string | null; onClose: () => void }
                 <td><input type="number" min={1} value={l.qty} style={{ width: 70 }} onChange={e => setLine(i, { qty: Number(e.target.value) || 0 })} /></td>
                 <td><input type="number" value={l.cost} style={{ width: 90 }} onChange={e => setLine(i, { cost: Number(e.target.value) || 0 })} /></td>
                 <td><b>{num(l.qty * l.cost)}</b></td>
-                <td><Button size="sm" variant="danger" onClick={() => setLines(ls => ls.filter((_, x) => x !== i))}>✕</Button></td>
+                <td><Button size="sm" variant="danger" onClick={() => setLines(ls => ls.filter((_, x) => x !== i))}>حذف</Button></td>
               </tr>
             ))}
           </tbody>
@@ -549,7 +548,7 @@ function POFormModal({ id, onClose }: { id: string | null; onClose: () => void }
           id ? update('purchaseOrders', id, payload) : add('purchaseOrders', payload);
           toast(payload.status === PO_APPROVAL_STATUS
             ? `الأمر فوق حد الموافقة (${money(limit, CURRENCY)}) — محتاج موافقة المدير قبل ما يروح للمورد`
-            : 'تم حفظ أمر الشراء ✓');
+            : 'تم حفظ أمر الشراء');
           onClose();
         }}>حفظ</Button>
       </div>
@@ -572,8 +571,7 @@ function ReceiveModal({ po, onClose, onReceive }: { po: any; onClose: () => void
 
   return (
     <Modal title={`استلام أمر الشراء #${po.number}`} onClose={onClose} width={620}>
-      <p style={{ fontSize: 'var(--t-sm)', color: 'var(--soft)' }}>
-        سجّل اللي وصل فعلاً. الفاتورة والمخزون بيتسجلوا على الكمية المستلمة، والباقي يفضل مفتوح على الأمر.
+      <p style={{ fontSize: 'var(--t-sm)', color: 'var(--soft)' }}>سجّل اللي وصل فعلاً. الفاتورة والمخزون بيتسجلوا على الكمية المستلمة، والباقي يفضل مفتوح على الأمر.
       </p>
       <table style={{ width: '100%', fontSize: 'var(--t-sm)' }}>
         <thead><tr><th>الصنف</th><th>المطلوب</th><th>وصل قبل كده</th><th>متبقي</th><th style={{ width: 110 }}>وصل الآن</th></tr></thead>
@@ -613,8 +611,7 @@ function ReturnModal({ po, onClose, onReturn }: { po: any; onClose: () => void; 
 
   return (
     <Modal title={`مرتجع من أمر الشراء #${po.number}`} onClose={onClose} width={620}>
-      <p style={{ fontSize: 'var(--t-sm)', color: 'var(--soft)' }}>
-        اللي رجع للمورد بيتسجل كمستند مرتجع بقيده — الأمر بيفضل زي ما هو ناقص الكمية اللي رجعت.
+      <p style={{ fontSize: 'var(--t-sm)', color: 'var(--soft)' }}>اللي رجع للمورد بيتسجل كمستند مرتجع بقيده — الأمر بيفضل زي ما هو ناقص الكمية اللي رجعت.
       </p>
       <table style={{ width: '100%', fontSize: 'var(--t-sm)' }}>
         <thead><tr><th>الصنف</th><th>المستلم</th><th style={{ width: 110 }}>يرجع</th></tr></thead>

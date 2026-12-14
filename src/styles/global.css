@@ -2,7 +2,10 @@
 * { margin: 0; padding: 0; box-sizing: border-box; }
 
 body {
-  font-family: 'IBM Plex Sans Arabic', system-ui, -apple-system, sans-serif;
+  /* One family, bundled (public/fonts), Arabic and Latin cuts of the same face. No
+     system-ui in the stack: a fallback that silently takes over is how the product ends up
+     set in a different face on every machine, and the bundled face is the design. */
+  font-family: 'IBM Plex Sans Arabic', sans-serif;
   background: var(--bg);
   color: var(--ink);
   font-size: var(--t-sm);
@@ -53,6 +56,17 @@ tbody tr:hover td { background: var(--primary-soft); }
 
 a { color: inherit; text-decoration: none; }
 .mono { font-family: var(--mono); }
+
+/* Arabic sits about a pixel small next to Latin at the same step, and its ascenders and
+   descenders need more room: one step up and a taller line, only for Arabic. */
+html[lang='ar'] body { font-size: var(--t-ar); line-height: 1.7; }
+
+/* A column of money is read by its digits, so the digits have to line up. Proportional
+   figures make 1,111 and 9,999 start and end at different points, which turns a scanned
+   column into a re-read one. Every figure the product renders is tabular. */
+.mono, .num, table.fixed td.num, .tbl-scroll td .mono, .tbl-scroll td b.mono {
+  font-variant-numeric: tabular-nums;
+}
 ::selection { background: var(--primary); color: var(--primary-ink); }
 ::-webkit-scrollbar { width: 9px; height: 9px; }
 ::-webkit-scrollbar-track { background: var(--bg); }

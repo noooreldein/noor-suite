@@ -60,8 +60,7 @@ export function ExpiryBanner() {
         target="_blank"
         rel="noreferrer"
         style={{ background: tone.btn, color: 'var(--card)', border: 'none', whiteSpace: 'nowrap' }}
-      >
-        جدّد الاشتراك
+      >جدّد الاشتراك
       </a>
       <a
         className="btn btn-sm"
@@ -69,8 +68,7 @@ export function ExpiryBanner() {
         target="_blank"
         rel="noreferrer"
         style={{ background: 'transparent', color: tone.ink, border: `1px solid ${tone.border}`, whiteSpace: 'nowrap' }}
-      >
-        كلّم الدعم
+      >كلّم الدعم
       </a>
       </span>
     </div>

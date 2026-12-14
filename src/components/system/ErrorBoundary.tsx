@@ -16,8 +16,7 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
         <div style={{ padding: 40, textAlign: 'center' }}>
           <h2 style={{ color: 'var(--bad)' }}>حدث خطأ غير متوقع</h2>
           <p style={{ color: 'var(--soft)', margin: '8px 0 16px' }}>{String(this.state.error)}</p>
-          <button className="btn btn-primary" onClick={() => { this.setState({ error: null }); location.reload(); }}>
-            إعادة تحميل النظام
+          <button className="btn btn-primary" onClick={() => { this.setState({ error: null }); location.reload(); }}>إعادة تحميل النظام
           </button>
         </div>
       );

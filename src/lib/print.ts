@@ -6,7 +6,7 @@ export const PRINT_STYLES = `
       body{font-family:'IBM Plex Sans Arabic',Tahoma,sans-serif;padding:36px;color:#111;max-width:720px;margin:0 auto}
       table{width:100%;border-collapse:collapse;margin-top:18px}
       th,td{padding:8px 12px;text-align:right;border-bottom:1px solid #ddd;font-size:13px}
-      h1{color:#4f46e5;margin-bottom:2px;font-size:22px}
+      h1{color:#0d5a6b;margin-bottom:2px;font-size:22px}
       .muted{color:#777;font-size:12px}
       .tot{display:flex;justify-content:space-between;margin-top:16px;font-weight:700;font-size:16px}
 `;

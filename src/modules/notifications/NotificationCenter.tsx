@@ -20,8 +20,11 @@ export function NotificationCenter() {
 
   return (
     <div style={{ position: 'relative' }}>
-      <button className="btn btn-outline" onClick={() => setOpen(o => !o)} style={{ padding: '7px 11px' }}>
-        🔔 {unreadCount > 0 && <span style={{ background: 'var(--bad)', color: 'var(--primary-ink)', borderRadius: 'var(--r-pill)', fontSize: 'var(--t-xs)', padding: '1px 6', fontWeight: 700 }}>{unreadCount}</span>}
+      {/* The bell was an emoji, so the button is a word now: a button whose only content is
+          a picture is the first thing to break when the picture does not arrive. */}
+      <button className="btn btn-outline" onClick={() => setOpen(o => !o)} style={{ padding: '7px 11px', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+        <span style={{ fontSize: 'var(--t-xs)' }}>التنبيهات</span>
+        {unreadCount > 0 && <span style={{ background: 'var(--bad)', color: 'var(--primary-ink)', borderRadius: 'var(--r-pill)', fontSize: 'var(--t-xs)', padding: '1px 6px', fontWeight: 700 }}>{unreadCount}</span>}
       </button>
       {open && (
         <div className="card" style={{ position: 'absolute', top: 42, insetInlineEnd: 0, width: 290, zIndex: 100 }}>

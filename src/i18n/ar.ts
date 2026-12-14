@@ -10,7 +10,7 @@ export const ar = {
   search: 'بحث...',
   confirm: 'تأكيد',
   confirm_delete: 'هل أنت متأكد من الحذف؟',
-  saved: 'تم الحفظ ✓',
+  saved: 'تم الحفظ',
   deleted: 'تم الحذف',
   empty: 'لا توجد بيانات بعد',
   today: 'اليوم',

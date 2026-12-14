@@ -85,7 +85,7 @@ export function PosPage() {
   const openShift = () => {
     add('shifts', { openedAt: new Date().toISOString(), openingCash, closedAt: null });
     setShiftModal(null);
-    toast('تم فتح الوردية بنجاح ✓');
+    toast('تم فتح الوردية بنجاح');
   };
 
   const shiftSales = useMemo(() => activeShift ? data.invoices.filter((i: any) => i.shiftId === activeShift.id) : [], [data.invoices, activeShift]);
@@ -125,7 +125,7 @@ export function PosPage() {
     }
     setShiftModal(null);
     setCountedCash(0);
-    toast(diff === 0 ? 'تم إغلاق الوردية — العدّ مطابق ✓' : `تم إغلاق الوردية — فرق ${money(diff, CURRENCY)}`);
+    toast(diff === 0 ? 'تم إغلاق الوردية — العدّ مطابق ' : `تم إغلاق الوردية — فرق ${money(diff, CURRENCY)}`);
     printHTML('تقرير إغلاق الوردية', `
       <h2 style="margin:0">${settings.companyName}</h2>
       <div style="color:#555">إغلاق وردية — ${dateTime(new Date())}</div>
@@ -161,10 +161,9 @@ export function PosPage() {
           <input ref={codeRef} style={{ width: 200 }} value={code} placeholder="امسح الباركود ثم Enter..."
             onChange={e => setCode(e.target.value)} onKeyDown={e => e.key === 'Enter' && scan()} autoFocus />
           <input style={{ flex: 1 }} value={q} placeholder="ابحث بالاسم أو الكود..." onChange={e => setQ(e.target.value)} />
-          <button className="btn" onClick={zReport} title="تقرير إغلاق اليوم">🧾 إغلاق اليوم</button>
+          <button className="btn" onClick={zReport} title="تقرير إغلاق اليوم"> إغلاق اليوم</button>
         </div>
-        <div style={{ margin: '10px 0', fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>
-          مبيعات اليوم: <b style={{ color: 'var(--primary)' }}>{money(todayTotal, CURRENCY)}</b> ({todaySales.length} فاتورة)
+        <div style={{ margin: '10px 0', fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>مبيعات اليوم: <b style={{ color: 'var(--primary)' }}>{money(todayTotal, CURRENCY)}</b> ({todaySales.length} فاتورة)
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 12, marginTop: 6 }}>
           {products.map(p => (
@@ -206,8 +205,7 @@ export function PosPage() {
           <label className="field">النقدية المعدودة فعلياً</label>
           <input type="number" min={0} value={countedCash} onChange={e => setCountedCash(Number(e.target.value) || 0)} />
           {countedCash > 0 && (
-            <p style={{ fontSize: 'var(--t-xs)', marginTop: 8 }}>
-              الفرق: <b style={{ color: countedCash - ((activeShift.openingCash ?? 0) + shiftCash) === 0 ? 'green' : 'var(--bad)' }}>
+            <p style={{ fontSize: 'var(--t-xs)', marginTop: 8 }}>الفرق: <b style={{ color: countedCash - ((activeShift.openingCash ?? 0) + shiftCash) === 0 ? 'green' : 'var(--bad)' }}>
                 {money(countedCash - ((activeShift.openingCash ?? 0) + shiftCash), CURRENCY)}</b>
             </p>
           )}

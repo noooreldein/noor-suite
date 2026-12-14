@@ -48,7 +48,7 @@ export function AttachmentsPanel({ refId }: { refId: string }) {
           <span style={{ fontSize: 'var(--t-xs)' }}>{f.filename}</span>
           <span className="mono" style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>{sizeLabel(Number(f.size || 0))}</span>
           <a href={`/files/${f.id}`} target="_blank" rel="noreferrer" style={{ fontSize: 'var(--t-xs)' }}>فتح</a>
-          <Button size="sm" variant="danger" onClick={() => remove('files' as any, f.id)}>✕</Button>
+          <Button size="sm" variant="danger" onClick={() => remove('files' as any, f.id)}>حذف</Button>
         </div>
       ))}
       {!files.length && <div className="empty" style={{ fontSize: 'var(--t-xs)' }}>لا مرفقات</div>}

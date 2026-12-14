@@ -119,7 +119,7 @@ export function ReportsPage() {
           { key: 'aging', label: 'أعمار الديون' },
         ]} />
         <div className="grow" />
-        <Button variant="outline" onClick={printSales}>🖨 طباعة التقرير</Button>
+        <Button variant="outline" onClick={printSales}> طباعة التقرير</Button>
       </div>
 
       {tab === 'aging' && (
@@ -137,7 +137,7 @@ export function ReportsPage() {
               <div class="muted">بتاريخ ${asOf}</div>
               <table><thead><tr><th>العميل</th><th>الإجمالي</th><th>متأخر</th><th>0-30</th><th>31-60</th><th>61-90</th><th>90+</th></tr></thead><tbody>
               ${aging.clients.map((c: any) => `<tr><td>${c.partnerName}</td><td>${money(c.total, CURRENCY)}</td><td>${money(c.late, CURRENCY)}</td><td>${money(c.buckets.d0, CURRENCY)}</td><td>${money(c.buckets.d31, CURRENCY)}</td><td>${money(c.buckets.d61, CURRENCY)}</td><td>${money(c.buckets.d90, CURRENCY)}</td></tr>`).join('')}
-              </tbody><tfoot><tr><th>الإجمالي</th><th>${money(aging.total, CURRENCY)}</th><th></th><th>${money(aging.buckets.d0, CURRENCY)}</th><th>${money(aging.buckets.d31, CURRENCY)}</th><th>${money(aging.buckets.d61, CURRENCY)}</th><th>${money(aging.buckets.d90, CURRENCY)}</th></tr></tfoot></table>`)}>🖨 طباعة</Button>
+              </tbody><tfoot><tr><th>الإجمالي</th><th>${money(aging.total, CURRENCY)}</th><th></th><th>${money(aging.buckets.d0, CURRENCY)}</th><th>${money(aging.buckets.d31, CURRENCY)}</th><th>${money(aging.buckets.d61, CURRENCY)}</th><th>${money(aging.buckets.d90, CURRENCY)}</th></tr></tfoot></table>`)}> طباعة</Button>
           </div>
 
           <div className="kpis">

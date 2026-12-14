@@ -98,7 +98,7 @@ export function InvoiceFormModal({ kind, onClose }: { kind: 'sale' | 'purchase';
       ? { date, note: 'فاتورة مبيعات', ref: invId, source: 'sale', lines: jl }
       : { date, note: 'فاتورة مشتريات', ref: invId, source: 'purchase', lines: jl });
     });
-    done.then(r => { if (r.status === 'applied') toast('تم إصدار الفاتورة ✓'); });
+    done.then(r => { if (r.status === 'applied') toast('تم إصدار الفاتورة'); });
     onClose();
   };
 
@@ -132,7 +132,7 @@ export function InvoiceFormModal({ kind, onClose }: { kind: 'sale' | 'purchase';
           <input style={{ width: 80 }} type="number" min={1} max={l.stock} value={l.qty}
             onChange={e => setLine(i, { qty: kind === 'sale' ? Math.min(Number(e.target.value) || 0, l.stock) : (Number(e.target.value) || 0) })} />
           <span className="mono" style={{ width: 90, textAlign: 'end' }}>{num(l.qty * l.price)}</span>
-          <Button size="sm" variant="danger" onClick={() => setLines(ls => ls.filter((_, li) => li !== i))}>✕</Button>
+          <Button size="sm" variant="danger" onClick={() => setLines(ls => ls.filter((_, li) => li !== i))}>حذف</Button>
         </div>
       ))}
       <Button size="sm" variant="outline" className="mt" onClick={addLine}>+ صنف</Button>

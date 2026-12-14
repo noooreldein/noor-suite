@@ -33,7 +33,7 @@ export interface PrintOptions {
 export function invoiceBodyHtml(record: EtaxRecord, opts: PrintOptions = {}): string {
   const doc = record.document;
   const issuer = doc.issuer;
-  const address = [issuer.address.street, issuer.address.buildingNumber, issuer.address.regionCity, issuer.address.governate].filter(Boolean).join('، ');
+  const address = [issuer.address.street, issuer.address.buildingNumber, issuer.address.regionCity, issuer.address.governate].filter(Boolean).join('،');
   const rows = doc.invoiceLines.map((line, i) => {
     const rate = line.taxableItems[0]?.rate ?? 0;
     return `<tr>
@@ -136,11 +136,11 @@ export const INVOICE_STYLES = `
   html, body { margin: 0; padding: 0; width: 100%; overflow-x: hidden; }
   body { font-family: 'IBM Plex Sans Arabic', Tahoma, sans-serif; color: #0f172a; font-size: 12px; }
   .sheet { width: 100%; max-width: 100%; }
-  .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; border-bottom: 3px solid #4f46e5; padding-bottom: 10px; }
+  .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; border-bottom: 3px solid #0d5a6b; padding-bottom: 10px; }
   .head .who { min-width: 0; flex: 1 1 auto; }
-  .head h1 { margin: 0 0 4px; font-size: 18px; color: #312e81; }
+  .head h1 { margin: 0 0 4px; font-size: 18px; color: #0a4756; }
   .title { flex: 0 0 auto; text-align: left; }
-  .doctype { font-size: 14px; font-weight: 800; color: #4f46e5; }
+  .doctype { font-size: 14px; font-weight: 800; color: #0d5a6b; }
   .serial { font-size: 13px; font-weight: 700; }
   .parties { display: flex; justify-content: space-between; gap: 18px; margin: 12px 0 8px; }
   .parties .state { text-align: left; flex: 0 0 auto; }
@@ -148,7 +148,7 @@ export const INVOICE_STYLES = `
   table { width: 100%; border-collapse: collapse; }
   table.lines { table-layout: fixed; margin-top: 4px; }
   th, td { padding: 6px 6px; text-align: right; border-bottom: 1px solid #e2e8f0; font-size: 11.5px; vertical-align: top; }
-  th { background: #eef2ff; color: #3730a3; font-size: 10.5px; font-weight: 700; }
+  th { background: #e6f1f3; color: #0a4756; font-size: 10.5px; font-weight: 700; }
   .n { text-align: left; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .c { text-align: center; }
   .code { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 10.5px; word-break: break-all; }
@@ -162,7 +162,7 @@ export const INVOICE_STYLES = `
   .qr svg { width: 104px; height: 104px; }
   .totals { flex: 1 1 auto; }
   .totals td { border-bottom: 1px dashed #e2e8f0; }
-  .totals .grand td { border-top: 2px solid #4f46e5; border-bottom: none; font-weight: 800; font-size: 13px; color: #312e81; }
+  .totals .grand td { border-top: 2px solid #0d5a6b; border-bottom: none; font-weight: 800; font-size: 13px; color: #0a4756; }
   .legal { margin-top: 12px; border-top: 1px solid #e2e8f0; padding-top: 8px; }
 `;
 

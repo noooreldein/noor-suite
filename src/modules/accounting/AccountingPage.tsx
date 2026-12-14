@@ -211,7 +211,7 @@ export function AccountingPage() {
     if (!isBalanced(lines)) return toast('القيد غير متوازن — يجب أن يساوي إجمالي المدين إجمالي الدائن', 'err');
     if (!allowNeg && cashBlocked(lines)) return;
     add('journals', { date: form.date, note: form.note || 'قيد يدوي', source: 'manual', lines });
-    toast('تم تسجيل القيد ✓');
+    toast('تم تسجيل القيد');
     setForm(null);
   };
 
@@ -220,7 +220,7 @@ export function AccountingPage() {
     if (accounts.some(a => a.code === acctForm.code && a.id !== acctForm.id)) return toast('الكود مستخدم بالفعل', 'err');
     if (acctForm.id) update('accounts', acctForm.id, acctForm as Account);
     else add('accounts', { ...(acctForm as Account), opening: acctForm.opening ?? 0 });
-    toast('تم حفظ الحساب ✓');
+    toast('تم حفظ الحساب');
     setAcctForm(null);
   };
 
@@ -236,7 +236,7 @@ export function AccountingPage() {
     const jl = expenseLines(acct.code, amount);
     if (cashBlocked(jl)) return;
     add('journals', { date: today(), note: expNote || `مصروف — ${acct.name}`, source: 'expense', lines: jl });
-    toast('تم تسجيل المصروف (مدين مصروف / دائن صندوق) ✓');
+    toast('تم تسجيل المصروف (مدين مصروف / دائن صندوق) ');
     setExpenseForm(false); setExpAmount(''); setExpNote('');
   };
 
@@ -245,7 +245,7 @@ export function AccountingPage() {
     if (!lines.length) return toast('لا توجد أرصدة إيرادات/مصروفات لإغلاقها في الفترة', 'err');
     if (!isBalanced(lines)) return toast('تعذر موازنة قيد الإغلاق', 'err');
     add('journals', { date: to || today(), note: `قيد إغلاق الفترة ${from || 'البداية'} ← ${to || today()}`, source: 'closing', lines });
-    toast(`تم إغلاق الفترة — صافي الربح ${money(pl.net, CURRENCY)} رُحّل لأرباح مرحلة ✓`);
+    toast(`تم إغلاق الفترة — صافي الربح ${money(pl.net, CURRENCY)} رُحّل لأرباح مرحلة`);
     setCloseForm(false);
   };
 
@@ -279,8 +279,7 @@ export function AccountingPage() {
         <span className="mono" style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>− مدخلات {money(vat.input, CURRENCY)}</span>
         <b className="mono" style={{ color: vatPos.tone === 'carry' ? 'var(--ok-ink)' : 'var(--ink)' }}>{vatPos.text}</b>
         {vat.output === 0 && vat.input === 0 && (
-          <span style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>
-            مفيش حركة على حسابات الضريبة في الفترة — القيود لسه بتسجّل الإجمالي بدون فصل الضريبة
+          <span style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>مفيش حركة على حسابات الضريبة في الفترة — القيود لسه بتسجّل الإجمالي بدون فصل الضريبة
           </span>
         )}
       </div>
@@ -368,7 +367,7 @@ export function AccountingPage() {
                   <span>إجمالي دائنها</span>
                   <span className="mono">{money(cr, CURRENCY)}</span>
                   <span style={{ color: Math.abs(gap) < 0.01 ? 'var(--ok-ink)' : 'var(--bad-ink)', fontSize: 'var(--t-xs)', fontWeight: 600 }}>
-                    {Math.abs(gap) < 0.01 ? 'الطرفان متساويان ✓' : `فرق ${money(gap, CURRENCY)} — القيود مش متوازنة`}
+                    {Math.abs(gap) < 0.01 ? 'الطرفان متساويان ' : `فرق ${money(gap, CURRENCY)} — القيود مش متوازنة`}
                   </span>
                 </div>
               );
@@ -405,7 +404,7 @@ export function AccountingPage() {
         <div className="card">
           <div className="card-head">
             <h3>ميزان المراجعة</h3>
-            <Badge tone={tb.balanced ? 'green' : 'red'}>{tb.balanced ? 'متوازن ✓' : 'غير متوازن!'}</Badge>
+            <Badge tone={tb.balanced ? 'green' : 'red'}>{tb.balanced ? 'متوازن ' : 'غير متوازن!'}</Badge>
           </div>
           <div className="card-body" style={{ padding: 0 }}>
             <Table widths={['90px', '', '110px', '110px', '110px', '120px']} cols={['الكود', 'الحساب', 'افتتاحي', 'مدين', 'دائن', 'الرصيد']} rows={tb.rows}
@@ -482,8 +481,7 @@ export function AccountingPage() {
               <span>إجمالي الخصوم وحقوق الملكية</span><span className="mono">{money(bs.totalL + bs.totalE, CURRENCY)}</span>
             </div>
             {Math.abs(bs.diff) > 0.01 && (
-              <div style={{ padding: '0 14px 12px', fontSize: 'var(--t-xs)', color: 'var(--warn)' }}>
-                فرق غير مطبوع بمقدار {money(bs.diff, CURRENCY)} — راجع القيود غير المتوازنة أو الأرصدة الافتتاحية
+              <div style={{ padding: '0 14px 12px', fontSize: 'var(--t-xs)', color: 'var(--warn)' }}>فرق غير مطبوع بمقدار {money(bs.diff, CURRENCY)} — راجع القيود غير المتوازنة أو الأرصدة الافتتاحية
               </div>
             )}
           </div>
@@ -517,7 +515,7 @@ export function AccountingPage() {
                     </td>
                     <td><input type="number" value={l.debit || ''} onChange={e => set({ debit: Number(e.target.value) || 0, credit: 0 })} /></td>
                     <td><input type="number" value={l.credit || ''} onChange={e => set({ credit: Number(e.target.value) || 0, debit: 0 })} /></td>
-                    <td>{form.lines.length > 2 && <Button size="sm" variant="danger" onClick={() => setForm({ ...form, lines: form.lines.filter((_, xi) => xi !== i) })}>✕</Button>}</td>
+                    <td>{form.lines.length > 2 && <Button size="sm" variant="danger" onClick={() => setForm({ ...form, lines: form.lines.filter((_, xi) => xi !== i) })}>حذف</Button>}</td>
                   </tr>
                 );
               })}
@@ -525,15 +523,13 @@ export function AccountingPage() {
           </table>
           <div className="row" style={{ justifyContent: 'space-between', marginTop: 10 }}>
             <Button size="sm" variant="outline" onClick={() => setForm({ ...form, lines: [...form.lines, { code: '1101', debit: 0, credit: 0 }] })}>+ سطر</Button>
-            <div className="mono" style={{ fontWeight: 700 }}>
-              مدين {money(form.lines.reduce((s, l) => s + l.debit, 0), CURRENCY)} / دائن {money(form.lines.reduce((s, l) => s + l.credit, 0), CURRENCY)}
-              {isBalanced(form.lines.filter(l => l.debit > 0 || l.credit > 0)) && <span style={{ color: 'var(--ok)' }}> ✓ متوازن</span>}
+            <div className="mono" style={{ fontWeight: 700 }}>مدين {money(form.lines.reduce((s, l) => s + l.debit, 0), CURRENCY)} / دائن {money(form.lines.reduce((s, l) => s + l.credit, 0), CURRENCY)}
+              {isBalanced(form.lines.filter(l => l.debit > 0 || l.credit > 0)) && <span style={{ color: 'var(--ok)' }}>متوازن</span>}
             </div>
           </div>
           {form.lines.some(l => CASH_CODES.includes(l.code) && l.credit > 0) && (
             <label className="row" style={{ gap: 8, marginTop: 10, fontSize: 'var(--t-xs)', color: 'var(--warn)' }}>
-              <input type="checkbox" checked={allowNeg} onChange={e => setAllowNeg(e.target.checked)} />
-              السماح بتجاوز رصيد الصندوق/البنك — سيظهر الرصيد سالبًا في الميزانية
+              <input type="checkbox" checked={allowNeg} onChange={e => setAllowNeg(e.target.checked)} />السماح بتجاوز رصيد الصندوق/البنك — سيظهر الرصيد سالبًا في الميزانية
             </label>
           )}
           <div className="row" style={{ justifyContent: 'flex-end', marginTop: 14 }}>
@@ -596,8 +592,7 @@ export function AccountingPage() {
       {/* closing entry confirm modal */}
       {closeForm && (
         <Modal title="قيد إغلاق الفترة" onClose={() => setCloseForm(false)} width={480}>
-          <p style={{ fontSize: 'var(--t-sm)', color: 'var(--soft)' }}>
-            هيتولّد قيد تلقائي بيرحّل أرصدة الإيرادات والمصروفات للفترة {from || 'من البداية'} — {to || 'حتى الآن'} إلى حساب «أرباح مرحلة».
+          <p style={{ fontSize: 'var(--t-sm)', color: 'var(--soft)' }}>هيتولّد قيد تلقائي بيرحّل أرصدة الإيرادات والمصروفات للفترة {from || 'من البداية'} — {to || 'حتى الآن'} إلى حساب «أرباح مرحلة».
           </p>
           <div className="row" style={{ justifyContent: 'space-between' }}>
             <span>صافي الربح المرحّل</span>
