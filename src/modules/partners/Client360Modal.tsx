@@ -7,6 +7,7 @@ import { Modal } from '../../components/ui/Modal';
 import { money, num, CURRENCY } from '../../lib/format';
 import { Partner } from '../../types/entities';
 import { today } from '../../lib/dates';
+import { invoiceStatus } from '../../lib/balance';
 
 
 export function Client360Modal({ id, onClose }: { id: string; onClose: () => void }) {
@@ -29,11 +30,13 @@ export function Client360Modal({ id, onClose }: { id: string; onClose: () => voi
   }, [id]);
 
   const totalSales = totals ? Number(totals.sales_total ?? 0) : sales.reduce((s, i) => s + i.total, 0);
-  const outstanding = totals ? Number(totals.outstanding ?? 0) : sales.filter(i => i.status === 'unpaid').reduce((s, i) => s + i.total, 0);
+  const outstanding = totals ? Number(totals.outstanding ?? 0) : sales
+    .filter(i => invoiceStatus(i, (data.payments ?? []) as any, data.settings?.vatRate ?? 0).status === 'unpaid')
+    .reduce((s, i) => s + i.total, 0);
   const salesCount = totals ? Number(totals.sales_count ?? 0) : sales.length;
   // the reminder quotes the most recent unpaid invoice the browser can see; the
   // total in the message itself comes from the database
-  const unpaid = sales.filter(i => i.status === 'unpaid');
+  const unpaid = sales.filter(i => invoiceStatus(i, (data.payments ?? []) as any, data.settings?.vatRate ?? 0).status === 'unpaid');
   const lastUnpaidDate = unpaid[0]?.date ?? totals?.last_sale ?? today();
   const purchasesCount = totals ? Number(totals.purchases_count ?? 0) : purchases.length;
   const lastPurchase = totals?.last_sale ?? sales[0]?.date;
@@ -80,8 +83,13 @@ export function Client360Modal({ id, onClose }: { id: string; onClose: () => voi
                 <td className="mono">{i.date}</td>
                 <td>{i.kind === 'sale' ? 'بيع' : 'شراء'}</td>
                 <td><b>{money(i.total, CURRENCY)}</b></td>
-                <td><Badge tone={i.status === 'paid' ? 'green' : i.status === 'unpaid' ? 'red' : 'gray'}>
-                  {i.status === 'paid' ? 'مدفوعة' : i.status === 'unpaid' ? 'غير مدفوعة' : 'جزئي'}</Badge></td>
+                <td>{(() => {
+                  // the state the payment rows describe, not the field the collection path wrote:
+                  // the same badge as the sales list, for the same document
+                  const st = invoiceStatus(i, (data.payments ?? []) as any, data.settings?.vatRate ?? 0).status;
+                  return <Badge tone={st === 'paid' ? 'green' : st === 'unpaid' ? 'red' : 'gray'}>
+                    {st === 'paid' ? 'مدفوعة' : st === 'unpaid' ? 'غير مدفوعة' : st === 'cancelled' ? 'ملغاة' : st === 'returned' ? 'مرتجع' : 'جزئي'}</Badge>;
+                })()}</td>
               </tr>
             ))}
             {!sales.length && !purchases.length && <tr><td colSpan={4} style={{ color: 'var(--soft)' }}>لا فواتير بعد</td></tr>}
