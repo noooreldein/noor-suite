@@ -178,7 +178,9 @@ label.field { font-size: var(--t-xs); font-weight: 600; color: var(--soft); disp
 .topbar h1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .topbar-actions { margin-inline-start: auto; display: flex; gap: 10px; align-items: center; flex-wrap: nowrap; }
 .topbar-branch { width: auto; padding: 6px 10px; }
-.demo-chip { background: var(--warn-fill); color: var(--warn-ink); border: 1px solid var(--warn); white-space: nowrap; }
+/* Amber is the product's word for «needs attention». A demo is not a problem, and on a public
+   link the first thing a visitor reads should not look like a warning about their own data. */
+.demo-chip { background: var(--bg); color: var(--soft); border: 1px solid var(--line); white-space: nowrap; }
 .demo-chip-short { display: none; }
 @media (max-width: 700px) {
   .topbar { flex-wrap: wrap; row-gap: 8px; padding: 10px 0 8px; }

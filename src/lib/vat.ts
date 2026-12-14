@@ -17,6 +17,7 @@
  */
 import type { JLine } from './accounting';
 import { CODES } from './accounting';
+import { money, CURRENCY } from './format';
 
 const CENT = 0.005;
 
@@ -94,8 +95,11 @@ export function vatDue(mv: Map<string, { debit: number; credit: number }>): { ou
  * sentence lives here rather than in the component so a test can hold it to that.
  */
 export function vatPositionSentence(v: { output: number; input: number; due: number }): { text: string; tone: 'due' | 'carry' | 'nil' } {
-  if (v.due > CENT) return { text: `مستحق للمصلحة ${v.due.toFixed(2)}`, tone: 'due' };
-  if (v.due < -CENT) return { text: `رصيد دائن مرحّل ${Math.abs(v.due).toFixed(2)} — يترحّل للفترة القادمة`, tone: 'carry' };
+  // money(), not toFixed: this sentence lands beside figures that carry separators and a
+  // currency, and «مستحق للمصلحة 259807.91» next to «2,157,350.89 ج.م» reads as two different
+  // apps. One formatter, one shape, wherever a number is shown to a person.
+  if (v.due > CENT) return { text: `مستحق للمصلحة ${money(v.due, CURRENCY)}`, tone: 'due' };
+  if (v.due < -CENT) return { text: `رصيد دائن مرحّل ${money(Math.abs(v.due), CURRENCY)} — يترحّل للفترة القادمة`, tone: 'carry' };
   return { text: 'الرصيد صفر', tone: 'nil' };
 }
 

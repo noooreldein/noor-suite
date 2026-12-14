@@ -77,7 +77,7 @@ describe('what is owed to the authority', () => {
 
 describe('the wording of the position', () => {
   it('says what is due when there is something due', () => {
-    expect(vatPositionSentence({ output: 1400, input: 560, due: 840 })).toEqual({ text: 'مستحق للمصلحة 840.00', tone: 'due' });
+    expect(vatPositionSentence({ output: 1400, input: 560, due: 840 })).toEqual({ text: 'مستحق للمصلحة 840.00 ج.م', tone: 'due' });
   });
 
   it('calls a negative a credit carried forward, and never a refund', () => {
