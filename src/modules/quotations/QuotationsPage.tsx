@@ -14,6 +14,19 @@ import * as backend from '../../lib/backend';
 
 const VAT = 14;
 
+/** The status a reader sees. The table used to print the raw enum — `draft`, `sent`,
+ *  `approved`, `rejected` in Latin lowercase — in a column of an Arabic table, which tells
+ *  the reader in one glance that nobody finished the screen. The purchases table already
+ *  reads «مدفوعة» and «غير مدفوعة»; this is the same idea for the same kind of column. */
+const QUOTE_STATUS: Record<string, { label: string; tone: 'green' | 'red' | 'gray' | 'amber' }> = {
+  draft: { label: 'مسودة', tone: 'gray' },
+  sent: { label: 'مُرسل للعميل', tone: 'amber' },
+  approved: { label: 'معتمد', tone: 'green' },
+  rejected: { label: 'مرفوض', tone: 'red' },
+  invoiced: { label: 'تم إصدار فاتورة', tone: 'green' },
+};
+const statusOf = (s: string) => QUOTE_STATUS[s] ?? { label: s, tone: 'gray' as const };
+
 
 
 export function QuotationsPage() {
@@ -87,7 +100,7 @@ export function QuotationsPage() {
                 <td className="mono">{money(q.subtotal, null)}</td>
                 <td className="mono">{money(q.tax_amount, null)}</td>
                 <td className="mono"><b>{money(q.total, null)}</b></td>
-                <td><Badge tone={q.status === 'approved' ? 'green' : q.status === 'rejected' ? 'red' : 'gray'}>{q.status}</Badge></td>
+                <td><Badge tone={statusOf(q.status).tone}>{statusOf(q.status).label}</Badge></td>
                 <td>
                   {staff && q.status === 'draft' && (
                     <Button size="sm" variant="outline" onClick={() => update('quotations' as any, q.id, { status: 'sent' })}>إرسال</Button>
