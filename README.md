@@ -61,4 +61,13 @@ does nothing.
 - `tests/sql/` — the database gates; `tests/deploy/` — the publish gate
 - `DESIGN.md` — the design direction and the rules the design gate enforces
 
+## A note on this repository's history
+
+The commit history before the merge is not a readable record. This repository and the app it
+was merged from were both worked in a single working tree, so the merge landed as one large
+commit rather than as the sequence of small ones it was. Rewriting it into that sequence would
+mean a force-push, which would break every clone and every reference anyone else holds, so it
+was not done. What actually happened is recorded in `CHANGELOG.md` and in the messages of the
+commits made after the merge; before that point, the history is a shape, not a story.
+
 MIT.
