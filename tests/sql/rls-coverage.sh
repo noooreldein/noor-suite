@@ -15,9 +15,15 @@
 #
 #   security   every table in public has row security enabled. A table without it is a table
 #              every signed-in user reads in full.
-#   policy     every table carrying org_id has at least one policy, unless it is named in
+#   policy     every table in public has at least one policy, unless it is named in
 #              rls-internal-tables.txt with a reason. Those tables are reached only through
 #              SECURITY DEFINER functions; nothing in the app selects from them.
+#
+#              The rule is every table, not every table with org_id. A rule keyed on org_id
+#              guards the tables that happen to be shaped the way we expect, and the tables that
+#              hurt are the ones shaped unexpectedly - a settings table, a join table, whatever
+#              the next person adds at 2am without thinking about tenancy. Both shapes pass
+#              today; the wider rule is the one that keeps passing.
 #   definer    every SECURITY DEFINER function pins search_path. A definer function without
 #              it resolves names against the caller's search_path, which is how a definer
 #              function becomes a way to run someone else's code with the owner's rights.
@@ -27,6 +33,13 @@
 #
 # The counts are printed whether the gate passes or fails: "82 tables, all guarded" is the
 # fact a reader wants, and a gate that only speaks when it fails leaves the coverage unknown.
+#
+# One thing this gate taught, worth keeping next to it: migration 079's revokes live at the END
+# of docs/supabase-schema.sql, and they have to. The dump's own `GRANT ALL ... TO anon` lines
+# come earlier and hand the privilege back through PostgreSQL's PUBLIC default, so a revoke
+# placed beside the other grants is silently undone by the grant that follows. The first version
+# of that patch did exactly that, and it was only caught because this gate runs against a
+# database built from the schema file rather than the one that had been patched by hand.
 set -u
 . "$(dirname "$0")/_preflight.sh"
 require_suite_schema
@@ -48,27 +61,19 @@ NO_RLS=$(count "select coalesce(string_agg(c.relname, ' ' order by c.relname), '
 [ -z "$NO_RLS" ]; check $? "every table in public has row security enabled${NO_RLS:+ (without: $NO_RLS)}"
 
 # 2. a policy on every tenant table, except the named internal ones
-TENANT=$(count "select count(distinct c.relname)
-  from pg_class c join pg_namespace n on n.oid = c.relnamespace
-  where n.nspname = 'public' and c.relkind = 'r'
-    and exists (select 1 from information_schema.columns col
-                where col.table_schema = 'public' and col.table_name = c.relname
-                  and col.column_name = 'org_id')")
 WITH_POLICY=$(count "select count(distinct p.tablename) from pg_policies p
   where p.schemaname = 'public'")
 INTERNAL=$(grep -v '^#' "$HERE/rls-internal-tables.txt" | awk 'NF' | cut -d'|' -f1 | tr -d ' ' | tr '\n' ' ')
-echo "tenant tables: $TENANT, tables with a policy: $WITH_POLICY, internal by exception: $INTERNAL"
+echo "tables with a policy: $WITH_POLICY of $TOTAL, internal by exception: $INTERNAL"
 
 INTERNAL_SQL=$(printf "'%s'," $INTERNAL | sed 's/,$//')
+[ -n "$INTERNAL_SQL" ] || INTERNAL_SQL="''"
 BARE=$(count "select coalesce(string_agg(c.relname, ' ' order by c.relname), '')
   from pg_class c join pg_namespace n on n.oid = c.relnamespace
   where n.nspname = 'public' and c.relkind = 'r'
-    and exists (select 1 from information_schema.columns col
-                where col.table_schema = 'public' and col.table_name = c.relname
-                  and col.column_name = 'org_id')
     and not exists (select 1 from pg_policies p where p.schemaname = 'public' and p.tablename = c.relname)
-    and c.relname not in (${INTERNAL_SQL:-''})")
-[ -z "$BARE" ]; check $? "every table with org_id carries a policy${BARE:+ (without: $BARE)}"
+    and c.relname not in ($INTERNAL_SQL)")
+[ -z "$BARE" ]; check $? "every table in public carries a policy${BARE:+ (without: $BARE)}"
 
 # every name in the exception file must still exist and still have no policy: a stale
 # exception is how an allowlist grows into a blanket exemption
