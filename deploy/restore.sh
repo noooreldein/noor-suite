@@ -75,6 +75,30 @@ echo "restore: giving the auth schema back to the role that owns it on a fresh i
 docker compose exec -T db psql -U postgres -d "$POSTGRES_DB" -q -v ON_ERROR_STOP=1 -c \
   "alter schema auth owner to supabase_auth_admin; grant usage on schema auth to anon, authenticated, service_role;"
 
+# The schema is not enough: every table, sequence and function inside it came back owned by
+# postgres too, so the auth role can see the schema and still cannot read its own tables -
+# "permission denied for table schema_migrations", which is the same fault one level down.
+echo "restore: giving the objects inside the auth schema back to that role as well"
+docker compose exec -T db psql -U postgres -d "$POSTGRES_DB" -q -v ON_ERROR_STOP=1 <<'SQL'
+do $$
+declare r record;
+begin
+  for r in select tablename from pg_tables where schemaname = 'auth' loop
+    execute format('alter table auth.%I owner to supabase_auth_admin', r.tablename);
+  end loop;
+  for r in select sequencename from pg_sequences where schemaname = 'auth' loop
+    execute format('alter sequence auth.%I owner to supabase_auth_admin', r.sequencename);
+  end loop;
+  for r in select p.oid::regprocedure as sig from pg_proc p
+             join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'auth' loop
+    execute format('alter function %s owner to supabase_auth_admin', r.sig);
+  end loop;
+  for r in select viewname from pg_views where schemaname = 'auth' loop
+    execute format('alter view auth.%I owner to supabase_auth_admin', r.viewname);
+  end loop;
+end $$;
+SQL
+
 echo "restore: re-applying the bootstrap the dump cannot carry (roles, auth schema, search_path)"
 docker compose exec -T db sh -c 'psql -q -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \
   -v authenticator_password="$AUTHENTICATOR_PASSWORD" -v auth_admin_password="$AUTH_ADMIN_PASSWORD" \
