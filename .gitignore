@@ -18,3 +18,7 @@ tests/licensed-install/keys/
 
 deploy/seaweed-s3.json
 dist-demo/
+
+# one-off probes: a script written to measure one thing is not a product file, and git add -A
+# in a repo where probes live at the root is how a probe becomes part of the tree
+tmp-*.mjs
