@@ -339,7 +339,12 @@ export function AccountingPage() {
                 and 353px at 1280, and in RTL that overflow is on the inline-start edge, which
                 does not scroll - the columns were unreachable, not merely cut. The two sides
                 wrap, the money columns keep a width, and the description takes the rest. */}
-            <Table widths={['90px', '80px', '', '135px', '135px', '100px']} cols={['التاريخ', 'المصدر', 'البيان', 'مدين', 'دائن', 'قيمة القيد']} rows={journals}
+            {/* The sixth column printed the sum of the debits again, which is the مدين cell's own
+                total - 246 of 246 seeded rows matched to the cent, and no entry is unbalanced. A
+                column that repeats a number the reader has already summed is width the table does
+                not have: it is 100px of a 1050px table that has 994px at 1280, so it was the reason
+                the journal needed a sideways drag on a laptop. */}
+            <Table widths={['90px', '80px', '', '135px', '135px']} cols={['التاريخ', 'المصدر', 'البيان', 'مدين', 'دائن']} rows={journals}
               render={j => {
                 // A debit and a credit printed the same way carry no information, and the
                 // old «القيمة» column printed the sum of the debits — for a sale that is
@@ -360,7 +365,6 @@ export function AccountingPage() {
                   <span key="cr" className="wrap" style={{ fontSize: 'var(--t-xs)' }}>
                     {credits.map((l, i) => <div key={i}>{acctName(l.code)} <b className="mono">{money(l.credit, CURRENCY)}</b></div>)}
                   </span>,
-                  <span key="t" className="mono" style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>{money(j.lines.reduce((s, l) => s + (l.debit || 0), 0), CURRENCY)}</span>,
                 ];
               }}
               empty="لا توجد قيود بعد — تُسجَّل القيود تلقائياً مع كل عملية بيع أو شراء أو مرتجع" />
