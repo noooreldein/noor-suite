@@ -10,19 +10,13 @@ name: Schema Drift
 on:
   push:
     paths:
+    # A hand-kept list of gate files drifted from the gates the job actually runs: five of
+    # them — _build, function-guards, org-guard, share-cap, table-grants — could be edited
+    # without re-running the workflow that runs them. The whole directory is the filter now,
+    # so adding a gate cannot leave it un-triggered.
       - 'docs/supabase-schema.sql'
       - 'docs/merge/port/**'
-      - 'tests/sql/schema-drift.sh'
-      - 'tests/sql/purchase-order-function.sh'
-      - 'tests/sql/parent-references.sh'
-      - 'tests/sql/dead-table-refs.sh'
-      - 'tests/sql/stock-apply-contract.sh'
-      - 'tests/sql/branch-reference-guards.sh'
-      - 'tests/sql/apply-op-branch-refusal.sh'
-      - 'tests/sql/invoice-reference-fks.sh'
-      - 'tests/sql/closed-period.sh'
-      - 'tests/sql/payments.sh'
-      - 'docs/merge/port/055_payments.sql'
+      - 'tests/sql/**'
       - '.github/workflows/schema-drift.yml'
   workflow_dispatch:
 
