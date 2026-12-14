@@ -142,11 +142,15 @@ export function DashboardPage() {
         worked on, and what is running out. Same invoices and same ledger the reports page
         reads, so no figure here can disagree with the screen it opens. */}
     <Reveal when={!isEmpty} className="dash-kpis">
-      <StatCard label="مبيعات الشهر" value={money(pl.totalRev, null)} sub={`${monthSales.length} فاتورة، صافي بدون ض.ق.م`} tone="green" />
+      {/* Ink is colour too. A good month of sales is not work to do, and neither is a profit
+          that happens to be positive: only the two cards a reader must act on carry a hue —
+          money owed to them, and a loss. Everything else is ordinary ink, so a coloured
+          figure always means "this one is your job". */}
+      <StatCard label="مبيعات الشهر" value={money(pl.totalRev, null)} sub={`${monthSales.length} فاتورة، صافي بدون ض.ق.م`} />
       <StatCard label="تكلفة المبيعات" value={money(cogs, null)} sub="بضاعة خرجت من المخزن" />
       <StatCard label="مصروفات الشهر" value={money(expenses, null)} sub="إيجار ورواتب ومرافق" />
       <StatCard label="صافي الربح" value={money(pl.net, null)}
-        sub={pl.net < 0 ? 'خسارة الشهر ده' : 'بعد التكلفة والمصروفات'} tone={pl.net < 0 ? 'red' : 'primary'} />
+        sub={pl.net < 0 ? 'خسارة الشهر ده' : 'بعد التكلفة والمصروفات'} tone={pl.net < 0 ? 'red' : undefined} />
       <StatCard label="مستحق على العملاء" value={money(outstanding, null)} sub="رصيد تراكمي، مش مبيعات الشهر" tone="amber" />
     </Reveal>
 
