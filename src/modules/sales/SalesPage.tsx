@@ -1,6 +1,7 @@
 /** Sales & Purchases invoices list (shared, kind-driven). */
 import { useEffect, useMemo, useState } from 'react';
 import { paymentState, isOverdue, isStillOwed, SALE_STATES } from '../../lib/invoiceState';
+import { invoiceStatus } from '../../lib/balance';
 import { useStore } from '../../store/AppStore';
 import { fromGross } from '../../lib/vat';
 import { figuresFromLines } from '../../lib/invoiceMath';
@@ -343,7 +344,8 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
               // An invoice issued last week and not yet paid is normal, not a problem. Colour
               // marks a problem and nothing else: plain until it is due, amber once it needs
               // chasing, red only after the due date has passed.
-              const d = paymentState(i, today());
+              // the badge reads the state the payment rows describe, not the stored field
+              const d = paymentState({ ...i, status: invoiceStatus(i, (data.payments ?? []) as any, data.settings?.vatRate ?? 0).status }, today());
               // the long label («غير مدفوعة — فات ميعادها») is a sentence and a 78px column
               // turns it into three lines; on a phone the same state is one word, and the
               // chip row above is where the full sentence lives

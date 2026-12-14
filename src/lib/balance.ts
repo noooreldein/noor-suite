@@ -9,7 +9,7 @@
  *  collected figure is the only truth it has, and `source` says so rather than pretending the two
  *  are the same kind of fact.
  */
-import { outstanding, type Payment } from './payments';
+import { outstanding, statusFor, type Payment } from './payments';
 import { figuresFromLines } from './invoiceMath';
 
 export interface InvoiceBalance {
@@ -28,4 +28,22 @@ export function invoiceBalance(inv: any, payments: Payment[], vatRate: number): 
   }
   const collected = Number(inv?.collected) || 0;
   return { total, paid: collected, owed: Math.max(0, Math.round((total - collected) * 100) / 100), source: 'stored' };
+}
+
+/** The state a document is in, from the payments recorded against it.
+ *
+ *  status is a stored field that the collection path writes. An invoice reading «مدفوعة» with no
+ *  payment row behind it is the worst thing on the screen for someone about to sell this, and
+ *  lib/payments.ts already had statusFor() to answer the question from the rows. Cancelled and
+ *  returned documents keep their stored state: those are decisions, not arithmetic.
+ */
+export function invoiceStatus(
+  inv: any, payments: Payment[], vatRate: number,
+): { status: 'paid' | 'partial' | 'unpaid' | 'cancelled' | 'returned'; source: 'payments' | 'stored' } {
+  if (inv?.status === 'cancelled') return { status: 'cancelled', source: 'stored' };
+  if (inv?.kind === 'return' || inv?.status === 'returned') return { status: 'returned', source: 'stored' };
+  const rows = (payments ?? []).filter((p) => p.invoiceId === inv?.id);
+  if (!rows.length) return { status: (inv?.status ?? 'unpaid') as 'paid' | 'partial' | 'unpaid', source: 'stored' };
+  const total = figuresFromLines(inv, vatRate).total;
+  return { status: statusFor(total, payments, inv.id), source: 'payments' };
 }

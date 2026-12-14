@@ -22,7 +22,8 @@ import { BarChart } from '../../components/charts/BarChart';
 import { StatCard } from '../../components/ui/StatCard';
 import { incomeStatement, DEFAULT_COA } from '../../lib/accounting';
 import { monthBreakEven } from '../../lib/breakeven';
-import { invoiceBalance } from '../../lib/balance';
+import { invoiceBalance, invoiceStatus } from '../../lib/balance';
+import { figuresFromLines } from '../../lib/invoiceMath';
 import { lastMonths, monthKey, monthName } from '../../lib/dates';
 
 export function DashboardPage() {
@@ -35,7 +36,9 @@ export function DashboardPage() {
   // there: home said 9 overdue while the list showed 8 when the two screens each decided for
   // themselves what the word meant.
   const overdue = useMemo(
-    () => (data.invoices ?? []).filter((i: any) => isOverdue(i, today())),
+    () => (data.invoices ?? [])
+      .map((i: any) => ({ ...i, status: invoiceStatus(i, (data.payments ?? []) as any, data.settings?.vatRate ?? 0).status }))
+      .filter((i: any) => isOverdue(i, today())),
     [data.invoices]);
   const dueToday = useMemo(
     () => (data.invoices ?? []).filter((i: any) =>
@@ -96,9 +99,12 @@ export function DashboardPage() {
     label: monthName(k),
     // net of VAT, and net of the returns, so the bar for this month equals the sales card
     // beside it instead of sitting 14% above it with a refund counted as a sale
+    // Net of VAT and net of returns, from the same function the sales row uses: the chart and the
+    // row beside it describe the same invoices, so they read one derivation rather than two sums
+    // that happen to agree today.
     value: (data.invoices ?? [])
       .filter((i: any) => (i.kind === 'sale' || i.kind === 'return') && i.status !== 'cancelled' && monthKey(String(i.date)) === k)
-      .reduce((s: number, i: any) => s + (i.kind === 'return' ? -Number(i.subtotal || 0) : Number(i.subtotal || 0)), 0),
+      .reduce((s: number, i: any) => s + figuresFromLines(i, data.settings?.vatRate ?? 0).net, 0),
   })), [data.invoices]);
 
   const oldestDays = overdue.reduce((d: number, i: any) => {
