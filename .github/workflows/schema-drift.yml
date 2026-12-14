@@ -69,3 +69,21 @@ jobs:
         run: sh tests/sql/closed-period.sh
       - name: A collection lands with its entry, and the database refuses the rest
         run: sh tests/sql/payments.sh
+      # These three are the ones that guard a *class* of defect rather than one function, and
+      # each of them has already found a real one: tables created by a later migration with no
+      # GRANT, a definer function that reached every company's rows because the guard only
+      # looked at its arguments, and a public write endpoint with no ceiling. A guard that runs
+      # on demand is a guard that runs after the incident.
+      # Both of these check a whole schema, so they need one built: on the runner the default
+      # database is the service container's empty `postgres`, where "no table is missing a
+      # grant" is true because there are no tables.
+      - name: Build one database for the schema-wide gates
+        run: |
+          DB=$(sh tests/sql/_build.sh gate_db)
+          echo "PGDATABASE=$DB" >> "$GITHUB_ENV"
+      - name: Every table the app reads is granted to the signed-in role
+        run: sh tests/sql/table-grants.sh
+      - name: No definer function reaches org rows without checking who is asking
+        run: sh tests/sql/function-guards.sh
+      - name: A public share link has a ceiling
+        run: sh tests/sql/share-cap.sh

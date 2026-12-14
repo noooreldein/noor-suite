@@ -10,6 +10,9 @@
 set -eu
 
 . "$(dirname "$0")/_preflight.sh"
+# A database with no schema has no functions to check, and reporting OK over it is the exact
+# failure this gate exists to prevent.
+require_suite_schema
 n=$(psql -qtA -v ON_ERROR_STOP=1 <<'SQL'
 WITH fn AS (
   SELECT p.oid, p.proname, pg_get_function_identity_arguments(p.oid) AS args,
