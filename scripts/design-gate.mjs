@@ -116,13 +116,16 @@ for (const file of files) {
       if (!allowed) fail(file, line, 'a gradient that is not the shimmer', text.trim().slice(0, 60));
     }
     if (/letter-spacing/.test(text)) fail(file, line, 'tracking on Arabic text', text.trim().slice(0, 60));
-    // Motion: one curve and two durations, defined once as tokens. A shorthand
+    // Motion: closed sets of tokens, never a duration typed at the call site. A shorthand
     // `transition: .15s` animates every property, which is how a hover ends up moving a
-    // layout, and a duration outside the two steps is a third language nobody agreed to.
+    // layout. Two sets are allowed and both are tokens: the interaction pair (--dur-1,
+    // --dur-2) for press, hover and dialog, and the entrance set (--m-*) for the reveal, the
+    // count-up, the sparkline draw and the nav pill. A literal duration here is a third
+    // language nobody agreed to; `none` is how prefers-reduced-motion turns them all off.
     if (/transition\s*:\s*all\b/.test(text)) fail(file, line, 'transition: all', text.trim().slice(0, 60));
     for (const m of text.matchAll(/transition(?:-duration)?\s*:\s*([^;}]*)/g)) {
       const v = m[1].replace(/['"]/g, '').trim();
-      if (/var\(--dur-(1|2)\)/.test(v) || /0\.01ms/.test(v)) continue;
+      if (/var\(--dur-(1|2)\)/.test(v) || /var\(--m-[a-z-]+\)/.test(v) || /0\.01ms/.test(v) || v === 'none') continue;
       fail(file, line, 'a transition outside the two durations', v.trim().slice(0, 40));
     }
     const em = text.match(EMOJI);

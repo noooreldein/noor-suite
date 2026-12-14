@@ -1,6 +1,6 @@
 /* CANONICAL: noor-suite@0aac1b6 src/styles/theme.css
    Do not edit here. Change it in the Suite and copy it.
-   tokens-sha256: fcb485f7c7954eeb6191ece0df1dfce4533b47f4d57755ec3c99196b105f1e08 */
+   tokens-sha256: af2b1acb1c3f49976d29a9f03b38a6016217ae488ffa8bd91da1abe38667bf95 */
 /* tokens:start */
 :root{
   --bg:#f5f6fa; --card:#ffffff; --ink:#111827; --soft:#6b7280; --line:#e5e7eb;
@@ -30,6 +30,28 @@
 
   /* type: seven steps, 13px is the floor */
   --t-xs:13px; --t-sm:14px; --t-md:15px; --t-lg:18px; --t-xl:22px; --t-2xl:32px; --t-3xl:44px;
+
+  /* motion: one language, measured from the reference rather than chosen. Two entrances
+     (a section, and the cards inside it), one count-up curve, one draw, one nav pill.
+     Nothing animates on load: a reveal fires when its screen is entered AND its content has
+     landed, because an entrance that fires at mount finds an empty screen and tags nothing.
+     The same numbers go to the other products that carry this block, so they live here and
+     src/lib/motion.ts reads them, with a test that fails when the two disagree. */
+  --m-fade:240ms;        /* opacity of an entering section or card */
+  --m-rise:350ms;        /* the same entrance's translateY */
+  --m-rise-from:20px;
+  --m-stagger:40ms;      /* between siblings, in DOM order */
+  --m-stagger-cap:400ms; /* a long list shares 400ms, it does not run to 4 seconds */
+  --m-lead:20ms;         /* the container leads its first card */
+  --m-count:940ms;       /* count-up, expo.out */
+  --m-count-quick:660ms; /* the same curve when a screen needs it snappier */
+  --m-draw:650ms;        /* sparkline, left to right, near linear */
+  --m-pill-in:360ms;     /* nav pill leading edge, power3.out */
+  --m-pill-out:550ms;    /* nav pill trailing edge, power3.inOut */
+  --ease-out-hard:cubic-bezier(.16,1,.3,1);
+  --ease-draw:cubic-bezier(.4,0,.6,1);
+  --ease-power3-out:cubic-bezier(.215,.61,.355,1);
+  --ease-power3-inout:cubic-bezier(.645,.045,.355,1);
 }
 /* tokens:end */
 
@@ -37,8 +59,9 @@
    --blue/--blue-soft, which the state-pair commit deletes once its four uses have a
    state to point at. */
 :root{ --sidebar:#111827; --mono:'JetBrains Mono',monospace;
-  /* One motion language: two durations and one curve, so every press, hover and dialog in
-     the product moves the same way. Nothing animates on load. */
+  /* Interaction feedback: two durations and one curve, so every press, hover and dialog
+     moves the same way. The entrance, count-up, draw and pill numbers are in the shared
+     block above, because they are the same in every product that carries it. */
   --dur-1:150ms; --dur-2:200ms; --ease:cubic-bezier(.2,.6,.2,1);
   /* Arabic runs a pixel above the Latin step at the same role, so it is its own token. */
   --t-ar:15px;

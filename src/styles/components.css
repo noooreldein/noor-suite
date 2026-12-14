@@ -317,7 +317,7 @@ label.field { font-size: var(--t-xs); font-weight: 600; color: var(--soft); disp
 .work-today { margin-bottom: 16px; }
 .work-row { display: flex; align-items: center; gap: 12px; width: 100%; text-align: start;
   background: none; border: 0; border-top: 1px solid var(--line); padding: 11px 2px; cursor: pointer; }
-.work-row:first-child { border-top: 0; }
+.work-row:first-child, .reveal > .work-row:first-child { border-top: 0; }
 .work-row:hover { background: var(--bg); }
 .work-what { display: flex; flex-direction: column; gap: 2px; flex: 1; }
 .work-sub { font-size: var(--t-xs); color: var(--soft); }
@@ -368,3 +368,25 @@ label.field { font-size: var(--t-xs); font-weight: 600; color: var(--soft); disp
    themselves: a number flush against the card's border reads as clipped even when it is whole. */
 .tbl-scroll th:first-child, .tbl-scroll td:first-child { padding-inline-start: 14px; }
 .tbl-scroll th:last-child, .tbl-scroll td:last-child { padding-inline-end: 14px; }
+
+/* ---- motion: one entrance, one counter, one draw -------------------------------
+   The numbers are tokens (theme.css); this is the only place the shapes live. A reveal
+   starts hidden and is shown by data-shown, which Reveal sets when the element is on screen
+   AND its content has landed. The container leads its first child by --m-lead, then the
+   children follow in DOM order by --m-step. */
+.reveal { opacity: 0; transform: translateY(var(--m-rise-from));
+  transition: opacity var(--m-fade) var(--ease-out-hard), transform var(--m-rise) var(--ease-out-hard); }
+.reveal[data-shown="1"] { opacity: 1; transform: none; }
+.reveal > * { opacity: 0; transform: translateY(var(--m-rise-from));
+  transition: opacity var(--m-fade) var(--ease-out-hard), transform var(--m-rise) var(--ease-out-hard);
+  transition-delay: calc(var(--m-lead) + var(--i, 0) * var(--m-step)); }
+.reveal[data-shown="1"] > * { opacity: 1; transform: none; }
+
+/* A sparkline draws left to right. pathLength=1 in the component makes the dash exactly one
+   line long, so the draw is the same whatever the path's real length is. */
+.spark-line { stroke-dasharray: 1; stroke-dashoffset: 1; }
+.spark-line[data-drawn="1"] { stroke-dashoffset: 0; transition: stroke-dashoffset var(--m-draw) var(--ease-draw); }
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal, .reveal > *, .spark-line { transition: none; opacity: 1; transform: none; stroke-dashoffset: 0; }
+}

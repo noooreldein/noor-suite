@@ -16,6 +16,8 @@ import { useStore } from '../../store/AppStore';
 import { today } from '../../lib/dates';
 import { isOverdue } from '../../lib/invoiceState';
 import { money, CURRENCY } from '../../lib/format';
+import { Reveal } from '../../components/ui/Reveal';
+import { CountUp } from '../../components/ui/CountUp';
 
 export function DashboardPage() {
   const { data } = useStore();
@@ -60,13 +62,15 @@ export function DashboardPage() {
   return (
     <div className="card work-today">
       <div className="card-head"><h3>أعمل إيه دلوقتي</h3></div>
-      <div className="card-body">
+      {/* The entrance waits for the rows: `when` is true only once the workspace has data,
+          which is the difference between a reveal and a flash of nothing. */}
+      <Reveal when={!isEmpty} className="card-body">
         <button className="work-row" onClick={() => { sessionStorage.setItem('ns_sales_tab', 'overdue'); navigate('sales'); }}>
           <span className="work-what">
             <b>فواتير فاتها ميعادها</b>
             <span className="work-sub">{overdue.length ? `أقدمها متأخرة ${oldestDays} يوم` : 'مفيش فاتورة متأخرة'}</span>
           </span>
-          <span className="work-num mono">{overdue.length}</span>
+          <span className="work-num mono"><CountUp value={overdue.length} /></span>
           <span className="work-amount mono">{money(overdueTotal, CURRENCY)}</span>
         </button>
 
@@ -75,7 +79,7 @@ export function DashboardPage() {
             <b>فواتير مستحقة النهاردة</b>
             <span className="work-sub">{dueToday.length ? 'سلّمها قبل قفل اليوم' : 'مفيش مستحق النهاردة'}</span>
           </span>
-          <span className="work-num mono">{dueToday.length}</span>
+          <span className="work-num mono"><CountUp value={dueToday.length} /></span>
           <span className="work-amount mono">{money(dueTodayTotal, CURRENCY)}</span>
         </button>
 
@@ -84,10 +88,10 @@ export function DashboardPage() {
             <b>أصناف تحت حد الطلب</b>
             <span className="work-sub">{lowStock.length ? lowStock.slice(0, 2).map((p: any) => p.name).join(' · ') : 'المخزون فوق الحدود'}</span>
           </span>
-          <span className="work-num mono">{lowStock.length}</span>
+          <span className="work-num mono"><CountUp value={lowStock.length} /></span>
           <span className="work-amount" />
         </button>
-      </div>
+      </Reveal>
       {/* The figures are not gone, they have a home: a line, not a card wall. */}
       <div className="card-foot">
         <button className="link-btn" onClick={() => navigate('reports')}>الأرقام كلها — المبيعات والمصروفات وصافي الربح — في التقارير</button>
