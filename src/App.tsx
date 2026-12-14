@@ -7,6 +7,7 @@ import { Topbar } from './components/layout/Topbar';
 // NotificationCenter lives in the Topbar on this branch; the expiry banner is the
 // licence warning main added and it belongs above the page, where the workspace renders.
 import { ExpiryBanner } from './components/system/ExpiryBanner';
+import { Reveal } from './components/ui/Reveal';
 import { DashboardPage } from './modules/dashboard/DashboardPage';
 import { PosPage } from './modules/pos/PosPage';
 import { SalesPage } from './modules/sales/SalesPage';
@@ -216,7 +217,12 @@ function Shell() {
       <main className="main-area">
         <Topbar title={title} onMenu={() => setMenuOpen(o => !o)} menuOpen={menuOpen} />
         <div style={{ padding: '0 16px' }}><ExpiryBanner /></div>
-        {moduleAllowed(route) ? <Page /> : <ModuleLock route={route} title={title} />}
+        {/* The entrance belongs to the route, not to a page that remembered to ask for it: it
+            was on the dashboard only, so twenty-two of twenty-three screens had no motion at
+            all. Keyed by route so leaving and returning is an entrance, not a re-render. */}
+        {moduleAllowed(route)
+          ? <Reveal key={route} className="page-reveal"><Page /></Reveal>
+          : <ModuleLock route={route} title={title} />}
         <Toasts />
       </main>
     </div>
