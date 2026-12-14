@@ -80,12 +80,28 @@ fi
 gate "build"                npx vite build
 gate "bundle-mode"          sh scripts/check-bundle-mode.sh
 
-BASE=${SURFACE_AUDIT_BASE:-http://localhost:5199/}
 VITE_PID=""
-if curl -sf -o /dev/null "$BASE" 2>/dev/null; then
-  echo "  surface: using the app already at $BASE"
+SURFACE_MODE=""
+SURFACE_BLOCKED=0
+if [ -n "${SURFACE_AUDIT_BASE:-}" ]; then
+  # naming a base is a deliberate choice: audit that one, and say so in the summary
+  BASE=$SURFACE_AUDIT_BASE
+  SURFACE_MODE="the server you named, $BASE"
+  echo "  surface: auditing the server you named at $BASE"
+elif curl -sf -o /dev/null http://localhost:5199/ 2>/dev/null; then
+  # Something is already on the port and this script did not start it. Adopting it is how a
+  # harness ends up auditing a tree nobody chose - the same substitution as a gate that passes
+  # because it never ran. Refuse, and say what to do about it.
+  BASE=http://localhost:5199/
+  SURFACE_BLOCKED=1
+  SURFACE_MODE="nothing (a stranger was already on $BASE)"
+  CANNOT=$((CANNOT + 1))
+  failed_names="$failed_names surface-audit keyboard-audit"
+  printf 'CANNOT RUN  %-22s %s\n' "surface-audit" "something is already listening on $BASE that this script did not start — stop it, or pass SURFACE_AUDIT_BASE=http://... to audit that server deliberately"
 else
-  echo "  surface: starting a dev server at $BASE for the audit"
+  BASE=http://localhost:5199/
+  SURFACE_MODE="a server it started at $BASE"
+  echo "  surface: starting its own dev server at $BASE for the audit"
   npx vite --port 5199 --strictPort > /tmp/check-surface.log 2>&1 &
   VITE_PID=$!
   for _i in $(seq 1 40); do sleep 1; curl -sf -o /dev/null "$BASE" 2>/dev/null && break; done
@@ -101,11 +117,15 @@ cleanup() {
   wait "$VITE_PID" 2>/dev/null
 }
 trap cleanup EXIT INT TERM
-gate "surface-audit"        node scripts/surface-audit.mjs "$BASE"
-# the keyboard walk needs the same running app. It reloads each route so Tab starts at the top of
-# the document, which is why it takes a couple of minutes - the alternative is a green measured
-# from wherever the last click left focus.
-gate "keyboard-audit"       node scripts/keyboard-audit.mjs "$BASE"
+if [ "$SURFACE_BLOCKED" -eq 0 ]; then
+  gate "surface-audit"      node scripts/surface-audit.mjs "$BASE"
+  # the keyboard walk needs the same running app. It reloads each route so Tab starts at the top
+  # of the document, which is why it takes a couple of minutes - the alternative is a green
+  # measured from wherever the last click left focus.
+  gate "keyboard-audit"     node scripts/keyboard-audit.mjs "$BASE"
+else
+  printf 'CANNOT RUN  %-22s %s\n' "keyboard-audit" "no server this script started, and the one on the port is not its own"
+fi
 
 echo
 if [ "$FAST" -eq 1 ]; then
@@ -117,12 +137,12 @@ fi
 
 echo
 if [ "$failed" -ne 0 ] || [ "$CANNOT" -ne 0 ]; then
-  echo "check: FAILED at $TIP — $ran gate(s) run, $failed failed, $CANNOT could not run:$failed_names"
-  [ "$CANNOT" -ne 0 ] && echo "  a gate that could not run is not a pass: set PGHOST/PGUSER/PGPASSWORD, or start the local stack"
+  echo "check: FAILED at $TIP — $ran gate(s) run, $failed failed, $CANNOT could not run:$failed_names; surface: $SURFACE_MODE"
+  [ "$CANNOT" -ne 0 ] && echo "  a gate that could not run is not a pass: read the CANNOT RUN line above for what it needs"
   exit 1
 fi
 if [ "$skipped" -ne 0 ]; then
-  echo "check: all $ran gate(s) passed at $TIP, $skipped skipped (see the SKIP line)"
+  echo "check: all $ran gate(s) passed at $TIP, $skipped skipped (see the SKIP line); surface: $SURFACE_MODE"
 else
-  echo "check: all $ran gate(s) passed at $TIP"
+  echo "check: all $ran gate(s) passed at $TIP; surface: $SURFACE_MODE"
 fi

@@ -62,3 +62,27 @@ badge feel alive.
 the outstanding card and the accounting gap check; approval creates the invoice with the
 quoted lines; the invoice and the quotation link to each other both ways, because a one-way
 link is how a document gets orphaned.
+
+## 4. Long tables cost hundreds of Tab presses to reach the last row
+
+**What is wrong.** Measured by `scripts/keyboard-audit.mjs` at bab8f9a, walking each route with
+real Tab presses: every control on every route is reachable, in page order, with a focus ring
+painted, and Enter on a link goes where the link says. The cost is the distance. Tab stops per
+route: sales 477, etax 246, inventory 94, partners 78, purchases 61, crm 46, projects 45,
+services 43, purchaseOrders 38, accounting 38, dashboard 37, pipeline 34, reports 32, reminders
+31, bi 29, calendar 29, team 29, analysis 29, workshop 28, quotations 40, settings 39, hr 40,
+pos 51.
+
+The ⋯ row menu on row 200 of the sales table is about four hundred presses away from the top of
+the page. Reachable, in the strict sense the audit measures; not discoverable, in the sense that
+matters to someone working through a ledger.
+
+**Why it was not fixed.** The tab count is a symptom. A list of 218 invoices is one unpaged
+scroll, and no focus model makes a 218-row scroll pleasant. The fix is pagination or
+virtualisation plus roving focus inside the table (arrow keys move between rows, Tab enters and
+leaves the grid once), which is a product decision about how the till and the ledger are worked
+through - not a CSS change.
+
+**What fixed means.** A table renders one page of rows; Tab enters the grid once and arrow keys
+move within it; the keyboard audit's tab-stop count for the long routes drops to the size of a
+page plus the surrounding controls, and every row's actions stay reachable from the keyboard.
