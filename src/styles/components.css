@@ -397,6 +397,10 @@ label.field { font-size: var(--t-xs); font-weight: 600; color: var(--soft); disp
    red only on hover. The row's loudest element must never be the thing that removes it. */
 .btn-danger-quiet { background: transparent; border-color: transparent; color: var(--soft); }
 .btn-danger-quiet:hover { color: var(--bad-ink); background: var(--bad-fill); border-color: transparent; }
+/* A cell that carries a list or a sentence wraps instead of forcing the table wider: a fixed
+   table whose content is wider than its box overflows on the inline-start edge, and in RTL that
+   edge does not scroll, so the overflow is unreachable rather than hidden. */
+.tbl-scroll td.wrap, .tbl-scroll td.wrap .mono { white-space: normal; }
 .tbl-scroll th:first-child, .tbl-scroll td:first-child { padding-inline-start: 14px; }
 .tbl-scroll th:last-child, .tbl-scroll td:last-child { padding-inline-end: 14px; }
 

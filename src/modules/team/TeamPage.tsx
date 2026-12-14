@@ -99,15 +99,23 @@ export function TeamPage() {
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="card-head"><h3>الأدوار والصلاحيات</h3></div>
         <div className="card-body" style={{ padding: 0 }}>
-          <Table widths={['130px', '70px', '']} cols={['الدور', 'أقسام', 'اللي بيوصله']} rows={ALL_ROLES}
+          {/* The list of sections is the one cell that cannot be a single line: twenty section
+              names in a fixed table pushed the table 471px past its own box, and in RTL the edge
+              it overflowed is the inline-start edge, which is not scrollable - the columns were
+              not merely cut, they were unreachable. So the count is the cell and the list is
+              behind a disclosure that wraps. */}
+          <Table widths={['120px', '80px', '']} cols={['الدور', 'أقسام', 'الأقسام اللي بيوصلها']} rows={ALL_ROLES}
             render={(role: Role) => {
               const open = Object.keys(NAV_ROLES).filter(p => canAccess(role, p));
               return [
                 <Badge key="r" tone={role === 'owner' ? 'primary' : 'gray'}>{ROLE_LABEL[role]}</Badge>,
                 <span key="c" className="mono">{open.length}</span>,
-                <span key="l" className="muted" style={{ fontSize: 'var(--t-xs)' }}>
-                  {open.map(p => routes.find(r => r.path === p)?.title ?? p).join(' · ')}
-                </span>,
+                <details key="l">
+                  <summary className="muted" style={{ fontSize: 'var(--t-xs)', cursor: 'pointer' }}>اعرض الأقسام</summary>
+                  <div className="muted" style={{ fontSize: 'var(--t-xs)', marginTop: 4, whiteSpace: 'normal', lineHeight: 1.7 }}>
+                    {open.map(p => routes.find(r => r.path === p)?.title ?? p).join(' · ')}
+                  </div>
+                </details>,
               ];
             }} />
         </div>

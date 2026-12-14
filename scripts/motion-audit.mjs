@@ -112,7 +112,11 @@ const measure = async (route, reduced) => {
     if (JSON.stringify(frames[i].transforms) === JSON.stringify(last.transforms)) { settled = frames[i].t; break; }
   }
   const stagger = new Set(frames[2] ? frames[2].delays : []).size;
-  return { moved, settled, stagger, dur: frames[0].dur, children: frames[0].children };
+  // the child count and the stagger have to come from the same walk: the first frame is
+  // captured before the page has rendered its rows, so children was 0 while the stagger was
+  // read at frame 2 - and the rule `children > 2 && stagger < 2` never fired. A route with a
+  // collapsed stagger reported stagger=1 and passed.
+  return { moved, settled, stagger, dur: frames[0].dur, children: Math.max(...frames.map((f) => f.children)) };
 };
 
 const problems = [];

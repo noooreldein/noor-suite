@@ -334,7 +334,12 @@ export function AccountingPage() {
             }))))}>CSV</Button>
           </div>
           <div className="card-body" style={{ padding: 0 }}>
-            <Table widths={['90px', '80px', '', '', '', '']} cols={['التاريخ', 'المصدر', 'البيان', 'مدين', 'دائن', 'قيمة القيد']} rows={journals}
+            {/* The two sides of the entry are the wide cells: they hold one line per account.
+                With every cell nowrap the table's content ran 193px past its own box at 1440
+                and 353px at 1280, and in RTL that overflow is on the inline-start edge, which
+                does not scroll - the columns were unreachable, not merely cut. The two sides
+                wrap, the money columns keep a width, and the description takes the rest. */}
+            <Table widths={['90px', '80px', '', '135px', '135px', '100px']} cols={['التاريخ', 'المصدر', 'البيان', 'مدين', 'دائن', 'قيمة القيد']} rows={journals}
               render={j => {
                 // A debit and a credit printed the same way carry no information, and the
                 // old «القيمة» column printed the sum of the debits — for a sale that is
@@ -349,10 +354,10 @@ export function AccountingPage() {
                   <span key="n">{j.note}{j.ref ? <span className="muted" style={{ fontSize: 'var(--t-xs)' }}> #{String(j.ref).slice(-6)}</span> : null}
                     {docValue(j.ref) ? <span className="muted" style={{ fontSize: 'var(--t-xs)' }}> · قيمة الفاتورة {money(docValue(j.ref)!, CURRENCY)}</span> : null}
                   </span>,
-                  <span key="dr" style={{ fontSize: 'var(--t-xs)' }}>
+                  <span key="dr" className="wrap" style={{ fontSize: 'var(--t-xs)' }}>
                     {debits.map((l, i) => <div key={i}>{acctName(l.code)} <b className="mono">{money(l.debit, CURRENCY)}</b></div>)}
                   </span>,
-                  <span key="cr" style={{ fontSize: 'var(--t-xs)' }}>
+                  <span key="cr" className="wrap" style={{ fontSize: 'var(--t-xs)' }}>
                     {credits.map((l, i) => <div key={i}>{acctName(l.code)} <b className="mono">{money(l.credit, CURRENCY)}</b></div>)}
                   </span>,
                   <span key="t" className="mono" style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>{money(j.lines.reduce((s, l) => s + (l.debit || 0), 0), CURRENCY)}</span>,
