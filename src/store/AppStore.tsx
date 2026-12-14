@@ -334,6 +334,10 @@ export function AppStoreProvider({ children, seedFn }: { children: React.ReactNo
   const reseed = useCallback(() => {
     setData(db.reset());
     const fresh = db.normalize(seedFn());
+    // A marker, so a screen can say "these numbers are the demo's" instead of leaving a visitor
+    // to guess whether 382,526.32 is the business they just opened. It is set here, where the
+    // demo is loaded, and never on a workspace someone built themselves.
+    fresh.settings = { ...(fresh.settings ?? {}), seededDemo: true } as any;
     // the seed builds rows directly, so it bypasses the load-time numbering pass: a
     // seeded invoice would print its row id instead of a series number
     const numbered = backfillNumbers(fresh.invoices ?? []);

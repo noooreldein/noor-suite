@@ -197,6 +197,13 @@ export function DashboardPage() {
       <StatCard label="مستحق على العملاء" value={money(outstanding, null)} sub="رصيد تراكمي، مش مبيعات الشهر" tone="amber" />
     </Reveal>
 
+    {/* Said once, on the page that shows the figures: a first-run visitor is looking at the
+        demo's numbers, not at a business. A demo that admits it is a demo reads as confident; one
+        that lets a visitor believe 382,526.32 is theirs reads as a trick. */}
+    {data.settings?.seededDemo && (
+      <p className="seed-note">الأرقام اللي فوق بيانات تجريبية جاهزة، مش شغل شركتك — وأي حاجة تضيفها بتتحفظ على جهازك وتفضل موجودة بعد ما تعمل ريفريش.</p>
+    )}
+
     <div className="dash-two">
       <div className="card">
         <div className="card-head"><h3>المبيعات آخر ٦ شهور</h3></div>

@@ -502,6 +502,9 @@ label.field { font-size: var(--t-xs); font-weight: 600; color: var(--soft); disp
    what is running out. Two columns at a desk width and one at phone width, because four KPI
    cards stacked at 390 is a scroll rather than a screen. */
 .dash-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+/* The demo's admission, once, in the ordinary soft ink: it is a note about the page, not a
+   warning banner, so it does not compete with the numbers it is describing. */
+.seed-note { margin: -6px 0 16px; font-size: var(--t-xs); color: var(--soft); }
 .dash-two { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr); gap: 12px; margin-bottom: 16px; }
 @media (max-width: 900px) {
   .dash-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
