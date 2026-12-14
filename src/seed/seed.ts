@@ -40,22 +40,85 @@ export function seed(): db.DBData {
     { id: 'ptn_3', name: 'أحمد سمير', type: 'customer', phone: '01223456789', address: 'الجيزة' },
     { id: 'ptn_4', name: 'مكتبة المستقبل', type: 'customer', phone: '01098765432', address: 'الإسكندرية' },
     { id: 'ptn_5', name: 'Tech Import Co.', type: 'supplier', phone: '01276543210', address: 'بورسعيد' },
+    { id: 'ptn_6', name: 'مدرسة النور الدولية', type: 'customer', phone: '01022334455', address: 'المنصورة' },
+    { id: 'ptn_7', name: 'صيدلية الشفاء', type: 'customer', phone: '01133445566', address: 'طلخا' },
+    { id: 'ptn_8', name: 'م. هدى عبد الرحمن', type: 'customer', phone: '01244556677', address: 'القاهرة' },
+    { id: 'ptn_9', name: 'شركة الأمل للمقاولات', type: 'customer', phone: '01055667788', address: 'المنصورة' },
+    { id: 'ptn_10', name: 'مركز الرحمة الطبي', type: 'customer', phone: '01166778899', address: 'المحلة' },
+    { id: 'ptn_11', name: 'مطعم الذوق', type: 'customer', phone: '01277889900', address: 'المنصورة' },
+    { id: 'ptn_12', name: 'م. كريم فؤاد', type: 'customer', phone: '01088990011', address: 'دمياط' },
+    { id: 'ptn_13', name: 'مكتب المحاسبين المتحدين', type: 'customer', phone: '01199001122', address: 'المنصورة' },
+    { id: 'ptn_14', name: 'ورشة الإتقان', type: 'customer', phone: '01200112233', address: 'طلخا' },
+    { id: 'ptn_15', name: 'المصرية لأجهزة الحاسب', type: 'supplier', phone: '01011223344', address: 'القاهرة' },
   ].map(mk);
 
+  // Ninety days of trading, generated from a fixed seed so the demo is the same on every
+  // load and its dates are always relative to the day it runs. The old five invoices had
+  // one of each status between them, which is the loudest tell a demo has: a real book has
+  // invoices that were paid late, one paid in part, one cancelled before it went out, and
+  // a page nobody scrolls to the end of.
+  let rs = 20251214;
+  const rnd = () => { rs = (rs * 1103515245 + 12345) & 0x7fffffff; return rs / 0x7fffffff; };
+  const pick = <T,>(a: T[]): T => a[Math.floor(rnd() * a.length)];
+  const customers = ['ptn_2', 'ptn_3', 'ptn_4', 'ptn_6', 'ptn_7', 'ptn_8', 'ptn_9', 'ptn_10', 'ptn_11', 'ptn_12', 'ptn_13', 'ptn_14'];
+  const suppliers = ['ptn_1', 'ptn_5', 'ptn_15'];
+  const catalogue = d.products as any[];
+  const costOf = new Map(catalogue.map((p: any) => [p.id, Number(p.cost) || 0]));
+  const priceOf = new Map(catalogue.map((p: any) => [p.id, Number(p.price) || 0]));
+
+  // Purchases first, because they are what the sales can draw on: a shop cannot sell stock
+  // it never bought, and the books say so — opening stock is closing stock minus what came
+  // in plus what went out, and that number must never go below zero for a product.
+  const bought: Record<string, number> = {};
+  const purchaseInvoices: any[] = [];
+  for (let i = 0; i < 10; i++) {
+    const prd = pick(catalogue);
+    const qty = 5 + Math.floor(rnd() * 10);
+    bought[prd.id] = (bought[prd.id] ?? 0) + qty;
+    purchaseInvoices.push({
+      id: `inv_p${i + 1}`, kind: 'purchase', partnerId: pick(suppliers), date: addDays(today(), -(4 + Math.floor(rnd() * 84))),
+      items: [{ productId: prd.id, name: prd.name, qty, price: costOf.get(prd.id) }], total: qty * (costOf.get(prd.id) ?? 0),
+      status: rnd() < 0.7 ? 'paid' : 'unpaid', paidAmount: 0,
+    });
+  }
+
+  // What the shelf can supply: the closing stock the catalogue shows, plus everything that
+  // came in on those purchase invoices. Sales draw it down, so no line ever sells more than
+  // the shop could have had.
+  const avail: Record<string, number> = {};
+  for (const p of catalogue) avail[p.id] = (Number(p.stock) || 0) + (bought[p.id] ?? 0);
+
+  const saleInvoices: any[] = [];
+  for (let i = 0; i < 48; i++) {
+    const daysAgo = 2 + Math.floor(rnd() * 88);
+    const items: any[] = [];
+    let total = 0;
+    const lines = 1 + Math.floor(rnd() * 3);
+    for (let j = 0; j < lines; j++) {
+      const sellable = catalogue.filter((p: any) => (avail[p.id] ?? 0) >= 1);
+      if (!sellable.length) break;
+      const prd = pick(sellable);
+      const qty = Math.min(1 + Math.floor(rnd() * 3), avail[prd.id]);
+      avail[prd.id] -= qty;
+      items.push({ productId: prd.id, name: prd.name, qty, price: priceOf.get(prd.id) });
+      total += qty * (priceOf.get(prd.id) ?? 0);
+    }
+    if (!items.length) continue;
+    // Most are settled, a few are open, two are part-paid, one was cancelled before it
+    // left the building. A demo where nothing is ever late or cancelled is the loudest
+    // tell there is, so the states are seeded, not implied.
+    const roll = rnd();
+    const status = roll < 0.72 ? 'paid' : roll < 0.9 ? 'unpaid' : roll < 0.97 ? 'partial' : 'cancelled';
+    saleInvoices.push({
+      id: `inv_${i + 1}`, kind: 'sale', partnerId: pick(customers), date: addDays(today(), -daysAgo),
+      dueDate: addDays(today(), -daysAgo + 14), items, total, status,
+      paidAmount: status === 'partial' ? Math.round(total * 0.4) : 0,
+    });
+  }
   d.invoices = [
-    { id: 'inv_1', kind: 'sale', partnerId: 'ptn_2', date: addDays(today(), -18), items: [{ productId: 'prd_1', name: 'لابتوب Dell i7', qty: 2, price: 32000 }], total: 64000, status: 'paid' },
-    { id: 'inv_2', kind: 'sale', partnerId: 'ptn_3', date: addDays(today(), -12), items: [{ productId: 'prd_3', name: 'كيبورد ميكانيكي', qty: 3, price: 850 }, { productId: 'prd_4', name: 'ماوس لاسلكي', qty: 3, price: 420 }], total: 3810, status: 'paid' },
-    { id: 'inv_3', kind: 'sale', partnerId: 'ptn_4', date: addDays(today(), -7), items: [{ productId: 'prd_2', name: 'شاشة Samsung 24 بوصة', qty: 4, price: 4500 }], total: 18000, status: 'unpaid' },
-    { id: 'inv_4', kind: 'purchase', partnerId: 'ptn_1', date: addDays(today(), -25), items: [{ productId: 'prd_6', name: 'هارد SSD 1TB', qty: 10, price: 1700 }], total: 17000, status: 'paid' },
-    { id: 'inv_5', kind: 'purchase', partnerId: 'ptn_5', date: addDays(today(), -10), items: [{ productId: 'prd_5', name: 'سماعة رأس Pro', qty: 10, price: 900 }], total: 9000, status: 'unpaid' },
-    // Services, so the demo month is a healthy one. A shop that only resells hardware at a
-    // 15% markup cannot pay 46,900 of rent and salaries on 85,810 of sales — the seed used to
-    // show a company losing 32,070 in the first numbers a visitor reads, which is the wrong
-    // story about a product being sold. These two invoices are the services the catalogue
-    // already lists, sold to the customers already in the book, and they carry no cost of
-    // goods because there is nothing to buy in to deliver them.
-    { id: 'inv_6', kind: 'sale', partnerId: 'ptn_2', date: addDays(today(), -9), items: [{ productId: null, name: 'تصميم موقع تعريفي', qty: 1, price: 18000 }, { productId: null, name: 'تركيب نظام إدارة وتدريب الفريق', qty: 1, price: 30000 }], total: 48000, status: 'paid' },
-    { id: 'inv_7', kind: 'sale', partnerId: 'ptn_4', date: addDays(today(), -4), items: [{ productId: null, name: 'متجر إلكتروني', qty: 1, price: 45000 }, { productId: null, name: 'إدارة صفحات شهرية', qty: 1, price: 6000 }], total: 51000, status: 'paid' },
+    ...saleInvoices, ...purchaseInvoices,
+    { id: 'inv_svc_1', kind: 'sale', partnerId: 'ptn_2', date: addDays(today(), -9), items: [{ productId: null, name: 'تصميم موقع تعريفي', qty: 1, price: 18000 }, { productId: null, name: 'تركيب نظام إدارة وتدريب الفريق', qty: 1, price: 30000 }], total: 48000, status: 'paid' },
+    { id: 'inv_svc_2', kind: 'sale', partnerId: 'ptn_4', date: addDays(today(), -4), items: [{ productId: null, name: 'متجر إلكتروني', qty: 1, price: 45000 }, { productId: null, name: 'إدارة صفحات شهرية', qty: 1, price: 6000 }], total: 51000, status: 'paid' },
   ].map(mk);
 
   d.leads = [
@@ -138,22 +201,26 @@ export function seed(): db.DBData {
   const soldQty: Record<string, number> = {};
   const boughtQty: Record<string, number> = {};
   for (const inv of d.invoices as any[]) {
+    if (inv.status === 'cancelled') continue; // it never left the building
     for (const it of inv.items as any[]) {
       if (!it.productId) continue; // a service line: nothing moves on the shelf
       const box = inv.kind === 'sale' ? soldQty : boughtQty;
       box[it.productId] = (box[it.productId] ?? 0) + it.qty;
     }
   }
-  const costOf = new Map((d.products as any[]).map(p => [p.id, Number(p.cost) || 0]));
   // stock as it stood before these invoices: what is on the shelf now, minus what
   // came in on them, plus what went out — so closing stock equals the catalogue
   const openingStock = (d.products as any[]).reduce((sum, p) =>
-    sum + Math.max(0, (Number(p.stock) || 0) - (boughtQty[p.id] ?? 0) + (soldQty[p.id] ?? 0)) * (costOf.get(p.id) ?? 0), 0);
+    sum + ((Number(p.stock) || 0) - (boughtQty[p.id] ?? 0) + (soldQty[p.id] ?? 0)) * (costOf.get(p.id) ?? 0), 0);
   const OPENING_CASH = 150000;
 
-  const invoiceJournals = (d.invoices as any[]).map(inv => {
+  const invoiceJournals = (d.invoices as any[])
+    .filter(inv => inv.status !== 'cancelled') // a cancelled document posts nothing at all
+    .map(inv => {
     const total = Number(inv.total) || 0;
-    const paid = inv.status === 'paid';
+    // a part-paid invoice collects what it collected and leaves the rest on the customer's
+    // account; the old seed had only paid and unpaid, so every invoice was all or nothing
+    const collected = inv.status === 'paid' ? total : Number(inv.paidAmount) || 0;
     const cogs = inv.kind === 'sale'
       ? (inv.items as any[]).reduce((sum, it) => sum + (costOf.get(it.productId) ?? 0) * it.qty, 0)
       : 0;
@@ -165,8 +232,8 @@ export function seed(): db.DBData {
       source: inv.kind,
       note: `${inv.kind === 'sale' ? 'فاتورة مبيعات' : 'فاتورة مشتريات'} — ${partner}`,
       lines: inv.kind === 'sale'
-        ? saleLines(total, paid ? total : 0, 'cash', cogs)
-        : purchaseLines(total, paid ? total : 0),
+        ? saleLines(total, collected, 'cash', cogs)
+        : purchaseLines(total, collected),
     };
   });
 

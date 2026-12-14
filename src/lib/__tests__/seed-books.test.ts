@@ -54,3 +54,36 @@ describe('the demo company keeps books that could be true', () => {
     expect(stock?.closing ?? 0).toBeCloseTo(catalogue, 2);
   });
 });
+
+describe('the demo data has the states a real book has', () => {
+  it('carries paid, open, part-paid and cancelled invoices', () => {
+    const statuses = new Set((books.invoices as any[]).map(i => i.status));
+    for (const s of ['paid', 'unpaid', 'partial', 'cancelled']) expect(statuses.has(s), `no ${s} invoice in the demo`).toBe(true);
+  });
+
+  it('has an invoice whose due date has passed and is still open', () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const overdue = (books.invoices as any[]).filter(i =>
+      i.kind === 'sale' && i.status !== 'paid' && i.status !== 'cancelled' && String(i.dueDate ?? '') < today);
+    expect(overdue.length).toBeGreaterThan(0);
+  });
+
+  it('has more rows than one page of a list, so the list is a real list', () => {
+    const sales = (books.invoices as any[]).filter(i => i.kind === 'sale');
+    expect(sales.length).toBeGreaterThan(25);
+    const partners = (books.partners as any[]);
+    expect(partners.length).toBeGreaterThanOrEqual(15);
+  });
+
+  it('names no placeholder company or person', () => {
+    const text = JSON.stringify(books).toLowerCase();
+    for (const tell of ['john doe', 'jane doe', 'acme', 'lorem', 'example.com', 'test test']) {
+      expect(text.includes(tell), `the demo contains «${tell}»`).toBe(false);
+    }
+  });
+
+  it('keeps two items below their reorder point, so the warning list is not empty', () => {
+    const low = (books.products as any[]).filter(p => Number(p.stock) <= Number(p.minStock));
+    expect(low.length).toBeGreaterThanOrEqual(2);
+  });
+});
