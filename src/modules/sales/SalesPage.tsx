@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { paymentState, isOverdue, isStillOwed, SALE_STATES } from '../../lib/invoiceState';
 import { useStore } from '../../store/AppStore';
 import { fromGross } from '../../lib/vat';
+import { figuresFromLines } from '../../lib/invoiceMath';
 import { Button } from '../../components/ui/Button';
 import * as backend from '../../lib/backend';
 import { Badge } from '../../components/ui/Badge';
@@ -35,13 +36,13 @@ import { taxInvoiceGate } from '../../lib/etax/issuer';
  *  has passed — otherwise every fresh invoice arrives in the problem colour and the colour
  *  stops meaning anything. */
 
-function figuresOf(inv: any, rate: number): { net: number; vat: number; total: number; legacy: boolean } {
-  const total = Number(inv.total) || 0;
-  if (inv.subtotal != null && inv.vat != null && Math.abs(Number(inv.subtotal) + Number(inv.vat) - total) < 0.005) {
-    return { net: Number(inv.subtotal), vat: Number(inv.vat), total, legacy: false };
-  }
-  const split = fromGross(total, rate);
-  return { ...split, legacy: true };
+/* The figures come from the document's own lines now, not from the total field it was saved
+   with: a stored total cannot notice that a line changed underneath it. `drift` is what the
+   stored field claims minus what the lines give, and the row says so when it is not zero instead
+   of quietly printing one of the two. */
+function figuresOf(inv: any, rate: number) {
+  const f = figuresFromLines(inv, rate);
+  return { net: f.net, vat: f.vat, total: f.total, drift: f.drift, legacy: f.source === 'stored' };
 }
 
 export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
@@ -303,8 +304,8 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
           // the total of what is on screen, not of the page: a footer that sums the visible
           // rows and calls it the total is a wrong number with a confident font
           footer={narrow
-            ? [<b key="t">الإجمالي</b>, <b key="v" className="mono">{money(rows.reduce((s2, i) => s2 + Number(i.total || 0), 0), CURRENCY)}</b>, '', '']
-            : ['', <b key="t">الإجمالي</b>, '', <b key="v" className="mono">{money(rows.reduce((s2, i) => s2 + Number(i.total || 0), 0), CURRENCY)}</b>, '', '']}
+            ? [<b key="t">الإجمالي</b>, <b key="v" className="mono">{money(rows.reduce((s2, i) => s2 + figuresOf(i, data.settings?.vatRate ?? 0).total, 0), CURRENCY)}</b>, '', '']
+            : ['', <b key="t">الإجمالي</b>, '', <b key="v" className="mono">{money(rows.reduce((s2, i) => s2 + figuresOf(i, data.settings?.vatRate ?? 0).total, 0), CURRENCY)}</b>, '', '']}
           noteFor={(i: any) => {
             if (!refusedPrint || refusedPrint.id !== i.id) return null;
             return (
@@ -329,7 +330,11 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
             ...(narrow ? [] : [
               <span key="d" className="mono">{fmtDate(i.date)}</span>,
             ]),
-            <b key="t" className="mono">{money(i.total, CURRENCY)}</b>,
+            // the document's worth, from its lines; a row whose stored total disagrees says so
+            // in its title rather than printing the field it was saved with
+            <b key="t" className="mono" title={Math.abs(figuresOf(i, data.settings?.vatRate ?? 0).drift) > 0.005
+              ? `الفاتورة محفوظة بإجمالي ${money(Number(i.total) || 0, CURRENCY)} والبنود بتقول ${money(figuresOf(i, data.settings?.vatRate ?? 0).total, CURRENCY)} — البنود هي المصدر`
+              : undefined}>{money(figuresOf(i, data.settings?.vatRate ?? 0).total, CURRENCY)}</b>,
             (() => {
               if (i.kind === 'return') return <Badge key="s" tone="amber">مرتجع</Badge>;
               // paid is where an invoice is supposed to end up, so it is plain ink: colour
