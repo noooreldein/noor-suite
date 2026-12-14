@@ -107,10 +107,30 @@ In the shape of the two restaurant lessons:
    in one frame under the queue: no new features, the screens exist, the dashboard showing them
    together. Recorded 14 Dec by the user's instruction; not to be started before item 1.
 3. **The nav pill** (item 3 above).
-4. **The compose gate is red at step 13** («The first owner is refused once the install has
-   users») on run 49192139513 for commit 9724227; steps 1 to 12 pass, including the role matrix
-   and the dump/wipe/restore. Read that step's log before trusting either state. The
-   first-owner *creation* path still has no CI test; it needs its own stack with no users.
+4. **The compose gate is red at step 13, and the cause is a real defect in the restore path.**
+   Read from the logs, not the tick. In run 49192139513 the step said "refused, but not for the
+   documented reason" and the reason was `curl: (22) The requested URL returned error: 502`:
+   auth was still booting after the dump/wipe/restore recreated the stack. Two things were
+   wrong underneath, and one is fixed:
+
+   - `first-owner.sh` read the user list through a pipeline ending in `wc -c`, so the guard's
+     exit status was wc's, never curl's: a 502 looked exactly like an install with no users and
+     the script went on to create one. Fixed (63558f7); it now refuses when the list cannot be
+     read. Verified against a closed port.
+   - **Still open: after a restore, Supabase Auth cannot start.** With the readiness wait in
+     place the step now fails honestly with "the admin API never answered after the restore",
+     and the container log gives the database's own sentence: auth-1 fatal, running db
+     migrations, could not execute CREATE TABLE schema_migrations, ERROR: no schema has been
+     selected to create in (SQLSTATE 3F000), repeating every few seconds from 01:47:12 while
+     the door answers 502. So deploy/restore.sh (pg_restore --clean --if-exists --no-owner)
+     leaves the database in a state where GoTrue's search_path names a schema that is not
+     there. A restore that brings the files and the transactions back but leaves nobody able
+     to sign in is not a restore, and this is the most serious open item in this file. It needs
+     a real stack to fix and to verify (the auth schema and the role's search_path after a
+     restore, and whether auth.users still holds its rows), which is why it was not patched
+     blind from a machine with no Docker.
+
+   The first-owner *creation* path still has no CI test; it needs its own stack with no users.
 5. **Identity in the places nobody screenshots.** The desktop build still says "Noor Suite" in
    `productName` and the window title while every other surface says «مدار سويت», and its CSP
    pins one Supabase project ref (`zcsowvdfdteuiyaybnqm`) that may be an old project. There are
