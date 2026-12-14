@@ -27,8 +27,18 @@ command -v curl >/dev/null 2>&1 || die "curl is not installed"
 
 # Refuse to run twice: a second owner is a decision for the people already inside, not for an
 # install script.
-COUNT=$(curl -fsS "$API_URL/auth/v1/admin/users?per_page=1" -H "apikey: $SERVICE_KEY" \
-        -H "Authorization: Bearer $SERVICE_KEY" | sed -n 's/.*"users"[[:space:]]*:[[:space:]]*\[\(.*\)\].*/\1/p' | wc -c)
+#
+# This guard used to read the list through a pipeline that ended in `wc -c`, so its exit status
+# was wc's, never curl's. A stack that answered 502 therefore looked exactly like an install
+# with no users, and the script went on to create one. It failed closed only by accident, when
+# the create call hit the same 502. The list is read into a variable first: if the admin API
+# cannot be read, this refuses rather than assuming the install is empty.
+USERS=$(curl -fsS "$API_URL/auth/v1/admin/users?per_page=1" -H "apikey: $SERVICE_KEY" \
+        -H "Authorization: Bearer $SERVICE_KEY") \
+  || die "could not read the user list from $API_URL — refusing to guess whether this install is empty"
+printf '%s' "$USERS" | grep -q '"users"' \
+  || die "the admin API answered without a user list — refusing to guess whether this install is empty"
+COUNT=$(printf '%s' "$USERS" | sed -n 's/.*"users"[[:space:]]*:[[:space:]]*\[\(.*\)\].*/\1/p' | wc -c)
 if [ "$COUNT" -gt 1 ]; then
   die "this install already has users — sign up is closed on purpose; invite the next person from the app"
 fi

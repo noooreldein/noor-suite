@@ -247,6 +247,19 @@ jobs:
           grep '^SERVICE_ROLE_KEY=' .env | cut -d= -f2- > /tmp/service.key
           printf 'OwnerPass12345!' > /tmp/owner.pw
           chmod 600 /tmp/owner.pw
+          # The dump -> wipe -> restore step above recreates the stack, so by this point auth
+          # may still be booting: it answered 502 at 01:33:30 in run 49192139513 and this step
+          # reported "refused, but not for the documented reason". Wait for the admin API to
+          # answer before asserting anything about what it says.
+          ready=no
+          for i in $(seq 1 60); do
+            if curl -fsS -o /dev/null "http://localhost:8080/auth/v1/admin/users?per_page=1" \
+                 -H "apikey: $(cat /tmp/service.key)" -H "Authorization: Bearer $(cat /tmp/service.key)"; then
+              ready=yes; break
+            fi
+            sleep 2
+          done
+          [ "$ready" = yes ] || { echo "the admin API never answered after the restore" >&2; exit 1; }
           if API_URL=http://localhost:8080 ADMIN_EMAIL=owner@noor.test \
                ADMIN_PASSWORD_FILE=/tmp/owner.pw SERVICE_KEY_FILE=/tmp/service.key \
                sh first-owner.sh > /tmp/first-owner.log 2>&1; then
