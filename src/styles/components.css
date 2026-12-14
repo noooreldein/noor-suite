@@ -236,7 +236,7 @@ label.field { font-size: var(--t-xs); font-weight: 600; color: var(--soft); disp
        edge — inline-end, not inline-start */
     inset-inline-end: 0;
     background: var(--card);
-    box-shadow: 6px 0 8px -8px rgba(0, 0, 0, 0.35);
+    box-shadow: var(--shadow-pin);
   }
 }
 
@@ -244,7 +244,7 @@ label.field { font-size: var(--t-xs); font-weight: 600; color: var(--soft); disp
    worth and whether it needs chasing. Tighter cells are what buys the fourth. */
 @media (max-width: 560px) {
   .tbl-scroll th, .tbl-scroll td { padding: 7px 6px; font-size: var(--t-xs); }
-  .tbl-scroll th { font-size: 12px; }
+  .tbl-scroll th { font-size: var(--t-xs); }
 }
 
 /* The menu button floats over the page; the padding above is its height plus room, so the

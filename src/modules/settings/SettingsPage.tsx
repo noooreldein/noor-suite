@@ -90,7 +90,7 @@ export function SettingsPage() {
             {!String((form as any).taxId ?? '').trim() && (
               // the fact that it is missing lives here, with the field that fixes it — not as a
               // standing banner over a list nobody was trying to print from
-              <div style={{ fontSize: 'var(--t-xs)', color: 'var(--warn-ink)', background: 'var(--warn-fill)', border: '1px solid var(--warn)', borderRadius: 6, padding: '6px 8px', marginBottom: 8 }}>
+              <div style={{ fontSize: 'var(--t-xs)', color: 'var(--warn-ink)', background: 'var(--warn-fill)', border: '1px solid var(--warn)', borderRadius: 'var(--r-1)', padding: '6px 8px', marginBottom: 8 }}>
                 الرقم فاضي: زر الطباعة في فواتير المبيعات مقفول وبيقول السبب، ومش هيطلع مستند ضريبي لحد ما يتسجل هنا.
               </div>
             )}

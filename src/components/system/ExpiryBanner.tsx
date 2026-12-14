@@ -26,8 +26,8 @@ export function ExpiryBanner() {
   const lastDay = days <= 1;
   const tomorrow = days === 2;
   const tone = lastDay
-    ? { bg: '#fef2f2', border: '#fecaca', ink: '#991b1b', btn: '#b91c1c' }
-    : { bg: '#fffbeb', border: '#fde68a', ink: '#92400e', btn: '#92400e' };
+    ? { bg: 'var(--bad-fill)', border: 'var(--bad)', ink: 'var(--bad-ink)', btn: 'var(--bad-ink)' }
+    : { bg: 'var(--warn-fill)', border: 'var(--warn)', ink: 'var(--warn-ink)', btn: 'var(--warn-ink)' };
 
   const when = lastDay
     ? `النهاردة آخر يوم في اشتراك ${PRODUCT_LABEL[l.product] ?? l.product}`
@@ -39,7 +39,7 @@ export function ExpiryBanner() {
     <div
       style={{
         background: tone.bg, border: `1px solid ${tone.border}`, color: tone.ink,
-        borderRadius: 10, padding: '10px 14px', fontSize: 12.5, display: 'flex',
+        borderRadius: 'var(--r-2)', padding: '10px 14px', fontSize: 'var(--t-xs)', display: 'flex',
         gap: 12, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12,
       }}
       role="status"
@@ -58,7 +58,7 @@ export function ExpiryBanner() {
         href={renewLink()}
         target="_blank"
         rel="noreferrer"
-        style={{ background: tone.btn, color: '#fff', border: 'none', whiteSpace: 'nowrap' }}
+        style={{ background: tone.btn, color: 'var(--card)', border: 'none', whiteSpace: 'nowrap' }}
       >
         جدّد الاشتراك
       </a>

@@ -53,7 +53,7 @@ export function RowMenu({ actions, label = 'إجراءات الصف', heading }:
         <div role="menu"
           style={{
             position: 'fixed', top: at?.top ?? 0, left: at?.left ?? 0, zIndex: 200,
-            background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 8,
+            background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 'var(--r-2)',
             boxShadow: 'var(--shadow-float)', minWidth: 140, padding: 4, display: 'grid', gap: 2,
           }}>
           {/* the record the actions belong to: a menu floats over other rows, and an

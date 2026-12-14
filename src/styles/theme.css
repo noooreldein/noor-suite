@@ -13,6 +13,7 @@
 
   /* radius: four steps, one meaning each, nothing else anywhere */
   --r-1:6px;      /* small parts: chips, badges, inputs, icon squares <=32px */
+  --shadow-pin:6px 0 8px -8px rgba(0,0,0,.35);
   --r-2:10px;     /* medium parts: buttons, thumbnails, list rows, tiles */
   --r-3:14px;     /* containers: cards, panels, sheets, dialogs */
   --r-pill:999px; /* only where the shape itself means "tag or segment" */

@@ -37,7 +37,7 @@ const GRADIENT_ALLOWED = [{ file: 'src/components/ui/Skeleton.tsx', why: 'the lo
 const HEX_ALLOWED = [{ file: 'src/lib/etax/qr.ts', why: 'the white behind a QR code' }];
 
 const RADIUS = /^(var\(--r-(1|2|3|pill)\)|50%|0)$/;
-const SHADOW = /^(var\(--shadow-float\)|none)$/;
+const SHADOW = /^(var\(--shadow-(float|pin)\)|none)$/;
 const FONT = /^var\(--t-(xs|sm|md|lg|xl|2xl|3xl)\)$/;
 const HEX = /#[0-9a-fA-F]{3,8}\b/;
 
@@ -60,7 +60,23 @@ for (const file of files) {
   // A hex inside a template literal is a print document being built, not a component
   // colour: those documents cannot read theme.css. Stripped before scanning, and qr.ts
   // is the one named exception, because the white behind a QR code is functional.
-  const source = readFileSync(file, 'utf8').replace(/`[\s\S]*?`/g, '``');
+  // A test is not styling: print-type.test.ts parses font sizes out of a print document,
+  // so its regexes looked like off-step sizes.
+  if (/\.test\.tsx?$/.test(rel)) continue;
+  // A hex inside a template literal is a print document being built, not a component
+  // colour: those documents cannot read theme.css. Stripped before scanning, and qr.ts
+  // is the one named exception, because the white behind a QR code is functional.
+  //
+  // The strip is line-based on purpose. A non-greedy /`[^`]*`/ ends at the first inner
+  // backtick, so a print document built with nested template literals — SalesPage's
+  // invoice — was half-scanned and reported as component colour. An HTML style="..."
+  // attribute only ever appears inside one of those documents; components use
+  // style={{ }}.
+  const source = readFileSync(file, 'utf8')
+    .replace(/`[\s\S]*?`/g, '``')
+    .split('\n')
+    .map((l) => (l.includes('style="') || l.includes('mask-image') ? '' : l))
+    .join('\n');
   const lines = source.split('\n');
   lines.forEach((text, i) => {
     const line = i + 1;

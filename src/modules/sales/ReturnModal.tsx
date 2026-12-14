@@ -63,7 +63,7 @@ export function ReturnModal({ invoiceId, onClose }: { invoiceId: string; onClose
     <Modal title="مرتجع مبيعات" onClose={onClose} width={520}>
       {/* the document it belongs to, and who gets the credit: a return is money moving
           away from the sale, so the dialog names what it is undoing before it undoes it */}
-      <div style={{ background: 'var(--bg)', border: '1px solid var(--line)', borderRadius: 8, padding: '8px 10px', marginBottom: 10, fontSize: 'var(--t-sm)' }}>
+      <div style={{ background: 'var(--bg)', border: '1px solid var(--line)', borderRadius: 'var(--r-2)', padding: '8px 10px', marginBottom: 10, fontSize: 'var(--t-sm)' }}>
         <div className="row" style={{ justifyContent: 'space-between' }}>
           <span>الفاتورة <b className="mono">{inv.no ?? inv.id}</b></span>
           <b>{partnerName(data, inv.partnerId)}</b>
