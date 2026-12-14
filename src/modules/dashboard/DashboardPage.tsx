@@ -21,6 +21,7 @@ import { CountUp } from '../../components/ui/CountUp';
 import { BarChart } from '../../components/charts/BarChart';
 import { StatCard } from '../../components/ui/StatCard';
 import { incomeStatement, DEFAULT_COA } from '../../lib/accounting';
+import { monthBreakEven } from '../../lib/breakeven';
 import { lastMonths, monthKey, monthName } from '../../lib/dates';
 
 export function DashboardPage() {
@@ -64,6 +65,21 @@ export function DashboardPage() {
   const pl = useMemo(
     () => incomeStatement(DEFAULT_COA, (data.journals ?? []) as any, `${thisMonth}-01`, today()),
     [data.journals, thisMonth]);
+  // What the month has to sell to cover its own costs. Sales, the cost of what was sold and the
+  // month's expenses live in three modules; this is the one figure that needs all three, and the
+  // one a shopkeeper cannot do in their head. The margin it divides by is measured, not assumed,
+  // and when there is nothing to measure the card says so instead of printing a number.
+  const be = useMemo(() => {
+    const [y, m] = thisMonth.split('-').map(Number);
+    const lastDay = new Date(y, m, 0).getDate();
+    return monthBreakEven(
+      DEFAULT_COA as any,
+      (data.journals ?? []) as any,
+      `${thisMonth}-01`,
+      `${thisMonth}-${String(lastDay).padStart(2, '0')}`,
+      today(),
+    );
+  }, [data.journals, thisMonth]);
   const outstanding = (data.invoices ?? [])
     .filter((i: any) => i.kind === 'sale' && i.status !== 'paid' && i.status !== 'cancelled')
     .reduce((s: number, i: any) => s + remaining(i), 0);
@@ -105,6 +121,23 @@ export function DashboardPage() {
       {/* The entrance waits for the rows: `when` is true only once the workspace has data,
           which is the difference between a reveal and a flash of nothing. */}
       <Reveal when={!isEmpty} className="card-body">
+        {/* The one figure on this screen that needs three modules at once: what was invoiced, what
+            the goods sold had cost, and what the month has committed to rent, salaries and the rest.
+            It is first because it is the only row here that changes what the reader does with the
+            rest of the month, not what they do this afternoon. */}
+        <button className="work-row" onClick={() => navigate('accounting')}>
+          <span className="work-what">
+            <b>تعادل الشهر</b>
+            <span className="work-sub">{be.requiredSales === null
+              ? 'مفيش مبيعات كفاية لحساب هامش الربح — الرقم مش معروف، مش صفر'
+              : be.covered
+                ? `الشهر غطّى مصاريفه وفوق التعادل ${money(-(be.gap ?? 0), null)} · فاضل ${be.daysLeft} يوم · هامش ${Math.round((be.margin.ratio ?? 0) * 100)}%`
+                : `باع ${money(be.monthSales, null)} · فاضل ${money(be.gap ?? 0, null)} على ${be.daysLeft} يوم، يعني ${money(be.perDay, null)} في اليوم · هامش ${Math.round((be.margin.ratio ?? 0) * 100)}%`}</span>
+          </span>
+          <span className="work-num mono">{be.requiredSales === null ? '—' : be.daysLeft}</span>
+          <span className="work-amount mono">{be.requiredSales === null ? '—' : money(be.requiredSales, null)}</span>
+        </button>
+
         <button className="work-row" onClick={() => { sessionStorage.setItem('ns_sales_tab', 'overdue'); navigate('sales'); }}>
           <span className="work-what">
             <b>فواتير فاتها ميعادها</b>
