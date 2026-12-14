@@ -22,6 +22,7 @@ import { BarChart } from '../../components/charts/BarChart';
 import { StatCard } from '../../components/ui/StatCard';
 import { incomeStatement, DEFAULT_COA } from '../../lib/accounting';
 import { monthBreakEven } from '../../lib/breakeven';
+import { invoiceBalance } from '../../lib/balance';
 import { lastMonths, monthKey, monthName } from '../../lib/dates';
 
 export function DashboardPage() {
@@ -48,7 +49,11 @@ export function DashboardPage() {
   // was counted at its whole total, so six overdue invoices read 65,450 beside a receivables
   // card that said 54,818: the two numbers describe the same customers and could not both
   // be right.
-  const remaining = (i: any) => Math.max(0, Number(i.total || 0) - Number(i.collected || 0));
+  /* What a document still owes, from the payment rows recorded against it - not the difference
+     of two stored fields. A payment is a thing that happened, so it is a row, and a balance that
+     ignores the rows is a number that was right once. A legacy document with no rows keeps its
+     stored collected figure and says so. */
+  const remaining = (i: any) => invoiceBalance(i, (data.payments ?? []) as any, data.settings?.vatRate ?? 0).owed;
   const overdueTotal = overdue.reduce((t: number, i: any) => t + remaining(i), 0);
   const dueTodayTotal = dueToday.reduce((t: number, i: any) => t + remaining(i), 0);
   // The month the KPI row is about, and the six months behind the chart. Both read the same

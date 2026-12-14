@@ -620,6 +620,25 @@ export function seed(): db.DBData {
     ...expenseJournals,
   ];
 
+  // Every collected amount is a payment that happened, so it is a row. A balance computed from
+  // payment rows needs the rows to exist: without them, the moment the dashboard stopped
+  // subtracting two stored fields, every seeded invoice would read as unpaid and the demo would
+  // change its own story while it was being made more honest. The dates are the invoice's own and
+  // the amounts are exactly the collected figures the invoices already carried, so the total on
+  // the screen is the same number before and after this row exists.
+  d.payments = (d.invoices as any[])
+    .filter(inv => inv.status !== 'cancelled' && inv.kind === 'sale' && Number(inv.collected) > 0)
+    .map(inv => ({
+      id: `pay_${inv.id}`,
+      invoiceId: inv.id,
+      partnerId: inv.partnerId,
+      date: inv.date,
+      amount: Number(inv.collected),
+      method: 'cash' as const,
+      takenBy: 'الكاشير',
+      createdAt: new Date(`${inv.date}T10:00:00`).toISOString(),
+    }));
+
   d.meta.seededAt = new Date().toISOString();
   return d;
 }
