@@ -130,7 +130,15 @@ In the shape of the two restaurant lessons:
      restore, and whether auth.users still holds its rows), which is why it was not patched
      blind from a machine with no Docker.
 
-   The first-owner *creation* path still has no CI test; it needs its own stack with no users.
+   **The backup path is currently unproven.** deploy/backup.sh and deploy/restore.sh exist, and
+   the dump/wipe/restore step gets the files and the rows back, but until the auth failure above
+   is fixed and that step is green, nobody may read "restore.sh exists" as "backups work". A
+   backup that cannot be restored is a folder.
+
+   The first-owner *creation* path now has its own workflow (.github/workflows/first-owner.yml,
+   "First Owner"): a fresh stack with sign-up closed, create the owner, sign in through the
+   public endpoint, refuse the second run, exactly one user left. It is the path a new customer
+   takes first and it had no test at all.
 5. **Identity in the places nobody screenshots.** The desktop build still says "Noor Suite" in
    `productName` and the window title while every other surface says «مدار سويت», and its CSP
    pins one Supabase project ref (`zcsowvdfdteuiyaybnqm`) that may be an old project. There are

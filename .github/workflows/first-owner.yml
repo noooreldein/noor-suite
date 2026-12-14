@@ -1,0 +1,109 @@
+# The path a new customer takes first, on a stack that has no users.
+#
+# The compose job cannot test it: it signs users up through the public endpoint, so by the time
+# it reaches deploy/first-owner.sh the install already has users and all it can assert is the
+# refusal. The creation half - create the owner, sign in as them, refuse the second run, leave
+# exactly one user - needs its own stack, which is what this is. Sign-up stays closed, as it is
+# on a real install.
+name: First Owner
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'deploy/**'
+      - 'src/**'
+      - 'docs/supabase-schema.sql'
+      - 'docs/merge/port/**'
+      - '.github/workflows/first-owner.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: first-owner-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  first-owner:
+    name: create the first owner once, and never twice
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Docker and Compose versions
+        run: |
+          docker version --format '{{.Server.Version}}'
+          docker compose version
+
+      - name: ./start.sh — a fresh install with sign-up closed
+        working-directory: deploy
+        timeout-minutes: 14
+        env:
+          DISABLE_SIGNUP: 'true'
+          AUTOCONFIRM_EMAIL: 'true'
+        run: ./start.sh
+
+      - name: The owner is created, can sign in, and a second run is refused
+        working-directory: deploy
+        run: |
+          set -eu
+          set -a; . ./.env; set +a
+          grep '^SERVICE_ROLE_KEY=' .env | cut -d= -f2- > /tmp/service.key
+          grep '^ANON_KEY=' .env | cut -d= -f2- > /tmp/anon.key
+          printf 'OwnerPass12345!' > /tmp/owner.pw
+          chmod 600 /tmp/owner.pw
+
+          # the stack is up; wait for the admin API rather than assuming it
+          ready=no
+          for i in $(seq 1 60); do
+            if curl -fsS -o /dev/null "http://localhost:8080/auth/v1/admin/users?per_page=1" \
+                 -H "apikey: $(cat /tmp/service.key)" -H "Authorization: Bearer $(cat /tmp/service.key)"; then
+              ready=yes; break
+            fi
+            sleep 2
+          done
+          [ "$ready" = yes ] || { echo "the admin API never answered" >&2; exit 1; }
+
+          echo "== the install has no users, so the script must create one"
+          API_URL=http://localhost:8080 ADMIN_EMAIL=owner@noor.test \
+            ADMIN_PASSWORD_FILE=/tmp/owner.pw SERVICE_KEY_FILE=/tmp/service.key \
+            sh first-owner.sh
+
+          echo "== and the account it made can sign in through the public endpoint"
+          code=$(curl -s -o /tmp/signin.json -w '%{http_code}' -X POST \
+            "http://localhost:8080/auth/v1/token?grant_type=password" \
+            -H "apikey: $(cat /tmp/anon.key)" -H 'Content-Type: application/json' \
+            -d '{"email":"owner@noor.test","password":"OwnerPass12345!"}')
+          if [ "$code" != 200 ]; then echo "sign-in answered $code"; cat /tmp/signin.json; exit 1; fi
+          grep -q access_token /tmp/signin.json || { echo "no access token:"; cat /tmp/signin.json; exit 1; }
+
+          echo "== the second run is refused, for the documented reason"
+          if API_URL=http://localhost:8080 ADMIN_EMAIL=owner2@noor.test \
+               ADMIN_PASSWORD_FILE=/tmp/owner.pw SERVICE_KEY_FILE=/tmp/service.key \
+               sh first-owner.sh > /tmp/second.log 2>&1; then
+            echo "first-owner.sh created a second owner on an install that already had one" >&2
+            cat /tmp/second.log >&2
+            exit 1
+          fi
+          grep -q 'already has users' /tmp/second.log || {
+            echo "refused, but not for the documented reason:" >&2
+            cat /tmp/second.log >&2
+            exit 1
+          }
+
+          echo "== and exactly one user is left"
+          n=$(docker compose exec -T db psql -U postgres -d "$POSTGRES_DB" -tAc "select count(*) from auth.users")
+          [ "$n" = "1" ] || { echo "expected 1 user, found $n" >&2; exit 1; }
+          echo "first-owner: created once, signed in, refused twice, one user"
+
+      - name: Container logs (only when something failed)
+        if: failure()
+        working-directory: deploy
+        run: docker compose logs --no-color --tail=200 || true
+
+      - name: Tear down
+        if: always()
+        working-directory: deploy
+        run: docker compose down -v --remove-orphans || true
