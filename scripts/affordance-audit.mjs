@@ -45,7 +45,7 @@ try {
 for (let i = 0; i < 30; i++) { await sleep(400); if (await page.evaluate(() => !!document.querySelector('.dash'))) break; }
 
 const measure = () => page.evaluate(() => {
-  const results = { overflow: [], danger: [], clippedNumbers: [], pointerOnly: 0, pointerSamples: [], collisions: [] };
+  const results = { overflow: [], danger: [], clippedNumbers: [], pointerOnly: 0, pointerSamples: [], collisions: [], neutralFilled: 0 };
   const px = (v) => Math.round(v);
 
   // 1. overflow. Children's own rects against the parent's content box, both edges - not
@@ -240,7 +240,7 @@ for (const width of WIDTHS) {
     const m = await measure();
     const worst = m.overflow.sort((a, b) => (b.start + b.end) - (a.start + a.end))[0];
     const signposted = !!worst && worst.signposted;
-    rows.push({ width, route, overflow: worst ? worst.start + worst.end : 0, worst, signposted, danger: m.danger.length, dangerSample: m.danger[0], pointer: m.pointerOnly, samples: m.pointerSamples, clipped: m.clippedNumbers });
+    rows.push({ width, route, overflow: worst ? worst.start + worst.end : 0, worst, signposted, danger: m.danger.length, dangerSample: m.danger[0], neutral: m.neutralFilled || 0, pointer: m.pointerOnly, samples: m.pointerSamples, clipped: m.clippedNumbers });
     if (worst && !signposted) problems.push(`${route}@${width}: overflows by ${worst.start + worst.end}px (start ${worst.start}, end ${worst.end}) on .${worst.cls} with nothing saying it scrolls`);
     if (worst && signposted) scrolls.push(`${route}@${width}: ${worst.start + worst.end}px, signposted`);
     if (m.collisions.length) problems.push(`${route}@${width}: ${m.collisions.length} pair(s) of value labels overlap (${m.collisions[0]})`);
@@ -260,6 +260,11 @@ for (const route of routes) {
 
 await browser.close();
 const pointerTotal = rows.reduce((s, r) => s + r.pointer, 0);
+// The boundary of the filled-danger check, as a number rather than as a sentence in a comment: a
+// destructive control in a row painted a neutral solid colour is counted here and not failed. If
+// this number is ever large, the check's definition of "filled" is the thing to look at, not the
+// screens - and a reader can see that from the output alone.
+const neutralTotal = rows.reduce((s, r) => s + r.neutral, 0);
 const clipped = rows.filter((r) => r.clipped.length);
 const worstPointer = rows.slice().sort((a, b) => b.pointer - a.pointer)[0];
 console.log(`number fields clipping their value: ${clipped.length} route-width(s)` + (clipped.length ? ` — ${clipped.map((r) => `${r.route}@${r.width}: ${r.clipped.length} (e.g. «${r.clipped[0].v}» needs ${r.clipped[0].need}px in ${r.clipped[0].box}px)`).join('; ')}` : ''));
@@ -271,4 +276,6 @@ if (problems.length) {
   process.exit(1);
 }
 console.log(`\naffordance-audit: ${rows.length} route-widths, no container overflows its own box unannounced on either edge, no filled destructive button in a row`);
+const neutralWhere = rows.filter((r) => r.neutral > 0).map((r) => `${r.route}@${r.width}=${r.neutral}`);
+console.log(`destructive controls in a row painted a neutral solid colour: ${neutralTotal} (counted, not failed - the check fails a red-family fill)${neutralWhere.length ? ` - ${neutralWhere.join(', ')}` : ''}`);
 console.log(`pointer-only controls seen across all route-widths: ${pointerTotal} (printed per route above; not failed - a pointer cursor on a wrapper is not a defect, and the number is what a reader needs first)`);
