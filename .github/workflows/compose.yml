@@ -45,9 +45,9 @@ jobs:
         # endpoint. This stack exists for four minutes and is thrown away, so it is opened
         # explicitly here rather than by weakening the default.
         #
-        # NOT yet covered: deploy/first-owner.sh, the path a real install uses. It needs the
-        # service key from a running stack and has not been run against one. That belongs in
-        # this job as a real step, not as a comment that sounds like one.
+        # deploy/first-owner.sh, the path a real install uses, runs as the last step of this
+        # job: it mints nothing, it takes the service key the stack already wrote, creates the
+        # owner and proves the sign-in, then proves a second run refuses.
         env:
           DISABLE_SIGNUP: 'false'
           AUTOCONFIRM_EMAIL: 'true'
@@ -222,6 +222,26 @@ jobs:
           name: compose-screens
           path: /tmp/compose-*.png
           if-no-files-found: warn
+
+      # The path a real install uses, and the one the closed-signup default depends on. It runs
+      # last so a failure here cannot hide the checks above, and it proves both halves: the owner
+      # is created and can sign in, and a second run refuses instead of quietly making another.
+      - name: The first owner can be created — once
+        working-directory: deploy
+        run: |
+          set -eu
+          grep '^SERVICE_ROLE_KEY=' .env | cut -d= -f2- > /tmp/service.key
+          printf 'OwnerPass12345!' > /tmp/owner.pw
+          chmod 600 /tmp/owner.pw
+          API_URL=http://localhost:8080 ADMIN_EMAIL=owner@noor.test \
+            ADMIN_PASSWORD_FILE=/tmp/owner.pw SERVICE_KEY_FILE=/tmp/service.key sh first-owner.sh
+          if API_URL=http://localhost:8080 ADMIN_EMAIL=other@noor.test \
+               ADMIN_PASSWORD_FILE=/tmp/owner.pw SERVICE_KEY_FILE=/tmp/service.key \
+               sh first-owner.sh >/dev/null 2>&1; then
+            echo "a second run created another owner — it must refuse once users exist" >&2
+            exit 1
+          fi
+          echo "first owner created and signing in; a second run refused"
 
       - name: Container logs (only when something failed)
         if: failure()
