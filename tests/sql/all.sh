@@ -45,7 +45,11 @@ for f in tests/sql/*.sh; do
     fail=$((fail + 1))
     failed_gates="$failed_gates $name"
     printf 'FAIL  %s\n' "$name"
+    # Why it failed, not only that it did: the checks it failed, and the last lines of its
+    # own output — a psql error is the difference between "the gate is wrong" and "the
+    # database refused something" and the reader should not have to run it again to find out.
     printf '%s\n' "$out" | grep -E '^(FAIL|CANNOT)' | head -5 | sed 's/^/            /'
+    printf '%s\n' "$out" | tail -6 | sed 's/^/            | /'
   fi
 done
 
