@@ -37,6 +37,16 @@ export interface License {
 
 export const SUPPORT_WHATSAPP = '201094708407';
 
+/** The product's name in Arabic, or '' when the key is unknown.
+ *
+ *  Never fall back to the raw key: it is an English identifier inside an Arabic sentence,
+ *  shown to a customer at the worst possible moment, and the next product added to the
+ *  gate will be added by someone who does not know this banner exists. A missing entry
+ *  should produce a slightly vaguer sentence, not a bug in front of a person. */
+export function productName(product: string | undefined | null): string {
+  return (product && PRODUCT_LABEL[product]) || '';
+}
+
 export const PRODUCT_LABEL: Record<string, string> = {
   'madar-suite': 'مدار سويت',
   'madar-hms': 'مدار HMS',
@@ -87,7 +97,7 @@ export function currentLicense(): License | null {
 
 export function productLine(l: License | null = currentLicense()): string {
   if (!l) return '';
-  const name = PRODUCT_LABEL[l.product] ?? l.product;
+  const name = productName(l.product);
   const yearly = l.plan.interval === 'year';
   const price = yearly ? (l.plan.price_year ?? l.plan.price) : (l.plan.price_month ?? l.plan.price);
   const cur = l.plan.currency === 'EGP' ? 'ج.م' : l.plan.currency;
@@ -129,7 +139,7 @@ export function renewLink(): string {
   const parts = ['مرحباً مدار، عايز أجدّد اشتراك النسخة'];
   if (l) {
     parts.push(`— الكود ${l.code}`);
-    parts.push(`— الباقة ${l.plan.name_ar} (${PRODUCT_LABEL[l.product] ?? l.product})`);
+    { const n = productName(l.product); if (n) parts.push(`— الباقة ${l.plan.name_ar} (${n})`); }
     parts.push(`— ينتهي في ${l.expires_on}`);
   }
   return `https://wa.me/${SUPPORT_WHATSAPP}?text=${encodeURIComponent(parts.join(' '))}`;
@@ -137,7 +147,7 @@ export function renewLink(): string {
 
 export function upgradeLink(reason: string): string {
   const l = currentLicense();
-  const parts = ['مرحباً مدار، محتاج أرقّي باقة ' + (l ? PRODUCT_LABEL[l.product] ?? l.product : '')];
+  const parts = ['مرحباً مدار، محتاج أرقّي باقة ' + (l ? productName(l.product) : '')];
   if (l) parts.push('— الكود ' + l.code, '— الباقة الحالية ' + l.plan.name_ar);
   if (reason) parts.push('— السبب: ' + reason);
   return `https://wa.me/${SUPPORT_WHATSAPP}?text=${encodeURIComponent(parts.join(' '))}`;

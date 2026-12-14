@@ -8,7 +8,7 @@
  * A copy with no injected licence (vite dev, tests, a self-hosted install with
  * no gate) shows nothing: there is no subscription to warn about.
  */
-import { currentLicense, renewLink, PRODUCT_LABEL, SUPPORT_WHATSAPP } from '../../lib/license';
+import { currentLicense, renewLink, productName, SUPPORT_WHATSAPP } from '../../lib/license';
 
 const RENEW_DAYS = 7;
 
@@ -30,7 +30,7 @@ export function ExpiryBanner() {
     : { bg: 'var(--warn-fill)', border: 'var(--warn)', ink: 'var(--warn-ink)', btn: 'var(--warn-ink)' };
 
   const when = lastDay
-    ? `النهاردة آخر يوم في اشتراك ${PRODUCT_LABEL[l.product] ?? l.product}`
+    ? (productName(l.product) ? `النهاردة آخر يوم في اشتراك ${productName(l.product)}` : 'النهاردة آخر يوم في اشتراكك')
     : tomorrow
       ? 'باقي يوم واحد على آخر يوم في الاشتراك'
       : `باقي ${days} أيام على آخر يوم في الاشتراك (${dateAr(l.expires_on)})`;
@@ -53,6 +53,7 @@ export function ExpiryBanner() {
         {' '}
         <span style={{ opacity: 0.85 }}>كود الترخيص: <span dir="ltr" style={{ unicodeBidi: 'isolate', whiteSpace: 'nowrap' }}>{l.code}</span></span>
       </span>
+      <span className="expiry-actions">
       <a
         className="btn btn-sm"
         href={renewLink()}
@@ -71,6 +72,7 @@ export function ExpiryBanner() {
       >
         كلّم الدعم
       </a>
+      </span>
     </div>
   );
 }

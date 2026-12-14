@@ -264,3 +264,12 @@ label.field { font-size: var(--t-xs); font-weight: 600; color: var(--soft); disp
 .ws-error-detail { margin-top: 14px; font-size: var(--t-xs); color: var(--soft); opacity: .75; word-break: break-word; }
 .ws-error-details { margin-top: 14px; }
 .ws-error-details summary { font-size: var(--t-xs); color: var(--soft); cursor: pointer; }
+
+/* The renewal banner's two actions: beside the sentence where there is room, and on their
+   own row at the start of it on a phone. Two buttons at opposite edges of a wrapped line
+   read as two sentences that made the same request; «جدّد» is the action and «كلّم الدعم»
+   is the alternative, so they sit together. */
+.expiry-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+@media (max-width: 560px) {
+  .expiry-actions { flex-basis: 100%; justify-content: flex-start; }
+}
