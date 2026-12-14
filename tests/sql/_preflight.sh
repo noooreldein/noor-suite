@@ -57,3 +57,24 @@ require_suite_dump() {
     exit 2
   fi
 }
+
+# The request's claims, set without printing anything.
+#
+# The shape this replaces was `psql -c "select set_config(...); select f()"`, and it worked
+# on the machine the gates were written on: psql 14 prints only the last statement's result,
+# so the gate saw one line and parsed it. psql 18 prints one result per statement, so in CI
+# the same gate saw two lines and python died with JSONDecodeError, which is how two gates
+# that had passed for weeks were red the first time they ran where the product ships.
+#
+#   $PSQL -c "$(as_user "$USR")" -c "select public.ns_whatever()::text"
+#
+# A DO block prints nothing, so the gate's own statement is the only output on any client.
+as_user() {
+  printf "do \$\$ begin perform set_config('request.jwt.claim.sub', '%s', false); end \$\$" "$1"
+}
+
+# The same, for the JSON claims Supabase's PostgREST sends (a whole object rather than one
+# key), used by the gates that test a policy rather than a function.
+as_claims() {
+  printf "do \$\$ begin perform set_config('request.jwt.claims', '%s', false); end \$\$" "$1"
+}

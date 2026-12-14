@@ -39,7 +39,7 @@ INSERT INTO public.ns_invoice_docs (id, org_id, user_id, kind, doc_no, doc_date,
 VALUES ('inv_col','$ORG','$USR'::uuid,'sale','INV-1','2026-12-01',1000,0,1000,0,'unpaid');
 SQL
 
-AS="select set_config('request.jwt.claim.sub', '$USR', false);"
+AS="do \$\$ begin perform set_config('request.jwt.claim.sub', '$USR', false); end \$\$;"
 fails=0
 check() { if [ "$1" -eq 0 ]; then echo "PASS  $2"; else echo "FAIL  $2"; fails=$((fails + 1)); fi; }
 LINES='[{"code":"1101","debit":400,"credit":0},{"code":"1103","debit":0,"credit":400}]'

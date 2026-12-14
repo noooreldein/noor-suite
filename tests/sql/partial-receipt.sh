@@ -51,7 +51,7 @@ SQL
 fails=0
 check() { if [ "$1" -eq 0 ]; then echo "PASS  $2"; else echo "FAIL  $2"; fails=$((fails + 1)); fi; }
 
-out=$($PSQL -c "select set_config('request.jwt.claim.sub', '$USR', false); select public.ns_purchase_receipt_save(jsonb_build_object(
+out=$($PSQL -c "do \$\$ begin perform set_config('request.jwt.claim.sub', '$USR', false); end \$\$; select public.ns_purchase_receipt_save(jsonb_build_object(
   'id','rcv_1','orderId','po_partial','date','2026-12-10','receivedByName','مريم',
   'lines', jsonb_build_array(jsonb_build_object('orderLineId','11111111-2222-3333-4444-555555555555','qty',4))), '$ORG')")
 echo "$out" | grep -q '"status": "partially_received"' && check 0 "4 of 10 reads partially received ($out)" || check 1 "4 of 10 reads partially received ($out)"
@@ -62,12 +62,12 @@ recv=$($PSQL -c "select received_qty from public.ns_purchase_order_lines where o
 st=$($PSQL -c "select status from public.ns_purchase_order_docs where id='po_partial'")
 [ "$st" = "partially_received" ] && check 0 "the order status follows its lines, not the caller" || check 1 "the order status follows its lines ($st)"
 
-err=$($PSQL -c "select set_config('request.jwt.claim.sub', '$USR', false); select public.ns_purchase_receipt_save(jsonb_build_object(
+err=$($PSQL -c "do \$\$ begin perform set_config('request.jwt.claim.sub', '$USR', false); end \$\$; select public.ns_purchase_receipt_save(jsonb_build_object(
   'id','rcv_over','orderId','po_partial','date','2026-12-11',
   'lines', jsonb_build_array(jsonb_build_object('orderLineId','11111111-2222-3333-4444-555555555555','qty',7))), '$ORG')" 2>&1 || true)
 echo "$err" | grep -q 'exceeds the' && check 0 "receiving 7 of the 6 outstanding is refused" || check 1 "receiving more than outstanding is refused ($err)"
 
-$PSQL -c "select set_config('request.jwt.claim.sub', '$USR', false); select public.ns_purchase_receipt_save(jsonb_build_object(
+$PSQL -c "do \$\$ begin perform set_config('request.jwt.claim.sub', '$USR', false); end \$\$; select public.ns_purchase_receipt_save(jsonb_build_object(
   'id','rcv_2','orderId','po_partial','date','2026-12-12',
   'lines', jsonb_build_array(jsonb_build_object('orderLineId','11111111-2222-3333-4444-555555555555','qty',6))), '$ORG')" >/dev/null
 
@@ -80,7 +80,7 @@ n=$($PSQL -c "select count(*) from public.ns_purchase_receipts where order_id='p
 sum=$($PSQL -c "select sum(qty) from public.ns_purchase_receipt_lines where receipt_id in ('rcv_1','rcv_2')")
 [ "$(echo "$sum" | cut -d. -f1)" = "10" ] && check 0 "the receipt lines add up to what was received" || check 1 "the receipt lines add up to what was received ($sum)"
 
-err=$($PSQL -c "select set_config('request.jwt.claim.sub', '$USR', false); select public.ns_purchase_receipt_save(jsonb_build_object('id','rcv_x','orderId','po_partial','date','2026-12-13','lines','[]'::jsonb), 'org_not_mine')" 2>&1 || true)
+err=$($PSQL -c "do \$\$ begin perform set_config('request.jwt.claim.sub', '$USR', false); end \$\$; select public.ns_purchase_receipt_save(jsonb_build_object('id','rcv_x','orderId','po_partial','date','2026-12-13','lines','[]'::jsonb), 'org_not_mine')" 2>&1 || true)
 echo "$err" | grep -q 'not a member' && check 0 "a receipt for a company the caller does not belong to is refused" || check 1 "a receipt for a stranger's company is refused ($err)"
 
 if [ "$fails" -ne 0 ]; then echo "partial-receipt: FAILED — $fails of 8" >&2; exit 1; fi

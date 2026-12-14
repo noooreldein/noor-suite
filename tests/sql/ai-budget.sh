@@ -30,7 +30,7 @@ $PSQL >/dev/null <<SQL
 INSERT INTO public.ns_orgs (id, name, owner_id) VALUES ('$A','أ','$USR'::uuid), ('$B','ب','$USR'::uuid);
 INSERT INTO public.ns_members (id, org_id, user_id, role) VALUES ('m_a','$A','$USR'::uuid,'owner'), ('m_b','$B','$USR'::uuid,'owner');
 SQL
-AS="select set_config('request.jwt.claim.sub', '$USR', false);"
+AS="do \$\$ begin perform set_config('request.jwt.claim.sub', '$USR', false); end \$\$;"
 take() { $PSQL -c "$AS select public.ns_ai_budget_take('$1', $2)::text" | python3 -c "import json,sys;print(json.load(sys.stdin)['ok'])"; }
 code() { $PSQL -c "$AS select public.ns_ai_budget_take('$1', $2)::text" | python3 -c "import json,sys;print(json.load(sys.stdin).get('code',''))"; }
 . "$(dirname "$0")/_checks.sh"
@@ -65,7 +65,7 @@ if [ "$(take $A 0)" = "True" ]; then check 0 "no cap configured means the call i
 # a caller cannot spend another company's budget: a user who is not a member of $B
 OTHER=00000000-0000-0000-0000-000000000002
 $PSQL >/dev/null -c "INSERT INTO auth.users (id, email) VALUES ('$OTHER','x@y.z') ON CONFLICT DO NOTHING"
-CODE=$(psql -q -v ON_ERROR_STOP=1 -At -d $DB -c "select set_config('request.jwt.claim.sub', '$OTHER', false); select public.ns_ai_budget_take('$B', 5)::text" | tail -1 | python3 -c "import json,sys;print(json.load(sys.stdin).get('code',''))")
+CODE=$(psql -q -v ON_ERROR_STOP=1 -At -d $DB -c "do \$\$ begin perform set_config('request.jwt.claim.sub', '$OTHER', false); end \$\$; select public.ns_ai_budget_take('$B', 5)::text" | tail -1 | python3 -c "import json,sys;print(json.load(sys.stdin).get('code',''))")
 # a failing check records a failure and moves on: a gate that exits before
 # printing its summary reports success with fewer lines
 if [ "$CODE" = "not_a_member" ]; then check 0 "a caller outside the company cannot spend its budget"; else check 1 "a caller outside the company cannot spend its budget"; fi

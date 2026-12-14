@@ -42,7 +42,7 @@ VALUES ('$LINE','$ORG','po_ret',0,NULL,'صنف',10,100,10,10);
 UPDATE public.ns_purchase_order_docs SET status = 'received' WHERE id = 'po_ret';
 SQL
 
-AS="select set_config('request.jwt.claim.sub', '$USR', false);"
+AS="do \$\$ begin perform set_config('request.jwt.claim.sub', '$USR', false); end \$\$;"
 fails=0
 check() { if [ "$1" -eq 0 ]; then echo "PASS  $2"; else echo "FAIL  $2"; fails=$((fails + 1)); fi; }
 
