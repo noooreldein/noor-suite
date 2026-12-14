@@ -218,6 +218,19 @@ label.field { font-size: var(--t-xs); font-weight: 600; color: var(--soft); disp
 
 /* On a phone the stat cards were one per row and filled the first screen before the list
    began. Two per row keeps the figures readable and the list reachable. */
+/* The card a list row becomes on a phone. Its markup is built by Table from the same
+   render(row, i) the table uses, so a new column appears in both layouts or in neither. */
+.tcards { display: flex; flex-direction: column; gap: 10px; }
+.tcard { border: 1px solid var(--line); border-radius: var(--r-3); background: var(--card); padding: 12px 14px; }
+.tcard-title { font-weight: 700; font-size: var(--t-md); margin-bottom: 6px; }
+.tcard-pairs { display: flex; flex-direction: column; gap: 6px; }
+.tcard-pair { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.tcard-label { color: var(--soft); font-size: var(--t-xs); flex: 0 0 auto; }
+.tcard-value { text-align: end; min-width: 0; }
+.tcard-note { margin-top: 8px; color: var(--soft); font-size: var(--t-xs); }
+.tcard-actions { display: flex; gap: 8px; margin-top: 10px; }
+.tcard-actions .btn { min-height: 44px; }
+
 @media (max-width: 560px) {
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .kpi { padding: 12px; }

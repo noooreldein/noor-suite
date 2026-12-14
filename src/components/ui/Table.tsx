@@ -31,8 +31,23 @@ interface Props<T> {
   density?: boolean;
 }
 
+/** True below the width where a table stops being readable as a table. A phone gets cards. */
+function useNarrow(): boolean {
+  const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 560px)').matches);
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(max-width: 560px)');
+    const on = () => setNarrow(mq.matches);
+    on();
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
+  return narrow;
+}
+
 export function Table<T>({ cols, rows, render, empty, widths, noteFor, footer, storageKey, loading, error, density }: Props<T>) {
   const wrap = useRef<HTMLDivElement>(null);
+  const narrow = useNarrow();
   const [wide, setWide] = useState(false);
   const [chooser, setChooser] = useState(false);
   const [compact, setCompact] = useState<boolean>(() => {
@@ -130,6 +145,34 @@ export function Table<T>({ cols, rows, render, empty, widths, noteFor, footer, s
         )}
       </div>
     )}
+    {narrow ? (
+      // A list on a phone is a column of cards, not a table that scrolls sideways. The card is
+      // built from the same render(row, i) and the same column headings the table uses, so the
+      // two layouts cannot drift: one definition of what a row is, laid out twice.
+      <div className="tcards">
+        {rows.map((r, i) => {
+          const cells = render(r, i).filter((_, ci) => !hidden.includes(ci));
+          const note = noteFor?.(r);
+          const actions = cells[cells.length - 1];
+          const rest = cells.slice(0, -1);
+          return (
+            <div className="tcard" key={(r as any).id ?? i}>
+              <div className="tcard-title">{rest[0]}</div>
+              <div className="tcard-pairs">
+                {rest.slice(1).map((cell, ci) => (
+                  <div className="tcard-pair" key={ci}>
+                    <span className="tcard-label">{shown[ci + 1]?.c}</span>
+                    <span className="tcard-value">{cell}</span>
+                  </div>
+                ))}
+              </div>
+              {note ? <div className="tcard-note">{note}</div> : null}
+              <div className="tcard-actions">{actions}</div>
+            </div>
+          );
+        })}
+      </div>
+    ) : (
     <div className={`tbl-scroll${wide ? ' is-scrollable' : ''}${compact ? ' is-compact' : ''}`} ref={wrap}>
     <table className={widths ? 'fixed' : undefined}>
       {widths && (
@@ -166,6 +209,7 @@ export function Table<T>({ cols, rows, render, empty, widths, noteFor, footer, s
       )}
     </table>
     </div>
+    )}
     </>
   );
 }
