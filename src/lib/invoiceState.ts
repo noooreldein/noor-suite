@@ -26,3 +26,21 @@ export function isOverdue(inv: any, todayIso: string): boolean {
   return inv?.kind === 'sale' && inv?.status !== 'paid' && inv?.status !== 'cancelled'
     && !!inv?.dueDate && String(inv.dueDate) < todayIso;
 }
+
+/** Money still owed on a document: not settled and not cancelled. The sales list's chip and
+ *  the home screen's count both come from here — «غير مدفوعة» meant two different sets when
+ *  each screen wrote its own test. */
+export function isUnpaid(inv: any): boolean {
+  return inv?.status !== 'paid' && inv?.status !== 'cancelled' && inv?.kind !== 'return';
+}
+
+/** The states a sales row can be in, in the order the chip row shows them. Every one the data
+ *  can produce has a chip, so the chips add up to the list and a person can reach every row
+ *  by filtering rather than by scrolling. */
+export const SALE_STATES = [
+  { key: 'paid', label: 'مدفوعة' },
+  { key: 'unpaid', label: 'غير مدفوعة' },
+  { key: 'partial', label: 'جزئية' },
+  { key: 'cancelled', label: 'ملغاة' },
+  { key: 'return', label: 'مرتجعة' },
+] as const;

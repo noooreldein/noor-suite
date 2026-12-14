@@ -330,3 +330,6 @@ label.field { font-size: var(--t-xs); font-weight: 600; color: var(--soft); disp
 .skeleton-cell { display: block; height: 10px; border-radius: var(--r-1); background: var(--line);
   animation: skeleton-pulse var(--dur-2) var(--ease) infinite alternate; }
 @keyframes skeleton-pulse { from { opacity: .55; } to { opacity: 1; } }
+
+.card-foot { border-top: 1px solid var(--line); padding: 10px 14px; }
+.link-btn { background: none; border: 0; padding: 0; color: var(--primary-text); font-size: var(--t-xs); cursor: pointer; text-decoration: underline; }

@@ -1,6 +1,6 @@
 /** Sales & Purchases invoices list (shared, kind-driven). */
 import { useEffect, useMemo, useState } from 'react';
-import { paymentState, isOverdue } from '../../lib/invoiceState';
+import { paymentState, isOverdue, isUnpaid, SALE_STATES } from '../../lib/invoiceState';
 import { useStore } from '../../store/AppStore';
 import { fromGross } from '../../lib/vat';
 import { Button } from '../../components/ui/Button';
@@ -88,12 +88,15 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
     appendMany('invoices', page);
   };
   const rows = useMemo(() => all.filter(i =>
-    (tab === 'all' ? true : tab === 'overdue' ? isOverdue(i, today()) : i.status === tab) &&
+    (tab === 'all' ? true
+      : tab === 'overdue' ? isOverdue(i, today())
+      : tab === 'return' ? i.kind === 'return'
+      : (i.kind !== 'return' && i.status === tab)) &&
     (q === '' || partnerName(data, i.partnerId).includes(q) || i.id.includes(q))
   ), [all, tab, q, data]);
 
   const sum = all.reduce((s, i) => s + i.total, 0);
-  const unpaid = all.filter(i => i.status === 'unpaid');
+  const unpaid = all.filter(i => isUnpaid(i));
   // the same function the rows use, so the card and the list cannot disagree about one date
   // the same set the home screen counts: one function decides what «فاتها ميعادها» means
   const overdue = all.filter(i => isOverdue(i, today()));
@@ -243,10 +246,15 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
       </div>
 
       <div className="toolbar">
+        {/* Every state the list can hold has a chip, so the counts add up to «الكل» and no row
+            is reachable only by scrolling. «فاتها ميعادها» is a view over these, not a state of
+            its own, so it is offered beside them and counted separately. */}
         <Tabs active={tab} onChange={setTab} tabs={[
           { key: 'all', label: `الكل (${all.length})` },
-          { key: 'paid', label: `مدفوعة (${all.filter(i => i.status === 'paid').length})` },
-          { key: 'unpaid', label: `غير مدفوعة (${unpaid.length})` },
+          ...SALE_STATES.map(st => ({
+            key: st.key as string,
+            label: `${st.label} (${all.filter(i => st.key === 'return' ? i.kind === 'return' : (i.kind !== 'return' && i.status === st.key)).length})`,
+          })),
           { key: 'overdue', label: `فاتها ميعادها (${overdue.length})` },
         ]} />
         <SearchBox value={q} onChange={setQ} />
@@ -307,14 +315,17 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
             // the actions are one list: a row of buttons where there is room, one «⋯»
             // menu on a phone, where a row of five is either clipped or behind a swipe
             // that nobody reads as a control
-            <div key="a" className="row actions-cell" style={{ gap: 4, flexWrap: 'wrap' }}>
-              {narrow
-                ? <RowMenu actions={rowActions(i)} heading={`${i.no ?? shortId(i.id)} · ${partnerName(data, i.partnerId)}`} />
-                : rowActions(i).map(a => (
-                  <Button key={a.label} size="sm" variant={a.primary ? undefined : 'outline'}
-                    disabled={a.disabled} title={a.title} onClick={a.onClick}
-                    style={a.muted ? { opacity: 0.45, borderStyle: 'dashed' } : undefined}>{a.label}</Button>
-                ))}
+            <div key="a" className="row actions-cell" style={{ gap: 4, flexWrap: 'nowrap' }}>
+              {/* Two actions and a menu, at every width. Five buttons per row is most of a
+                  1366 laptop's width and reads as a toolbar rather than a row: the two things
+                  a person does from this list stay visible, and the rest are one press away. */}
+              {rowActions(i).filter(a => a.primary || a.label === 'طباعة').map(a => (
+                <Button key={a.label} size="sm" variant={a.primary ? undefined : 'outline'}
+                  disabled={a.disabled} title={a.title} onClick={a.onClick}
+                  style={a.muted ? { opacity: 0.45, borderStyle: 'dashed' } : undefined}>{a.label}</Button>
+              ))}
+              <RowMenu actions={rowActions(i).filter(a => !a.primary && a.label !== 'طباعة')}
+                heading={`${i.no ?? shortId(i.id)} · ${partnerName(data, i.partnerId)}`} />
             </div>,
           ]} />
       </div>
