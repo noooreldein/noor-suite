@@ -7,12 +7,16 @@ name: Compose Smoke Test
 on:
   workflow_dispatch:
   push:
+    # Every script this job runs is a path here, not a hand-kept list of three of them:
+    # role-matrix.mjs changed the day the VAT constraint landed and this workflow never
+    # re-ran, so the gate that catches a broken role probe was itself not run. src and the
+    # migrations are here for the same reason — the job builds the app and applies the port.
     paths:
       - 'deploy/**'
+      - 'src/**'
       - 'docs/supabase-schema.sql'
-      - 'tests/e2e/compose-smoke.sh'
-      - 'tests/e2e/compose-files.sh'
-      - 'tests/e2e/compose-screens.mjs'
+      - 'docs/merge/port/**'
+      - 'tests/e2e/**'
       - '.github/workflows/compose.yml'
 
 permissions:
