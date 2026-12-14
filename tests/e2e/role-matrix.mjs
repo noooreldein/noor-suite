@@ -60,8 +60,24 @@ function seedRows(org) {
   if (!org) { console.log('no company to seed; measuring against whatever rows exist'); return; }
   q(`insert into ns_hr_employees (id, org_id, name, salary) values ('rm_probe_emp', '${org}', 'موظف اختبار', 1000) on conflict (id) do nothing;
      insert into ns_hr_payroll_runs (id, org_id, run_month, run_date, gross, total, status) values ('rm_probe_run', '${org}', '2026-12', '2026-12-01', 1000, 1000, 'paid') on conflict (id) do nothing;
-     insert into ns_invoice_docs (id, org_id, kind, total, status) values ('rm_probe_sale', '${org}', 'sale', 100, 'draft') on conflict (id) do nothing;
-     insert into ns_invoice_docs (id, org_id, kind, total, status) values ('rm_probe_purch', '${org}', 'purchase', 100, 'draft') on conflict (id) do nothing;`);
+     insert into ns_invoice_docs (id, org_id, kind, subtotal, vat, total, status)
+       values ('rm_probe_sale', '${org}', 'sale', 100, 0, 100, 'draft') on conflict (id) do nothing;
+     insert into ns_invoice_docs (id, org_id, kind, subtotal, vat, total, status)
+       values ('rm_probe_purch', '${org}', 'purchase', 100, 0, 100, 'draft') on conflict (id) do nothing;`);
+  // A probe row that could not be created reports every role as reaching nothing, which
+  // reads as a security finding when it is a broken fixture. This gate did exactly that for
+  // four roles for a day, because the invoice probe predated the constraint that a
+  // document's net + VAT must equal its total. Read the rows back and refuse to measure.
+  const have = q(`select
+      (select count(*) from ns_invoice_docs where id in ('rm_probe_sale','rm_probe_purch'))
+    + (select count(*) from ns_hr_employees where id='rm_probe_emp')
+    + (select count(*) from ns_hr_payroll_runs where id='rm_probe_run') as n;`)
+    .split('\n').filter(l => /^\s*\d+\s*$/.test(l)).pop()?.trim();
+  if (Number(have) !== 4) {
+    console.error(`FIXTURE BROKEN: only ${have} of 4 probe rows exist in ${org}.`);
+    console.error('This is not a role finding. The probe rows did not insert — read the SQL error above.');
+    process.exit(2);
+  }
   seeded = true;
   console.log(`seeded probe rows in ${org}`);
 }
