@@ -14,9 +14,48 @@ const URL: string = (import.meta as any).env?.VITE_SUPABASE_URL || '';
 const ANON: string = (import.meta as any).env?.VITE_SUPABASE_ANON_KEY || '';
 export const CLOUD_CONFIGURED = URL !== '' && ANON !== '';
 
-// the client is only pointed at a real project when there is one; a local-only
-// build keeps this placeholder and never makes a request with it
-export const sb = createClient(CLOUD_CONFIGURED ? URL : 'http://localhost:54321', ANON || 'local-only');
+// The client is only created when there is a project to point it at. A local-only build used
+// to keep a placeholder client aimed at http://localhost:54321 and this comment claimed it
+// "never makes a request with it" - which was a claim about the call sites, and nothing enforced
+// it. Walking the deployed demo as a stranger showed nine refused requests on the settings
+// screen alone (loadCounts counts nine tables), and the same on the workshop and reminders
+// routes: a wall of red in the console for anyone who opens devtools, and a demo that would
+// talk to whatever a visitor happened to be running on port 54321.
+//
+// So the placeholder is not a client at all. It answers every call the way a refused connection
+// answers it - no data, an error - so the error paths that already work keep working, and no
+// request leaves the page.
+const NO_SERVER = { message: 'no server in a local build' };
+
+function silentClient(): any {
+  const answer = { data: null, error: NO_SERVER, count: 0, status: 0, statusText: 'no server' };
+  const builder: any = new Proxy(function () {} as any, {
+    get(_t, prop) {
+      if (prop === 'then') return (ok: any, bad: any) => Promise.resolve(answer).then(ok, bad);
+      if (prop === 'catch') return (bad: any) => Promise.resolve(answer).catch(bad);
+      if (prop === 'finally') return (done: any) => Promise.resolve(answer).finally(done);
+      return () => builder;
+    },
+    apply() { return builder; },
+  });
+  const auth = {
+    getSession: async () => ({ data: { session: null }, error: null }),
+    getUser: async () => ({ data: { user: null }, error: NO_SERVER }),
+    signUp: async () => ({ data: { user: null, session: null }, error: NO_SERVER }),
+    signInWithPassword: async () => ({ data: { user: null, session: null }, error: NO_SERVER }),
+    signOut: async () => ({ error: null }),
+    onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
+  };
+  return new Proxy({} as any, {
+    get(_t, prop) {
+      if (prop === 'auth') return auth;
+      if (prop === 'storage') return { from: () => builder };
+      return () => builder;
+    },
+  });
+}
+
+export const sb = CLOUD_CONFIGURED ? createClient(URL, ANON) : silentClient();
 
 export type Mode = 'local' | 'cloud';
 let mode: Mode = 'local';
