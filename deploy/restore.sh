@@ -20,8 +20,54 @@ echo "restore: loading $file"
 # 42501 "permission denied for table ns_files", which reads like a broken door
 # and is really a restore that threw the permissions away. Keep --no-owner (the
 # dump's owner may not exist on the target) and keep the privileges.
-docker compose exec -T db pg_restore -U postgres -d "$POSTGRES_DB" \
-  --clean --if-exists --no-owner < "$file"
+#
+# pg_restore does not stop on an error and still exits 0: it prints what it
+# skipped and the script used to carry on. A restore that reported errors is not
+# a restore, so the errors are captured and turned into a refusal below.
+errors=/tmp/restore-errors.txt
+: > "$errors"
+if ! docker compose exec -T db pg_restore -U postgres -d "$POSTGRES_DB" \
+  --clean --if-exists --no-owner < "$file" 2> "$errors"; then
+  echo "restore: pg_restore failed" >&2
+  sed -n '1,20p' "$errors" >&2
+  exit 1
+fi
+if grep -qi 'error' "$errors"; then
+  echo "restore: pg_restore reported errors — the database is not what the dump held" >&2
+  sed -n '1,20p' "$errors" >&2
+  exit 1
+fi
+
+# ---- the accounts are part of the backup, or the backup is not a backup -------
+# This is the defect the compose gate found on 14 Dec: the dump came back with the
+# invoices and the files and no auth schema at all, Supabase Auth could not start
+# (no schema_migrations, no schema for its search_path), and the product answered
+# 502 to every sign-in while restore.sh printed "done". A restore that ends
+# cheerfully while nobody can sign in is worse than one that fails.
+schemas=$(docker compose exec -T db psql -U postgres -d "$POSTGRES_DB" -tAc \
+  "select string_agg(nspname, ' ' order by nspname) from pg_namespace where nspname not like 'pg_%' and nspname <> 'information_schema'")
+echo "restore: schemas after load: ${schemas:-none}"
+users=$(docker compose exec -T db psql -U postgres -d "$POSTGRES_DB" -tAc \
+  "select count(*) from auth.users" 2>/dev/null || echo missing)
+if [ "$users" = "missing" ]; then
+  echo "restore: the dump carries no auth.users — this backup does not include the user accounts," >&2
+  echo "restore: so a restore of it leaves a system nobody can sign in to. Refusing to call it done." >&2
+  exit 1
+fi
+echo "restore: accounts in the dump: $users"
+if [ -n "${EXPECT_USERS:-}" ] && [ "$users" -lt "$EXPECT_USERS" ]; then
+  echo "restore: the database had $EXPECT_USERS account(s) before the backup and $users came back" >&2
+  exit 1
+fi
+
+# The scaffolding a database dump cannot carry: the auth schema's owner, its
+# grants, and the role setting that gives Supabase Auth a schema to write in.
+# 00-bootstrap.sql is idempotent by design and is mounted into the db container,
+# so the restore puts that scaffolding back the same way a fresh install makes it.
+echo "restore: re-applying the bootstrap the dump cannot carry (roles, auth schema, search_path)"
+docker compose exec -T db sh -c 'psql -q -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \
+  -v authenticator_password="$AUTHENTICATOR_PASSWORD" -v auth_admin_password="$AUTH_ADMIN_PASSWORD" \
+  -f /noor/00-bootstrap.sql' > /dev/null
 
 # the files: a dump restores the rows, this restores what they point at
 files="${file%.dump}-files.tar"

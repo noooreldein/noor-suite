@@ -166,6 +166,26 @@ jobs:
           rows_before=$(docker compose exec -T db psql -U postgres -d "$POSTGRES_DB" -tAc "select count(*) from ns_journals")
           echo "journals before: $rows_before"
 
+          echo "== a person who can sign in, and their own invoice, so the restore has accounts to prove"
+          # The restore proof used to cover the business data and the files and nothing else:
+          # no assertion that a human could still sign in afterwards, which is how a dump with
+          # no auth schema went unnoticed for the workflow's whole history. This step now proves
+          # restore-of-accounts as well as restore-of-data.
+          SIGNIN_EMAIL="restore_$(date +%s)@compose.test"
+          SIGNIN_PASS='RestoreProof12345!'
+          curl -fsS -X POST http://localhost:8080/auth/v1/signup \
+            -H "apikey: $ANON_KEY" -H 'content-type: application/json' \
+            -d "{\"email\":\"$SIGNIN_EMAIL\",\"password\":\"$SIGNIN_PASS\"}" >/dev/null
+          tok=$(curl -s -X POST "http://localhost:8080/auth/v1/token?grant_type=password" \
+            -H "apikey: $ANON_KEY" -H 'content-type: application/json' \
+            -d "{\"email\":\"$SIGNIN_EMAIL\",\"password\":\"$SIGNIN_PASS\"}" | jq -r '.access_token // empty')
+          [ -n "$tok" ] || { echo "sign-up succeeded but sign-in did not, before the backup" >&2; exit 1; }
+          uid=$(docker compose exec -T db psql -U postgres -d "$POSTGRES_DB" -tAc \
+            "select id from auth.users where email='$SIGNIN_EMAIL'")
+          users_before=$(docker compose exec -T db psql -U postgres -d "$POSTGRES_DB" -tAc "select count(*) from auth.users")
+          echo "signed in before the backup as $SIGNIN_EMAIL ($uid), $users_before account(s) in the database"
+          printf '%s %s %s %s\n' "$SIGNIN_EMAIL" "$SIGNIN_PASS" "$uid" "$users_before" > /tmp/restore-user.txt
+
           echo "== backup (database + files)"
           ./backup.sh
           dump=$(ls -1t backups/*.dump | head -1)
@@ -191,7 +211,8 @@ jobs:
           # a fresh volume has no bucket: the door answers 502 until it exists, which
           # is why the download below used to fail after a restore
           docker compose run --rm --no-deps -T files-init
-          ./restore.sh "$dump"
+          read _EMAIL _PASS UID_BEFORE USERS_BEFORE < /tmp/restore-user.txt
+          EXPECT_USERS="$USERS_BEFORE" ./restore.sh "$dump"
 
           echo "== the file and the transaction are back"
           # restore.sh brings the API back up and returns before it is listening, so
@@ -226,7 +247,37 @@ jobs:
           rows_after=$(docker compose exec -T db psql -U postgres -d "$POSTGRES_DB" -tAc "select count(*) from ns_journals")
           echo "journals after: $rows_after"
           [ "$rows_after" -ge "$rows_before" ] || { echo "the database lost rows in the restore" >&2; exit 1; }
-          echo "RESTORE PROOF OK: file $before, journals $rows_before -> $rows_after"
+          echo "== the account from before the backup signs in, with the same id, and its row is back"
+          code=000
+          for i in $(seq 1 30); do
+            code=$(curl -s -o /tmp/restore-token.json -w '%{http_code}' -X POST \
+              "http://localhost:8080/auth/v1/token?grant_type=password" \
+              -H "apikey: $ANON_KEY" -H 'content-type: application/json' \
+              -d "{\"email\":\"$_EMAIL\",\"password\":\"$_PASS\"}" || true)
+            [ "$code" = "200" ] && break
+            sleep 2
+          done
+          if [ "$code" != "200" ]; then
+            echo "the account from before the backup cannot sign in after the restore (auth answered $code)" >&2
+            docker compose logs --no-color --tail=40 auth >&2
+            exit 1
+          fi
+          jq -e '.access_token' /tmp/restore-token.json >/dev/null \
+            || { echo "auth answered 200 but minted no token" >&2; exit 1; }
+          users_after=$(docker compose exec -T db psql -U postgres -d "$POSTGRES_DB" -tAc "select count(*) from auth.users")
+          echo "accounts: $USERS_BEFORE before the backup, $users_after after the restore"
+          [ "$users_after" -ge "$USERS_BEFORE" ] \
+            || { echo "the restore lost accounts: $USERS_BEFORE before, $users_after after" >&2; exit 1; }
+          uid_after=$(docker compose exec -T db psql -U postgres -d "$POSTGRES_DB" -tAc \
+            "select id from auth.users where email='$_EMAIL'")
+          [ "$uid_after" = "$UID_BEFORE" ] \
+            || { echo "the account came back as $uid_after, not $UID_BEFORE" >&2; exit 1; }
+          owned=$(docker compose exec -T db psql -U postgres -d "$POSTGRES_DB" -tAc \
+            "select count(*) from ns_members where user_id='$UID_BEFORE'")
+          echo "the restored account still belongs to $owned company row(s)"
+          [ "$owned" -ge 1 ] \
+            || { echo "the account came back with no company: its data did not travel with it" >&2; exit 1; }
+          echo "RESTORE PROOF OK: file $before, journals $rows_before -> $rows_after, accounts $USERS_BEFORE -> $users_after, sign-in $code"
 
       - name: The screens' screenshots
         if: always()
