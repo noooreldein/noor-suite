@@ -75,7 +75,7 @@ VITE_PUBLIC_DEMO=1 sh scripts/check-bundle-mode.sh dist || die "the bundle gate 
 OUT=/tmp/publish-demo-deploy.log
 npx --yes wrangler@4 pages deploy dist --project-name "$PROJECT" --branch "$BRANCH" --commit-dirty=true >"$OUT" 2>&1 \
   || { tail -20 "$OUT" >&2; die "the deploy failed (log: $OUT)"; }
-URL=$(grep -oE 'https://[a-z0-9-]+\.pages\.dev' "$OUT" | tail -1)
+URL=$(grep -oE 'https://[a-z0-9.-]+\.pages\.dev' "$OUT" | tail -1)
 [ -n "$URL" ] || { cat "$OUT" >&2; die "the deploy printed no deployment URL"; }
 DEPLOY=$(echo "$URL" | sed -E 's#https://([a-z0-9-]+)\..*#\1#')
 
