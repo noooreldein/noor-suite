@@ -40,6 +40,10 @@ export function invoiceBalance(inv: any, payments: Payment[], vatRate: number): 
 export function invoiceStatus(
   inv: any, payments: Payment[], vatRate: number,
 ): { status: 'paid' | 'partial' | 'unpaid' | 'cancelled' | 'returned'; source: 'payments' | 'stored' } {
+  // Cancelled and returned are decisions somebody made, not arithmetic over payments: an
+  // invoice that was voided stays voided even if a payment row was later recorded against it,
+  // and a return is a document whose kind is the fact. Do not "fix" these two by deriving them
+  // from the payments; there is nothing in a payment row that can tell you a sale was cancelled.
   if (inv?.status === 'cancelled') return { status: 'cancelled', source: 'stored' };
   if (inv?.kind === 'return' || inv?.status === 'returned') return { status: 'returned', source: 'stored' };
   const rows = (payments ?? []).filter((p) => p.invoiceId === inv?.id);

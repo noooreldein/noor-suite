@@ -15,7 +15,9 @@ const EMAIL = `ci_${Date.now()}@noor.test`;
 const PASS = 'CiScreens12345!';
 
 let fails = 0;
+let ran = 0;
 const check = (ok, label, shown) => {
+  ran++;
   if (!ok) fails++;
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}${shown ? '  (' + shown + ')' : ''}`);
 };
@@ -101,5 +103,13 @@ check(posCards > 5, 'the POS has a product grid, not an empty page', `${posCards
 await page.screenshot({ path: '/tmp/compose-pos.png' });
 
 await browser.close();
+// The number of assertions this script makes is a fact about the script, not about the run:
+// if a navigation fails early and the rest never execute, "all checks passed" would be a
+// green report for the two that happened to run.
+const EXPECTED = 8;
+if (ran < EXPECTED) {
+  fails++;
+  console.log(`FAIL  only ${ran} of ${EXPECTED} checks ran - the rest never executed`);
+}
 console.log(fails ? `\n${fails} CHECK(S) FAILED` : '\nall checks passed');
 process.exit(fails ? 1 : 0);

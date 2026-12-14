@@ -175,7 +175,16 @@ jobs:
 
           echo "== wipe: containers and volumes gone"
           docker compose down -v --remove-orphans
-          docker volume ls | grep -c noor-suite && { echo "a volume survived the wipe" >&2; exit 1; } || true
+          # `grep -c ... && { exit 1; } || true` reads as an assertion and is not one: the
+          # `|| true` swallowed the exit 1, so a volume that survived the wipe still printed
+          # "clean" and the restore below would then be restoring into a database that was
+          # never empty. Count first, assert on the count.
+          left=$(docker volume ls --format '{{.Name}}' | grep -c '^noor-suite' || true)
+          if [ "${left:-0}" -ne 0 ]; then
+            echo "a volume survived the wipe ($left left)" >&2
+            docker volume ls >&2
+            exit 1
+          fi
 
           echo "== start clean, then restore"
           ./start.sh

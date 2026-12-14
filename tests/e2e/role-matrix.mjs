@@ -94,7 +94,10 @@ process.on('exit', () => { try { clearRows(); } catch { /* already gone */ } });
 for (const [role, [email, pass]] of Object.entries(USERS)) {
   const sb = createClient(BASE, ANON);
   const { error } = await sb.auth.signInWithPassword({ email, password: pass });
-  if (error) { console.log(`${role.padEnd(10)} SKIP ${error.message}`); continue; }
+  // A role that cannot sign in has not been measured. This used to print SKIP and continue
+  // without counting, so a run where no role could sign in ended "every role sees only what
+  // its job needs" - a green report for a check that never ran.
+  if (error) { console.log(`${role.padEnd(10)} FAIL cannot sign in: ${error.message}`); fails++; continue; }
   const got = [];
   for (const t of ['ns_hr_payroll_runs', 'ns_hr_employees', 'ns_led_accounts']) {
     const r = await sb.from(t).select('org_id').limit(1);
