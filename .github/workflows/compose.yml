@@ -235,6 +235,52 @@ jobs:
       # only while the step ran on an empty database; it had been failing since the seed and
       # the role matrix started creating users before it.
       #
+      # The restore above tears the stack down and brings it back, and Docker's embedded DNS
+      # does not always follow: Caddy keeps its resolver entry for `auth` and answers 502 for
+      # the whole window - `dial tcp: lookup auth on 127.0.0.11:53: server misbehaving` - while
+      # every container is healthy and the database is fine. That is what failed this gate at
+      # 01:33 (run 49192139513) and again three hours later (49196808101), with the assertion
+      # below reporting it honestly as "the admin API never answered after the restore".
+      #
+      # The fix is in the harness, not the assertion: make the proxy resolve the service it is
+      # about to forward to, restart it once if it cannot, and only then let the API check run.
+      # A gate that fails on infrastructure teaches everyone that red means nothing, and then
+      # the gate that would catch a real regression is the one nobody reads.
+      - name: After the restore, the proxy resolves auth and auth answers
+        working-directory: deploy
+        run: |
+          set -eu
+          resolves() {
+            docker compose exec -T caddy sh -c 'getent hosts auth >/dev/null 2>&1 || nslookup auth >/dev/null 2>&1' >/dev/null 2>&1
+          }
+          ready=no
+          for i in $(seq 1 30); do
+            if resolves; then ready=yes; break; fi
+            sleep 2
+          done
+          if [ "$ready" != yes ]; then
+            echo "== the proxy cannot resolve the auth service after the restore; restarting it once"
+            docker compose restart caddy >/dev/null
+            for i in $(seq 1 30); do
+              if resolves; then ready=yes; break; fi
+              sleep 2
+            done
+          fi
+          if [ "$ready" != yes ]; then
+            echo "auth still does not resolve from the proxy after the restore" >&2
+            docker compose logs --no-color --tail=40 caddy >&2
+            exit 1
+          fi
+          echo "== the proxy resolves auth"
+          for i in $(seq 1 60); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/auth/v1/health || true)
+            if [ "$code" = "200" ]; then echo "auth answers 200 through the proxy"; exit 0; fi
+            sleep 2
+          done
+          echo "auth resolves but never answered through the proxy (last: ${code:-none})" >&2
+          docker compose logs --no-color --tail=40 caddy >&2
+          exit 1
+
       # The creation path — create the first owner, sign in as them, refuse the second run —
       # is not covered by CI. It was verified by hand against a live stack on 14 Dec
       # (owner@noor.test created, signed in, second run refused, one user left). Running it
