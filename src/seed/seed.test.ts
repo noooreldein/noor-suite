@@ -90,10 +90,20 @@ describe('the seeded business adds up', () => {
     const mk = monthKey(today());
     const util = d.journals.filter((j: any) => j.lines.some((l: any) => l.code === '5203') && monthKey(String(j.date)) === mk);
     expect(util.length, 'one electricity bill, not two').toBe(1);
-    const rent = d.journals.filter((j: any) => j.lines.some((l: any) => l.code === '5202'));
-    expect(rent.length).toBe(1);
-    const sal = d.journals.filter((j: any) => j.lines.some((l: any) => l.code === '5201'));
-    expect(sal.length).toBe(1);
+    // one rent, one payroll and one electricity bill per month the seed covers — charged in
+    // a single month, the other five read a profit no overhead had touched
+    const perMonth = (code: string) => new Set(d.journals.filter((j: any) => j.lines.some((l: any) => l.code === code))
+      .map((j: any) => String(j.date).slice(0, 7))).size;
+    const months = new Set(d.journals.map((j: any) => String(j.date).slice(0, 7))).size;
+    for (const code of ['5201', '5202', '5203']) expect(perMonth(code), code).toBe(months);
+    const countPerMonth = (code: string) => {
+      const m: Record<string, number> = {};
+      for (const j of d.journals.filter((j: any) => j.lines.some((l: any) => l.code === code))) {
+        const k = String(j.date).slice(0, 7); m[k] = (m[k] ?? 0) + 1;
+      }
+      return Object.values(m);
+    };
+    for (const code of ['5201', '5202', '5203']) expect(countPerMonth(code).every(n => n === 1), code).toBe(true);
   });
 
   it('what a document still owes is its total minus what it collected', () => {
@@ -150,9 +160,10 @@ describe('the seeded business adds up', () => {
     expect(purchases).toBeLessThan(goodsCogs * 2);
   });
 
-  it('the quotations are three states of one document shape, with the VAT on the document', () => {
-    expect(d.quotations.length).toBe(3);
-    expect(d.quotations.map((q: any) => q.status).sort()).toEqual(['approved', 'draft', 'sent']);
+  it('the quotations are one document shape in every state, with the VAT on the document', () => {
+    expect(d.quotations.length).toBeGreaterThanOrEqual(8);
+    const states = new Set(d.quotations.map((q: any) => q.status));
+    for (const s of ['draft', 'sent', 'approved', 'rejected']) expect([...states]).toContain(s);
     for (const q of d.quotations) {
       const sub = q.items.reduce((s: number, l: any) => s + l.qty * l.price, 0);
       expect(q.subtotal).toBe(sub);

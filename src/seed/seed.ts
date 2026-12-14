@@ -155,6 +155,13 @@ export function seed(): db.DBData {
     });
   }
   });
+  // One cancelled before it left the building, guaranteed rather than hoped for: a book where
+  // nothing was ever cancelled is the loudest tell a demo has.
+  if (!saleInvoices.some((i: any) => i.status === 'cancelled')) {
+    const victim = saleInvoices[saleInvoices.length - 1];
+    if (victim) { victim.status = 'cancelled'; victim.collected = 0; victim.paidAmount = 0; }
+  }
+
   // ---- the trading day in progress ------------------------------------------
   // A demo that opens on an empty POS teaches the visitor that the product needs setting up
   // before it does anything. This is a shop that has been open since nine: a shift with the
@@ -324,6 +331,32 @@ export function seed(): db.DBData {
       { name: 'جهاز عرض Epson X49', qty: 1, price: 14500 },
       { name: 'تركيب نظام إدارة وتدريب الفريق', qty: 1, price: 30000 },
     ], 11),
+    // Six more, so the state chips filter something and the page is not three rows in a void.
+    quote('qtn_4', 'مكتبة المستقبل', 'sent', [
+      { name: 'لابتوب Dell i7', qty: 2, price: 32000 },
+      { name: 'حافظة لابتوب 15 بوصة', qty: 2, price: 550 },
+    ], 4),
+    quote('qtn_5', 'م. كريم فؤاد', 'approved', [
+      { name: 'شاشة LG 27 بوصة', qty: 2, price: 7200 },
+      { name: 'كبل HDMI 2م', qty: 4, price: 180 },
+    ], 9),
+    quote('qtn_6', 'ورشة الإتقان', 'draft', [
+      { name: 'رام DDR4 سعة 16 جيجا', qty: 4, price: 1650 },
+      { name: 'هارد SSD 1TB', qty: 2, price: 2100 },
+    ], 1),
+    quote('qtn_7', 'مدرسة النور الدولية', 'sent', [
+      { name: 'جهاز عرض Epson X49', qty: 3, price: 14500 },
+      { name: 'ويب كام Full HD', qty: 3, price: 780 },
+      { name: 'تركيب نظام إدارة وتدريب الفريق', qty: 1, price: 30000 },
+    ], 7),
+    quote('qtn_8', 'شركة الأمل للمقاولات', 'rejected', [
+      { name: 'طابعة ليزر Canon LBP', qty: 1, price: 6800 },
+      { name: 'حبر طابعة HP 12A', qty: 2, price: 950 },
+    ], 16),
+    quote('qtn_9', 'مطعم الذوق', 'draft', [
+      { name: 'راوتر TP-Link AX1500', qty: 2, price: 1900 },
+      { name: 'كبل HDMI 2م', qty: 6, price: 180 },
+    ], 3),
   ];
 
   d.invoices = [
@@ -345,8 +378,12 @@ export function seed(): db.DBData {
   // One open invoice per bucket, placed rather than hoped for: the spread of random dates left
   // the 31-60 column empty on some run dates, and a report whose middle column is always empty
   // is a report nobody trusts.
+  // one due today, so the queue's «فواتير مستحقة النهاردة» row carries a figure instead of a
+  // zero between two numbers: due today is the d0 bucket, so the aging report agrees with it
+  const dueTodayInv = openSales[0];
+  if (dueTodayInv) { dueTodayInv.dueDate = today(); dueTodayInv.date = addDays(today(), -14); }
   [-5, -40, -75, -105].forEach((daysLate, i) => {
-    const inv = openSales[i];
+    const inv = openSales[i + 1];
     if (!inv) return;
     inv.dueDate = addDays(today(), daysLate);
     inv.date = addDays(today(), daysLate - 14);
@@ -492,11 +529,20 @@ export function seed(): db.DBData {
   // Dated inside the month the dashboard opens on. They used to sit 10-20 days back, which
   // put the rent and the payroll in the month before: the frame then showed 120,526 of sales
   // against 2,400 of overhead and a 73% net margin, a business with no rent and no staff.
-  const expenseJournals = [
-    { id: 'jrn_rent', date: inThisMonth(0.1), code: '5202', amount: 8000, note: 'إيجار المعرض' },
-    { id: 'jrn_sal', date: inThisMonth(0.35), code: '5201', amount: 36500, note: 'رواتب الشهر' },
-    { id: 'jrn_util', date: inThisMonth(0.6), code: '5203', amount: 2400, note: 'كهرباء وإنترنت' },
-  ].map(e => ({
+  // The same three bills in every month the seed covers, not only the one the dashboard opens
+  // on. Charged in one month only, the other five read a profit that no rent and no payroll had
+  // touched: November looked like a 13.5% month until its share of the overhead went in, and a
+  // reader comparing months in the reports page was comparing a shop with staff to one without.
+  const monthDay = (back: number, fraction: number) => {
+    if (back === 0) return inThisMonth(fraction);
+    const m = monthStartOf(back);
+    return `${m}-${String(Math.max(1, Math.round(28 * fraction))).padStart(2, '0')}`;
+  };
+  const expenseJournals = [0, 1, 2, 3, 4, 5].flatMap(back => [
+    { id: `jrn_rent_${back}`, date: monthDay(back, 0.1), code: '5202', amount: 8000, note: 'إيجار المعرض' },
+    { id: `jrn_sal_${back}`, date: monthDay(back, 0.35), code: '5201', amount: 36500, note: 'رواتب الشهر' },
+    { id: `jrn_util_${back}`, date: monthDay(back, 0.6), code: '5203', amount: 2400, note: 'كهرباء وإنترنت' },
+  ]).map(e => ({
     id: e.id, date: e.date, source: 'expense', note: e.note,
     lines: [{ code: e.code, debit: e.amount, credit: 0 }, { code: CODES.CASH, debit: 0, credit: e.amount }],
   }));
