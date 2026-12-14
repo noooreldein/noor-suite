@@ -32,7 +32,7 @@ export function Topbar({ title, onMenu, menuOpen }: { title: string; onMenu: () 
         {PUBLIC_DEMO && (
           <span className="badge demo-chip" title="البيانات تجريبية وتبقى على جهازك — لا يُحفظ شيء على خادم">
             <span className="demo-chip-full">نسخة تجريبية — البيانات محفوظة على جهازك</span>
-            <span className="demo-chip-short">نسخة تجريبية</span>
+            <span className="demo-chip-short">على جهازك</span>
           </span>
         )}
         <span className="badge b-primary topbar-date">{date}</span>
