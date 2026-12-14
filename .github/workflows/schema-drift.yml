@@ -16,6 +16,9 @@ on:
     # so adding a gate cannot leave it un-triggered.
       - 'docs/supabase-schema.sql'
       - 'docs/merge/port/**'
+      # every gate builds a database from these two, so a change to either is a change to
+      # what they test — and this workflow could not be triggered by it before
+      - 'deploy/db/**'
       - 'tests/sql/**'
       - '.github/workflows/schema-drift.yml'
   workflow_dispatch:
@@ -53,33 +56,13 @@ jobs:
         run: |
           psql --version
           pg_dump --version
-      - name: Build one database from the dump, one from the dump plus the migrations
-        run: sh tests/sql/schema-drift.sh
-      - name: The purchase order function refuses the wrong orders and keeps the right one
-        run: sh tests/sql/purchase-order-function.sh
-      - name: Deleting a parent does not orphan its children
-        run: sh tests/sql/parent-references.sh
-      - name: A closed period refuses a posting, and reopening it is recorded
-        run: sh tests/sql/closed-period.sh
-      - name: A collection lands with its entry, and the database refuses the rest
-        run: sh tests/sql/payments.sh
-      # These three are the ones that guard a *class* of defect rather than one function, and
-      # each of them has already found a real one: tables created by a later migration with no
-      # GRANT, a definer function that reached every company's rows because the guard only
-      # looked at its arguments, and a public write endpoint with no ceiling. A guard that runs
-      # on demand is a guard that runs after the incident.
-      # Both of these check a whole schema, so they need one built: on the runner the default
-      # database is the service container's empty `postgres`, where "no table is missing a
-      # grant" is true because there are no tables.
-      - name: Build one database for the schema-wide gates
+      # One step, because the hand-kept list is what drifted: ten of the gates in this
+      # directory — vat.sh, null-org.sh, audit-log.sh, record-history.sh, collection.sh,
+      # ai-budget.sh, dashboard-profit.sh, partial-receipt.sh, po-lock.sh,
+      # purchase-return.sh — were listed nowhere, so they ran in a terminal and never in
+      # the build. tests/sql/all.sh runs every gate the directory holds: a new gate is in
+      # the build by existing, and there is no second list to keep in step.
+      - name: Every SQL gate in the repository
         run: |
           DB=$(sh tests/sql/_build.sh gate_db)
-          echo "PGDATABASE=$DB" >> "$GITHUB_ENV"
-      - name: Every table the app reads is granted to the signed-in role
-        run: sh tests/sql/table-grants.sh
-      - name: No definer function reaches org rows without checking who is asking
-        run: sh tests/sql/function-guards.sh
-      - name: A public share link has a ceiling
-        run: sh tests/sql/share-cap.sh
-      - name: Every definer function that takes a company id carries the policy's question
-        run: sh tests/sql/org-guard.sh
+          PGDATABASE=$DB sh tests/sql/all.sh
