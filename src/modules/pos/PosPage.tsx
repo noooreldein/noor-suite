@@ -1,3 +1,4 @@
+import { differenceTone } from '../../lib/tone';
 import { bstock } from '../../lib/branches';
 import { matchBarcode, factorOf, unitLabel } from '../../lib/units';
 import type { UnitKey } from '../../lib/units';
@@ -209,7 +210,7 @@ export function PosPage() {
           <label className="field">النقدية المعدودة فعلياً</label>
           <input type="number" min={0} value={countedCash} onChange={e => setCountedCash(Number(e.target.value) || 0)} />
           {countedCash > 0 && (
-            <p style={{ fontSize: 'var(--t-xs)', marginTop: 8 }}>الفرق: <b style={{ color: countedCash - ((activeShift.openingCash ?? 0) + shiftCash) === 0 ? 'green' : 'var(--bad)' }}>
+            <p style={{ fontSize: 'var(--t-xs)', marginTop: 8 }}>الفرق: <b style={{ color: differenceTone(countedCash - ((activeShift.openingCash ?? 0) + shiftCash)) }}>
                 {money(countedCash - ((activeShift.openingCash ?? 0) + shiftCash), CURRENCY)}</b>
             </p>
           )}

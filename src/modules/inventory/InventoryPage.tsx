@@ -1,4 +1,5 @@
 /** Inventory module — products list with stock intelligence. */
+import { deltaTone } from '../../lib/tone';
 import { useMemo, useState } from 'react';
 import { useStore } from '../../store/AppStore';
 import { Button } from '../../components/ui/Button';
@@ -95,7 +96,7 @@ export function InventoryPage() {
                 <span key="d" className="mono" style={{ fontSize: 'var(--t-xs)' }}>{dateTime(m.createdAt)}</span>,
                 <Badge key="t" tone={m.type === 'sale' ? 'red' : m.type === 'return' ? 'amber' : m.type === 'transfer' ? 'primary' : 'green'}>{MOVE_LABELS[m.type] ?? m.type}</Badge>,
                 <b key="n">{m.name}</b>,
-                <b key="q" style={{ color: m.delta < 0 ? 'var(--bad)' : 'green' }}>{m.delta > 0 ? '+' : ''}{m.delta}</b>,
+                <b key="q" style={{ color: deltaTone(m.delta) }}>{m.delta > 0 ? '+' : ''}{m.delta}</b>,
                 <span key="r" className="mono" style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>{m.ref ? m.ref.slice(0, 8) : '—'}</span>,
               ]} />
           </div>

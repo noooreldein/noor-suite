@@ -6,6 +6,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import * as db from '../lib/db';
 import * as backend from '../lib/backend';
+import { createToastGate } from '../lib/toastGate';
 import { branchDeltas } from '../lib/branches';
 import { cashIssue, type Acct, type JLine, type Journal } from '../lib/accounting';
 import { uid } from '../lib/id';
@@ -100,18 +101,42 @@ export function AppStoreProvider({ children, seedFn }: { children: React.ReactNo
     setData(prev => fn(prev));
   }, []);
 
+  const showToast = useCallback((msg: string, kind: 'ok' | 'err' = 'ok') => {
+    const id = uid('t');
+    setToasts(t => [...t, { id, msg, kind }]);
+    setTimeout(() => setToasts(t => t.filter(x => x.id !== id)), 2800);
+  }, []);
+
+  /* A success toast is the report of a result, never a prediction of one — see lib/toastGate,
+   *  which holds a screen's «تم الحفظ» until the write it describes comes back, and drops it
+   *  when the write was refused. The gate is the module the tests exercise, not a copy of it. */
+  const gateRef = useRef<ReturnType<typeof createToastGate> | null>(null);
+  if (!gateRef.current) {
+    gateRef.current = createToastGate({
+      show: showToast,
+      isCloud: () => backend.getMode() === 'cloud',
+      refusal: () => backend.lastRefusal(),
+    });
+  }
+  const toast = useCallback((msg: string, kind: 'ok' | 'err' = 'ok') => gateRef.current!.toast(msg, kind), []);
+  const beginWrite = useCallback(() => gateRef.current!.begin(), []);
+  const endWrite = useCallback((ok: boolean) => gateRef.current!.settle(ok), []);
+
   const add = useCallback((col: Collection, rec: any) => {
     // the ported collections live in tables keyed by uuid
     const id = rec.id ?? (backend.PORTED[col] ? crypto.randomUUID() : uid(col.slice(0, 3)));
     const full = { ...rec, id, createdAt: new Date().toISOString() };
     commit(d => ({ ...d, [col]: [...(d as any)[col], full] }));
     if (opBatch.current) { opBatch.current.upserts.push({ c: col as any, e: full }); return id; }
-    if (backend.getMode() === 'cloud')
+    if (backend.getMode() === 'cloud') {
+      beginWrite();
       backend.upsert(col as any, full).then(ok => {
-        if (ok) { signalWrite(); return; }
-        // a refusal is not a connection problem: say what the server said, not "we will retry"
-        toast(backend.lastRefusal() ?? 'تعذر الحفظ السحابي — سيُعاد تلقائيًا عند الاتصال', 'err');
+        if (ok) signalWrite();
+        // a refusal is not a connection problem: endWrite says what the server said, and drops
+        // the screen's «تم الحفظ» rather than letting it stand beside the refusal
+        endWrite(ok);
       });
+    }
     return id;
   }, [commit]);
 
@@ -133,18 +158,21 @@ export function AppStoreProvider({ children, seedFn }: { children: React.ReactNo
       const write = backend.PORTED[col]
         ? backend.updateRow(col as any, id, patch)
         : backend.upsert(col as any, merged);
-      write.then(ok => { if (!ok) toast('تعذر الحفظ السحابي — سيُعاد تلقائيًا عند الاتصال', 'err'); else signalWrite(); });
+      beginWrite();
+      write.then(ok => { if (ok) signalWrite(); endWrite(ok); });
     }
-  }, [commit, data]);
+  }, [commit, data, beginWrite, endWrite, signalWrite]);
 
   const remove = useCallback((col: Collection, id: string) => {
     // rows are stored under a per-company row id; the entity keeps that id
     const rowId = (data as any)[col]?.find((r: any) => r.id === id)?.rowId as string | undefined;
     commit(d => ({ ...d, [col]: (d as any)[col].filter((r: any) => r.id !== id) }));
     if (opBatch.current) { opBatch.current.deletes.push({ c: col as any, id: rowId ?? id }); return; }
-    if (backend.getMode() === 'cloud')
-      backend.remove(col as any, id, rowId).then(ok => { if (!ok) toast('تعذر الحذف السحابي — سيُعاد تلقائيًا عند الاتصال', 'err'); else signalWrite(); });
-  }, [commit]);
+    if (backend.getMode() === 'cloud') {
+      beginWrite();
+      backend.remove(col as any, id, rowId).then(ok => { if (ok) signalWrite(); endWrite(ok); });
+    }
+  }, [commit, beginWrite, endWrite, signalWrite]);
 
   /** Run a composite operation (sale, receive, transfer...) so that every
    * write inside fn reaches the cloud as ONE atomic server-side RPC. */
@@ -272,11 +300,6 @@ export function AppStoreProvider({ children, seedFn }: { children: React.ReactNo
 
   const enterLocal = useCallback(() => { backend.setMode('local'); setCloud(false); }, []);
 
-  const toast = useCallback((msg: string, kind: 'ok' | 'err' = 'ok') => {
-    const id = uid('t');
-    setToasts(t => [...t, { id, msg, kind }]);
-    setTimeout(() => setToasts(t => t.filter(x => x.id !== id)), 2800);
-  }, []);
 
   const patchMany = useCallback((col: Collection, rows: any[]) => {
     if (!rows || !rows.length) return;
