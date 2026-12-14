@@ -80,3 +80,29 @@ if [ "$n" != "0" ]; then
 fi
 echo "function-guards: OK — every definer function that takes a company id checks membership or is not reachable"
 
+
+# The third shape, and the one that matters for the future: a definer function that takes a
+# company id and does not check membership, whether or not it is granted today. "Nobody granted
+# it" is not a property of the function — one `GRANT ... ON ALL FUNCTIONS` and it is a door.
+ungranted=$(psql -qtA -v ON_ERROR_STOP=1 <<'SQL'
+WITH fn AS (
+  SELECT p.proname, pg_get_function_identity_arguments(p.oid) AS args, p.prosrc
+  FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+  WHERE n.nspname = 'public'
+    AND p.prosecdef
+    AND p.prorettype <> 'trigger'::regtype
+    AND p.proname NOT LIKE 'ns_share_%'
+    AND pg_get_function_identity_arguments(p.oid) ~* '(^|, )p?_?org(_id)? '
+)
+SELECT count(*) FROM fn
+WHERE prosrc !~* 'ns_my_orgs|ns_orgs_with_roles|ns_member\(|auth\.uid\(\)';
+SQL
+)
+if [ "$ungranted" != "0" ]; then
+  echo "function-guards: FAILED — $ungranted function(s) take a company id, run as their owner, and never check membership (granted or not)" >&2
+  psql -qtA -c "SELECT p.proname || ' ' || pg_get_function_identity_arguments(p.oid) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+    WHERE n.nspname='public' AND p.prosecdef AND p.prorettype <> 'trigger'::regtype AND p.proname NOT LIKE 'ns_share_%'
+      AND pg_get_function_identity_arguments(p.oid) ~* '(^|, )p?_?org(_id)? '
+      AND p.prosrc !~* 'ns_my_orgs|ns_orgs_with_roles|ns_member\(|auth\.uid\(\)'" >&2
+  exit 1
+fi

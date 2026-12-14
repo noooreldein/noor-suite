@@ -87,3 +87,5 @@ jobs:
         run: sh tests/sql/function-guards.sh
       - name: A public share link has a ceiling
         run: sh tests/sql/share-cap.sh
+      - name: Every definer function that takes a company id carries the policy's question
+        run: sh tests/sql/org-guard.sh

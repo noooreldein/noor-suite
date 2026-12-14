@@ -432,6 +432,13 @@ CREATE FUNCTION public.ns_crm_sync(p_org text, p_user uuid, p_data jsonb, p_crea
     AS $$
 DECLARE v_id text := COALESCE(p_data->>'id','');
 BEGIN
+  -- A definer function bypasses the row policies, so it carries the policy's own question:
+  -- a signed-in caller may only act on a company they belong to. The scheduler and the owner
+  -- have no auth.uid() and are not restricted by this. Without this line the only thing
+  -- protecting the function is that nobody granted it yet — which the next migration can undo.
+  IF auth.uid() IS NOT NULL AND p_org NOT IN (SELECT public.ns_my_orgs()) THEN
+    RAISE EXCEPTION 'not a member of company %', p_org USING ERRCODE = '42501';
+  END IF;
   IF p_org IS NULL OR v_id = '' THEN RETURN; END IF;
   INSERT INTO public.ns_crm_leads (id, org_id, user_id, name, company, phone, stage, value, notes, created_at, updated_at)
   VALUES (v_id, p_org, p_user, COALESCE(p_data->>'name',''), NULLIF(p_data->>'company',''), NULLIF(p_data->>'phone',''),
@@ -531,6 +538,10 @@ CREATE FUNCTION public.ns_hr_payroll_sync(p_org text, p_user uuid, p_data jsonb,
     AS $$
 DECLARE v_id text := COALESCE(p_data->>'id',''); v_pos int := 0; l jsonb;
 BEGIN
+  -- the same guard as the eleven above: the policy's question, asked by the function
+  IF auth.uid() IS NOT NULL AND p_org NOT IN (SELECT public.ns_my_orgs()) THEN
+    RAISE EXCEPTION 'not a member of company %', p_org USING ERRCODE = '42501';
+  END IF;
   IF p_org IS NULL OR v_id = '' THEN RETURN; END IF;
   INSERT INTO public.ns_hr_payroll_runs (id, org_id, user_id, run_month, run_date, gross, total, advances, status,
       journal_account, paid_from, cancelled_at, cancelled_by, reversal_ref, created_at, updated_at)
@@ -568,6 +579,13 @@ CREATE FUNCTION public.ns_hr_sync(p_which text, p_org text, p_user uuid, p_data 
     AS $$
 DECLARE v_id text := COALESCE(p_data->>'id', '');
 BEGIN
+  -- A definer function bypasses the row policies, so it carries the policy's own question:
+  -- a signed-in caller may only act on a company they belong to. The scheduler and the owner
+  -- have no auth.uid() and are not restricted by this. Without this line the only thing
+  -- protecting the function is that nobody granted it yet — which the next migration can undo.
+  IF auth.uid() IS NOT NULL AND p_org NOT IN (SELECT public.ns_my_orgs()) THEN
+    RAISE EXCEPTION 'not a member of company %', p_org USING ERRCODE = '42501';
+  END IF;
   IF p_org IS NULL OR v_id = '' THEN RETURN; END IF;
   IF p_which = 'employees' THEN
     INSERT INTO public.ns_hr_employees (id, org_id, user_id, name, role, department, phone, salary, allowances, deductions, leave_balance, hired_at, salary_history, created_at, updated_at)
@@ -727,13 +745,20 @@ END; $$;
 --
 
 CREATE FUNCTION public.ns_invoice_outstanding(p_org text, p_invoice text, p_total numeric) RETURNS numeric
-    LANGUAGE sql STABLE SECURITY DEFINER
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-  SELECT GREATEST(0, round(p_total - COALESCE((
+BEGIN
+  -- It was a SQL function, so it could not carry a guard statement; as plpgsql it can, and a
+  -- caller outside the company gets a refusal rather than a silently wrong number.
+  IF auth.uid() IS NOT NULL AND p_org NOT IN (SELECT public.ns_my_orgs()) THEN
+    RAISE EXCEPTION 'not a member of company %', p_org USING ERRCODE = '42501';
+  END IF;
+  RETURN GREATEST(0, round(p_total - COALESCE((
     SELECT sum(amount) FROM public.ns_payments
      WHERE org_id = p_org AND invoice_id = p_invoice
   ), 0), 2));
+END
 $$;
 
 
@@ -784,6 +809,13 @@ CREATE FUNCTION public.ns_invoice_save(p_e jsonb, p_user uuid, p_org text) RETUR
     SET search_path TO 'public'
     AS $$
 BEGIN
+  -- A definer function bypasses the row policies, so it carries the policy's own question:
+  -- a signed-in caller may only act on a company they belong to. The scheduler and the owner
+  -- have no auth.uid() and are not restricted by this. Without this line the only thing
+  -- protecting the function is that nobody granted it yet — which the next migration can undo.
+  IF auth.uid() IS NOT NULL AND p_org NOT IN (SELECT public.ns_my_orgs()) THEN
+    RAISE EXCEPTION 'not a member of company %', p_org USING ERRCODE = '42501';
+  END IF;
   -- the id is global, so an invoice id that belongs to another company must be
   -- refused here: the ON CONFLICT below would otherwise rewrite that row
   IF EXISTS (SELECT 1 FROM public.ns_invoice_docs WHERE id = p_e->>'id' AND org_id <> p_org) THEN
@@ -946,6 +978,13 @@ CREATE FUNCTION public.ns_journal_save(p_e jsonb, p_user uuid, p_org text) RETUR
     SET search_path TO 'public'
     AS $$
 BEGIN
+  -- A definer function bypasses the row policies, so it carries the policy's own question:
+  -- a signed-in caller may only act on a company they belong to. The scheduler and the owner
+  -- have no auth.uid() and are not restricted by this. Without this line the only thing
+  -- protecting the function is that nobody granted it yet — which the next migration can undo.
+  IF auth.uid() IS NOT NULL AND p_org NOT IN (SELECT public.ns_my_orgs()) THEN
+    RAISE EXCEPTION 'not a member of company %', p_org USING ERRCODE = '42501';
+  END IF;
   IF EXISTS (SELECT 1 FROM public.ns_journal_entries WHERE id = p_e->>'id' AND org_id <> p_org) THEN
     RAISE EXCEPTION 'journal entry % belongs to another company', p_e->>'id' USING ERRCODE = 'insufficient_privilege';
   END IF;
@@ -1152,6 +1191,13 @@ CREATE FUNCTION public.ns_led_sync(p_org text, p_user uuid, p_data jsonb, p_crea
     AS $$
 DECLARE v_id text := COALESCE(p_data->>'id','');
 BEGIN
+  -- A definer function bypasses the row policies, so it carries the policy's own question:
+  -- a signed-in caller may only act on a company they belong to. The scheduler and the owner
+  -- have no auth.uid() and are not restricted by this. Without this line the only thing
+  -- protecting the function is that nobody granted it yet — which the next migration can undo.
+  IF auth.uid() IS NOT NULL AND p_org NOT IN (SELECT public.ns_my_orgs()) THEN
+    RAISE EXCEPTION 'not a member of company %', p_org USING ERRCODE = '42501';
+  END IF;
   IF p_org IS NULL OR v_id = '' THEN RETURN; END IF;
   INSERT INTO public.ns_led_accounts (id, org_id, user_id, code, name, acct_type, parent, is_group, opening, created_at, updated_at)
   VALUES (v_id, p_org, p_user, NULLIF(p_data->>'code',''), COALESCE(p_data->>'name',''), NULLIF(p_data->>'type',''),
@@ -1200,6 +1246,13 @@ CREATE FUNCTION public.ns_misc_sync(p_which text, p_org text, p_user uuid, p_dat
     AS $$
 DECLARE v_id text := COALESCE(p_data->>'id','');
 BEGIN
+  -- A definer function bypasses the row policies, so it carries the policy's own question:
+  -- a signed-in caller may only act on a company they belong to. The scheduler and the owner
+  -- have no auth.uid() and are not restricted by this. Without this line the only thing
+  -- protecting the function is that nobody granted it yet — which the next migration can undo.
+  IF auth.uid() IS NOT NULL AND p_org NOT IN (SELECT public.ns_my_orgs()) THEN
+    RAISE EXCEPTION 'not a member of company %', p_org USING ERRCODE = '42501';
+  END IF;
   IF p_org IS NULL OR v_id = '' THEN RETURN; END IF;
   IF p_which = 'companySettings' THEN
     INSERT INTO public.ns_co_company_settings (id, org_id, user_id, po_approval_limit, created_at, updated_at)
@@ -1339,6 +1392,13 @@ CREATE FUNCTION public.ns_op_sync(p_which text, p_org text, p_user uuid, p_data 
     AS $$
 DECLARE v_id text := COALESCE(p_data->>'id','');
 BEGIN
+  -- A definer function bypasses the row policies, so it carries the policy's own question:
+  -- a signed-in caller may only act on a company they belong to. The scheduler and the owner
+  -- have no auth.uid() and are not restricted by this. Without this line the only thing
+  -- protecting the function is that nobody granted it yet — which the next migration can undo.
+  IF auth.uid() IS NOT NULL AND p_org NOT IN (SELECT public.ns_my_orgs()) THEN
+    RAISE EXCEPTION 'not a member of company %', p_org USING ERRCODE = '42501';
+  END IF;
   IF p_org IS NULL OR v_id = '' THEN RETURN; END IF;
   IF p_which = 'branches' THEN
     INSERT INTO public.ns_op_branches (id, org_id, user_id, name, address, created_at, updated_at)
@@ -1742,6 +1802,13 @@ CREATE FUNCTION public.ns_period_close(p_period text, p_user uuid, p_org text, p
     SET search_path TO 'public'
     AS $$
 BEGIN
+  -- A definer function bypasses the row policies, so it carries the policy's own question:
+  -- a signed-in caller may only act on a company they belong to. The scheduler and the owner
+  -- have no auth.uid() and are not restricted by this. Without this line the only thing
+  -- protecting the function is that nobody granted it yet — which the next migration can undo.
+  IF auth.uid() IS NOT NULL AND p_org NOT IN (SELECT public.ns_my_orgs()) THEN
+    RAISE EXCEPTION 'not a member of company %', p_org USING ERRCODE = '42501';
+  END IF;
   INSERT INTO public.ns_closed_periods (org_id, period, closed_at, closed_by, closed_by_name)
   VALUES (p_org, p_period, now(), p_user, p_name)
   ON CONFLICT (org_id, period) DO UPDATE
@@ -1755,15 +1822,20 @@ $$;
 --
 
 CREATE FUNCTION public.ns_period_is_closed(p_org text, p_date date) RETURNS boolean
-    LANGUAGE sql STABLE SECURITY DEFINER
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-  SELECT EXISTS (
+BEGIN
+  IF auth.uid() IS NOT NULL AND p_org NOT IN (SELECT public.ns_my_orgs()) THEN
+    RAISE EXCEPTION 'not a member of company %', p_org USING ERRCODE = '42501';
+  END IF;
+  RETURN EXISTS (
     SELECT 1 FROM public.ns_closed_periods
      WHERE org_id = p_org
        AND period = to_char(p_date, 'YYYY-MM')
        AND reopened_at IS NULL
   );
+END
 $$;
 
 
@@ -1776,6 +1848,13 @@ CREATE FUNCTION public.ns_period_reopen(p_period text, p_user uuid, p_org text, 
     SET search_path TO 'public'
     AS $$
 BEGIN
+  -- A definer function bypasses the row policies, so it carries the policy's own question:
+  -- a signed-in caller may only act on a company they belong to. The scheduler and the owner
+  -- have no auth.uid() and are not restricted by this. Without this line the only thing
+  -- protecting the function is that nobody granted it yet — which the next migration can undo.
+  IF auth.uid() IS NOT NULL AND p_org NOT IN (SELECT public.ns_my_orgs()) THEN
+    RAISE EXCEPTION 'not a member of company %', p_org USING ERRCODE = '42501';
+  END IF;
   UPDATE public.ns_closed_periods
      SET reopened_at = now(), reopened_by = p_user, reopened_by_name = p_name
    WHERE org_id = p_org AND period = p_period AND reopened_at IS NULL;
@@ -1811,6 +1890,13 @@ CREATE FUNCTION public.ns_product_stock_apply(p_org text, p_product text, p_bran
     SET search_path TO 'public'
     AS $$
 BEGIN
+  -- A definer function bypasses the row policies, so it carries the policy's own question:
+  -- a signed-in caller may only act on a company they belong to. The scheduler and the owner
+  -- have no auth.uid() and are not restricted by this. Without this line the only thing
+  -- protecting the function is that nobody granted it yet — which the next migration can undo.
+  IF auth.uid() IS NOT NULL AND p_org NOT IN (SELECT public.ns_my_orgs()) THEN
+    RAISE EXCEPTION 'not a member of company %', p_org USING ERRCODE = '42501';
+  END IF;
   -- p_qty is the quantity the branch should hold after this write, not a movement.
   -- A caller that holds a movement adds it to the current quantity first, which is
   -- what ns_apply_op does before it calls this; passing the movement itself would
@@ -3165,12 +3251,12 @@ CREATE TABLE public.ns_accounts (
     created_at timestamp with time zone DEFAULT now(),
     updated_at timestamp with time zone DEFAULT now()
 );
-ALTER TABLE ONLY public.ns_accounts ALTER COLUMN id SET (pg_attver=2369704760);
-ALTER TABLE ONLY public.ns_accounts ALTER COLUMN user_id SET (pg_attver=2369704760);
-ALTER TABLE ONLY public.ns_accounts ALTER COLUMN org_id SET (pg_attver=2369704760);
-ALTER TABLE ONLY public.ns_accounts ALTER COLUMN data SET (pg_attver=2369704760);
-ALTER TABLE ONLY public.ns_accounts ALTER COLUMN created_at SET (pg_attver=2369704760);
-ALTER TABLE ONLY public.ns_accounts ALTER COLUMN updated_at SET (pg_attver=2369704760);
+ALTER TABLE ONLY public.ns_accounts ALTER COLUMN id SET (pg_attver=2589966008);
+ALTER TABLE ONLY public.ns_accounts ALTER COLUMN user_id SET (pg_attver=2589966008);
+ALTER TABLE ONLY public.ns_accounts ALTER COLUMN org_id SET (pg_attver=2589966008);
+ALTER TABLE ONLY public.ns_accounts ALTER COLUMN data SET (pg_attver=2589966008);
+ALTER TABLE ONLY public.ns_accounts ALTER COLUMN created_at SET (pg_attver=2589966008);
+ALTER TABLE ONLY public.ns_accounts ALTER COLUMN updated_at SET (pg_attver=2589966008);
 
 
 --
@@ -3185,12 +3271,12 @@ CREATE TABLE public.ns_activity (
     created_at timestamp with time zone DEFAULT now(),
     updated_at timestamp with time zone DEFAULT now()
 );
-ALTER TABLE ONLY public.ns_activity ALTER COLUMN id SET (pg_attver=2369733072);
-ALTER TABLE ONLY public.ns_activity ALTER COLUMN user_id SET (pg_attver=2369733072);
-ALTER TABLE ONLY public.ns_activity ALTER COLUMN org_id SET (pg_attver=2369733072);
-ALTER TABLE ONLY public.ns_activity ALTER COLUMN data SET (pg_attver=2369733072);
-ALTER TABLE ONLY public.ns_activity ALTER COLUMN created_at SET (pg_attver=2369733072);
-ALTER TABLE ONLY public.ns_activity ALTER COLUMN updated_at SET (pg_attver=2369733072);
+ALTER TABLE ONLY public.ns_activity ALTER COLUMN id SET (pg_attver=2589994320);
+ALTER TABLE ONLY public.ns_activity ALTER COLUMN user_id SET (pg_attver=2589994320);
+ALTER TABLE ONLY public.ns_activity ALTER COLUMN org_id SET (pg_attver=2589994320);
+ALTER TABLE ONLY public.ns_activity ALTER COLUMN data SET (pg_attver=2589994320);
+ALTER TABLE ONLY public.ns_activity ALTER COLUMN created_at SET (pg_attver=2589994320);
+ALTER TABLE ONLY public.ns_activity ALTER COLUMN updated_at SET (pg_attver=2589994320);
 
 
 --
@@ -3205,12 +3291,12 @@ CREATE TABLE public.ns_advances (
     created_at timestamp with time zone DEFAULT now(),
     updated_at timestamp with time zone DEFAULT now()
 );
-ALTER TABLE ONLY public.ns_advances ALTER COLUMN id SET (pg_attver=2369749504);
-ALTER TABLE ONLY public.ns_advances ALTER COLUMN user_id SET (pg_attver=2369749504);
-ALTER TABLE ONLY public.ns_advances ALTER COLUMN org_id SET (pg_attver=2369749504);
-ALTER TABLE ONLY public.ns_advances ALTER COLUMN data SET (pg_attver=2369749504);
-ALTER TABLE ONLY public.ns_advances ALTER COLUMN created_at SET (pg_attver=2369749504);
-ALTER TABLE ONLY public.ns_advances ALTER COLUMN updated_at SET (pg_attver=2369749504);
+ALTER TABLE ONLY public.ns_advances ALTER COLUMN id SET (pg_attver=2590010752);
+ALTER TABLE ONLY public.ns_advances ALTER COLUMN user_id SET (pg_attver=2590010752);
+ALTER TABLE ONLY public.ns_advances ALTER COLUMN org_id SET (pg_attver=2590010752);
+ALTER TABLE ONLY public.ns_advances ALTER COLUMN data SET (pg_attver=2590010752);
+ALTER TABLE ONLY public.ns_advances ALTER COLUMN created_at SET (pg_attver=2590010752);
+ALTER TABLE ONLY public.ns_advances ALTER COLUMN updated_at SET (pg_attver=2590010752);
 
 
 --
@@ -3238,24 +3324,24 @@ CREATE TABLE public.ns_agent_runs (
     completed_date timestamp with time zone,
     CONSTRAINT ns_agent_runs_status_enum CHECK (((status IS NULL) OR (status = ANY (ARRAY['pending'::text, 'queued'::text, 'running'::text, 'completed'::text, 'failed'::text, 'requires_input'::text, 'awaiting_review'::text]))))
 );
-ALTER TABLE ONLY public.ns_agent_runs ALTER COLUMN id SET (pg_attver=2369770296);
-ALTER TABLE ONLY public.ns_agent_runs ALTER COLUMN created_date SET (pg_attver=2369770296);
-ALTER TABLE ONLY public.ns_agent_runs ALTER COLUMN updated_date SET (pg_attver=2369770296);
-ALTER TABLE ONLY public.ns_agent_runs ALTER COLUMN created_by_user_id SET (pg_attver=2369770296);
-ALTER TABLE ONLY public.ns_agent_runs ALTER COLUMN org_id SET (pg_attver=2369770296);
-ALTER TABLE ONLY public.ns_agent_runs ALTER COLUMN project_id SET (pg_attver=2369770296);
-ALTER TABLE ONLY public.ns_agent_runs ALTER COLUMN owner_user_id SET (pg_attver=2369770296);
-ALTER TABLE ONLY public.ns_agent_runs ALTER COLUMN agent_id SET (pg_attver=2369770296);
-ALTER TABLE ONLY public.ns_agent_runs ALTER COLUMN agent_name SET (pg_attver=2369770296);
-ALTER TABLE ONLY public.ns_agent_runs ALTER COLUMN "order" SET (pg_attver=2369770296);
-ALTER TABLE ONLY public.ns_agent_runs ALTER COLUMN status SET (pg_attver=2369770296);
-ALTER TABLE ONLY public.ns_agent_runs ALTER COLUMN summary SET (pg_attver=2369770296);
-ALTER TABLE ONLY public.ns_agent_runs ALTER COLUMN output SET (pg_attver=2369770296);
-ALTER TABLE ONLY public.ns_agent_runs ALTER COLUMN error SET (pg_attver=2369770296);
-ALTER TABLE ONLY public.ns_agent_runs ALTER COLUMN attempts SET (pg_attver=2369770296);
-ALTER TABLE ONLY public.ns_agent_runs ALTER COLUMN depends_on SET (pg_attver=2369770296);
-ALTER TABLE ONLY public.ns_agent_runs ALTER COLUMN started_date SET (pg_attver=2369770296);
-ALTER TABLE ONLY public.ns_agent_runs ALTER COLUMN completed_date SET (pg_attver=2369770296);
+ALTER TABLE ONLY public.ns_agent_runs ALTER COLUMN id SET (pg_attver=2590031544);
+ALTER TABLE ONLY public.ns_agent_runs ALTER COLUMN created_date SET (pg_attver=2590031544);
+ALTER TABLE ONLY public.ns_agent_runs ALTER COLUMN updated_date SET (pg_attver=2590031544);
+ALTER TABLE ONLY public.ns_agent_runs ALTER COLUMN created_by_user_id SET (pg_attver=2590031544);
+ALTER TABLE ONLY public.ns_agent_runs ALTER COLUMN org_id SET (pg_attver=2590031544);
+ALTER TABLE ONLY public.ns_agent_runs ALTER COLUMN project_id SET (pg_attver=2590031544);
+ALTER TABLE ONLY public.ns_agent_runs ALTER COLUMN owner_user_id SET (pg_attver=2590031544);
+ALTER TABLE ONLY public.ns_agent_runs ALTER COLUMN agent_id SET (pg_attver=2590031544);
+ALTER TABLE ONLY public.ns_agent_runs ALTER COLUMN agent_name SET (pg_attver=2590031544);
+ALTER TABLE ONLY public.ns_agent_runs ALTER COLUMN "order" SET (pg_attver=2590031544);
+ALTER TABLE ONLY public.ns_agent_runs ALTER COLUMN status SET (pg_attver=2590031544);
+ALTER TABLE ONLY public.ns_agent_runs ALTER COLUMN summary SET (pg_attver=2590031544);
+ALTER TABLE ONLY public.ns_agent_runs ALTER COLUMN output SET (pg_attver=2590031544);
+ALTER TABLE ONLY public.ns_agent_runs ALTER COLUMN error SET (pg_attver=2590031544);
+ALTER TABLE ONLY public.ns_agent_runs ALTER COLUMN attempts SET (pg_attver=2590031544);
+ALTER TABLE ONLY public.ns_agent_runs ALTER COLUMN depends_on SET (pg_attver=2590031544);
+ALTER TABLE ONLY public.ns_agent_runs ALTER COLUMN started_date SET (pg_attver=2590031544);
+ALTER TABLE ONLY public.ns_agent_runs ALTER COLUMN completed_date SET (pg_attver=2590031544);
 
 ALTER TABLE ONLY public.ns_agent_runs FORCE ROW LEVEL SECURITY;
 
@@ -3269,9 +3355,9 @@ CREATE TABLE public.ns_ai_usage (
     day date DEFAULT CURRENT_DATE NOT NULL,
     calls integer DEFAULT 0 NOT NULL
 );
-ALTER TABLE ONLY public.ns_ai_usage ALTER COLUMN org_id SET (pg_attver=2369803032);
-ALTER TABLE ONLY public.ns_ai_usage ALTER COLUMN day SET (pg_attver=2369803032);
-ALTER TABLE ONLY public.ns_ai_usage ALTER COLUMN calls SET (pg_attver=2369803032);
+ALTER TABLE ONLY public.ns_ai_usage ALTER COLUMN org_id SET (pg_attver=2590064280);
+ALTER TABLE ONLY public.ns_ai_usage ALTER COLUMN day SET (pg_attver=2590064280);
+ALTER TABLE ONLY public.ns_ai_usage ALTER COLUMN calls SET (pg_attver=2590064280);
 
 
 --
@@ -3299,23 +3385,23 @@ CREATE TABLE public.ns_analysis_runs (
     CONSTRAINT ns_analysis_runs_order_check CHECK ((("order" >= 1) AND ("order" <= 20))),
     CONSTRAINT ns_analysis_runs_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'queued'::text, 'running'::text, 'completed'::text, 'failed'::text])))
 );
-ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN id SET (pg_attver=2369822776);
-ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN org_id SET (pg_attver=2369822776);
-ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN project_id SET (pg_attver=2369822776);
-ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN created_by_user_id SET (pg_attver=2369822776);
-ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN agent_id SET (pg_attver=2369822776);
-ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN agent_name SET (pg_attver=2369822776);
-ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN "order" SET (pg_attver=2369822776);
-ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN status SET (pg_attver=2369822776);
-ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN attempts SET (pg_attver=2369822776);
-ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN depends_on SET (pg_attver=2369822776);
-ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN summary SET (pg_attver=2369822776);
-ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN output SET (pg_attver=2369822776);
-ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN error SET (pg_attver=2369822776);
-ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN started_at SET (pg_attver=2369822776);
-ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN completed_at SET (pg_attver=2369822776);
-ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN created_at SET (pg_attver=2369822776);
-ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN updated_at SET (pg_attver=2369822776);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN id SET (pg_attver=2590084024);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN org_id SET (pg_attver=2590084024);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN project_id SET (pg_attver=2590084024);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN created_by_user_id SET (pg_attver=2590084024);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN agent_id SET (pg_attver=2590084024);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN agent_name SET (pg_attver=2590084024);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN "order" SET (pg_attver=2590084024);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN status SET (pg_attver=2590084024);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN attempts SET (pg_attver=2590084024);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN depends_on SET (pg_attver=2590084024);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN summary SET (pg_attver=2590084024);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN output SET (pg_attver=2590084024);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN error SET (pg_attver=2590084024);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN started_at SET (pg_attver=2590084024);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN completed_at SET (pg_attver=2590084024);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN created_at SET (pg_attver=2590084024);
+ALTER TABLE ONLY public.ns_analysis_runs ALTER COLUMN updated_at SET (pg_attver=2590084024);
 
 ALTER TABLE ONLY public.ns_analysis_runs FORCE ROW LEVEL SECURITY;
 
@@ -3356,32 +3442,32 @@ CREATE TABLE public.ns_approval_requests (
     CONSTRAINT ns_approval_requests_source_type_enum CHECK (((source_type IS NULL) OR (source_type = ANY (ARRAY['workflow'::text, 'agent'::text, 'manual'::text])))),
     CONSTRAINT ns_approval_requests_status_enum CHECK (((status IS NULL) OR (status = ANY (ARRAY['pending'::text, 'approved'::text, 'rejected'::text, 'changes_requested'::text, 'expired'::text, 'executed'::text, 'failed'::text]))))
 );
-ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN id SET (pg_attver=2369851536);
-ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN created_date SET (pg_attver=2369851536);
-ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN updated_date SET (pg_attver=2369851536);
-ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN created_by_user_id SET (pg_attver=2369851536);
-ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN org_id SET (pg_attver=2369851536);
-ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN project_id SET (pg_attver=2369851536);
-ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN workflow_id SET (pg_attver=2369851536);
-ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN workflow_run_id SET (pg_attver=2369851536);
-ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN step_id SET (pg_attver=2369851536);
-ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN agent_run_id SET (pg_attver=2369851536);
-ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN source_type SET (pg_attver=2369851536);
-ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN requested_by_user_id SET (pg_attver=2369851536);
-ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN action_type SET (pg_attver=2369851536);
-ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN target_system SET (pg_attver=2369851536);
-ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN payload SET (pg_attver=2369851536);
-ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN payload_hash SET (pg_attver=2369851536);
-ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN reason SET (pg_attver=2369851536);
-ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN risk SET (pg_attver=2369851536);
-ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN status SET (pg_attver=2369851536);
-ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN expires_at SET (pg_attver=2369851536);
-ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN decided_by_user_id SET (pg_attver=2369851536);
-ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN decided_by_name SET (pg_attver=2369851536);
-ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN decided_at SET (pg_attver=2369851536);
-ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN decision_note SET (pg_attver=2369851536);
-ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN executed_at SET (pg_attver=2369851536);
-ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN execution_result SET (pg_attver=2369851536);
+ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN id SET (pg_attver=2590112784);
+ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN created_date SET (pg_attver=2590112784);
+ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN updated_date SET (pg_attver=2590112784);
+ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN created_by_user_id SET (pg_attver=2590112784);
+ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN org_id SET (pg_attver=2590112784);
+ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN project_id SET (pg_attver=2590112784);
+ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN workflow_id SET (pg_attver=2590112784);
+ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN workflow_run_id SET (pg_attver=2590112784);
+ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN step_id SET (pg_attver=2590112784);
+ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN agent_run_id SET (pg_attver=2590112784);
+ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN source_type SET (pg_attver=2590112784);
+ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN requested_by_user_id SET (pg_attver=2590112784);
+ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN action_type SET (pg_attver=2590112784);
+ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN target_system SET (pg_attver=2590112784);
+ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN payload SET (pg_attver=2590112784);
+ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN payload_hash SET (pg_attver=2590112784);
+ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN reason SET (pg_attver=2590112784);
+ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN risk SET (pg_attver=2590112784);
+ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN status SET (pg_attver=2590112784);
+ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN expires_at SET (pg_attver=2590112784);
+ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN decided_by_user_id SET (pg_attver=2590112784);
+ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN decided_by_name SET (pg_attver=2590112784);
+ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN decided_at SET (pg_attver=2590112784);
+ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN decision_note SET (pg_attver=2590112784);
+ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN executed_at SET (pg_attver=2590112784);
+ALTER TABLE ONLY public.ns_approval_requests ALTER COLUMN execution_result SET (pg_attver=2590112784);
 
 ALTER TABLE ONLY public.ns_approval_requests FORCE ROW LEVEL SECURITY;
 
@@ -3398,12 +3484,12 @@ CREATE TABLE public.ns_attendance (
     created_at timestamp with time zone DEFAULT now(),
     updated_at timestamp with time zone DEFAULT now()
 );
-ALTER TABLE ONLY public.ns_attendance ALTER COLUMN id SET (pg_attver=2369890696);
-ALTER TABLE ONLY public.ns_attendance ALTER COLUMN user_id SET (pg_attver=2369890696);
-ALTER TABLE ONLY public.ns_attendance ALTER COLUMN org_id SET (pg_attver=2369890696);
-ALTER TABLE ONLY public.ns_attendance ALTER COLUMN data SET (pg_attver=2369890696);
-ALTER TABLE ONLY public.ns_attendance ALTER COLUMN created_at SET (pg_attver=2369890696);
-ALTER TABLE ONLY public.ns_attendance ALTER COLUMN updated_at SET (pg_attver=2369890696);
+ALTER TABLE ONLY public.ns_attendance ALTER COLUMN id SET (pg_attver=2590151944);
+ALTER TABLE ONLY public.ns_attendance ALTER COLUMN user_id SET (pg_attver=2590151944);
+ALTER TABLE ONLY public.ns_attendance ALTER COLUMN org_id SET (pg_attver=2590151944);
+ALTER TABLE ONLY public.ns_attendance ALTER COLUMN data SET (pg_attver=2590151944);
+ALTER TABLE ONLY public.ns_attendance ALTER COLUMN created_at SET (pg_attver=2590151944);
+ALTER TABLE ONLY public.ns_attendance ALTER COLUMN updated_at SET (pg_attver=2590151944);
 
 
 --
@@ -3428,22 +3514,22 @@ CREATE TABLE public.ns_aud_activity (
     user_agent text,
     created_at timestamp with time zone DEFAULT now() NOT NULL
 );
-ALTER TABLE ONLY public.ns_aud_activity ALTER COLUMN id SET (pg_attver=2369911432);
-ALTER TABLE ONLY public.ns_aud_activity ALTER COLUMN org_id SET (pg_attver=2369911432);
-ALTER TABLE ONLY public.ns_aud_activity ALTER COLUMN user_id SET (pg_attver=2369911432);
-ALTER TABLE ONLY public.ns_aud_activity ALTER COLUMN at SET (pg_attver=2369911432);
-ALTER TABLE ONLY public.ns_aud_activity ALTER COLUMN actor SET (pg_attver=2369911432);
-ALTER TABLE ONLY public.ns_aud_activity ALTER COLUMN kind SET (pg_attver=2369911432);
-ALTER TABLE ONLY public.ns_aud_activity ALTER COLUMN ref SET (pg_attver=2369911432);
-ALTER TABLE ONLY public.ns_aud_activity ALTER COLUMN text SET (pg_attver=2369911432);
-ALTER TABLE ONLY public.ns_aud_activity ALTER COLUMN month SET (pg_attver=2369911432);
-ALTER TABLE ONLY public.ns_aud_activity ALTER COLUMN total SET (pg_attver=2369911432);
-ALTER TABLE ONLY public.ns_aud_activity ALTER COLUMN doc SET (pg_attver=2369911432);
-ALTER TABLE ONLY public.ns_aud_activity ALTER COLUMN doc_type SET (pg_attver=2369911432);
-ALTER TABLE ONLY public.ns_aud_activity ALTER COLUMN revision SET (pg_attver=2369911432);
-ALTER TABLE ONLY public.ns_aud_activity ALTER COLUMN client_ip SET (pg_attver=2369911432);
-ALTER TABLE ONLY public.ns_aud_activity ALTER COLUMN user_agent SET (pg_attver=2369911432);
-ALTER TABLE ONLY public.ns_aud_activity ALTER COLUMN created_at SET (pg_attver=2369911432);
+ALTER TABLE ONLY public.ns_aud_activity ALTER COLUMN id SET (pg_attver=2590172704);
+ALTER TABLE ONLY public.ns_aud_activity ALTER COLUMN org_id SET (pg_attver=2590172704);
+ALTER TABLE ONLY public.ns_aud_activity ALTER COLUMN user_id SET (pg_attver=2590172704);
+ALTER TABLE ONLY public.ns_aud_activity ALTER COLUMN at SET (pg_attver=2590172704);
+ALTER TABLE ONLY public.ns_aud_activity ALTER COLUMN actor SET (pg_attver=2590172704);
+ALTER TABLE ONLY public.ns_aud_activity ALTER COLUMN kind SET (pg_attver=2590172704);
+ALTER TABLE ONLY public.ns_aud_activity ALTER COLUMN ref SET (pg_attver=2590172704);
+ALTER TABLE ONLY public.ns_aud_activity ALTER COLUMN text SET (pg_attver=2590172704);
+ALTER TABLE ONLY public.ns_aud_activity ALTER COLUMN month SET (pg_attver=2590172704);
+ALTER TABLE ONLY public.ns_aud_activity ALTER COLUMN total SET (pg_attver=2590172704);
+ALTER TABLE ONLY public.ns_aud_activity ALTER COLUMN doc SET (pg_attver=2590172704);
+ALTER TABLE ONLY public.ns_aud_activity ALTER COLUMN doc_type SET (pg_attver=2590172704);
+ALTER TABLE ONLY public.ns_aud_activity ALTER COLUMN revision SET (pg_attver=2590172704);
+ALTER TABLE ONLY public.ns_aud_activity ALTER COLUMN client_ip SET (pg_attver=2590172704);
+ALTER TABLE ONLY public.ns_aud_activity ALTER COLUMN user_agent SET (pg_attver=2590172704);
+ALTER TABLE ONLY public.ns_aud_activity ALTER COLUMN created_at SET (pg_attver=2590172704);
 
 ALTER TABLE ONLY public.ns_aud_activity FORCE ROW LEVEL SECURITY;
 
@@ -3461,13 +3547,13 @@ CREATE TABLE public.ns_backups (
     updated_at timestamp with time zone DEFAULT now(),
     size bigint
 );
-ALTER TABLE ONLY public.ns_backups ALTER COLUMN id SET (pg_attver=2369931552);
-ALTER TABLE ONLY public.ns_backups ALTER COLUMN user_id SET (pg_attver=2369931552);
-ALTER TABLE ONLY public.ns_backups ALTER COLUMN org_id SET (pg_attver=2369931552);
-ALTER TABLE ONLY public.ns_backups ALTER COLUMN data SET (pg_attver=2369931552);
-ALTER TABLE ONLY public.ns_backups ALTER COLUMN created_at SET (pg_attver=2369931552);
-ALTER TABLE ONLY public.ns_backups ALTER COLUMN updated_at SET (pg_attver=2369931552);
-ALTER TABLE ONLY public.ns_backups ALTER COLUMN size SET (pg_attver=2369931552);
+ALTER TABLE ONLY public.ns_backups ALTER COLUMN id SET (pg_attver=2590192800);
+ALTER TABLE ONLY public.ns_backups ALTER COLUMN user_id SET (pg_attver=2590192800);
+ALTER TABLE ONLY public.ns_backups ALTER COLUMN org_id SET (pg_attver=2590192800);
+ALTER TABLE ONLY public.ns_backups ALTER COLUMN data SET (pg_attver=2590192800);
+ALTER TABLE ONLY public.ns_backups ALTER COLUMN created_at SET (pg_attver=2590192800);
+ALTER TABLE ONLY public.ns_backups ALTER COLUMN updated_at SET (pg_attver=2590192800);
+ALTER TABLE ONLY public.ns_backups ALTER COLUMN size SET (pg_attver=2590192800);
 
 
 --
@@ -3498,27 +3584,27 @@ CREATE TABLE public.ns_billing_invoices (
     org_id text NOT NULL,
     CONSTRAINT ns_invoices_status_enum CHECK (((status IS NULL) OR (status = ANY (ARRAY['unpaid'::text, 'paid'::text, 'void'::text]))))
 );
-ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN id SET (pg_attver=2369948424);
-ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN created_date SET (pg_attver=2369948424);
-ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN updated_date SET (pg_attver=2369948424);
-ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN created_by_user_id SET (pg_attver=2369948424);
-ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN project_id SET (pg_attver=2369948424);
-ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN project_name SET (pg_attver=2369948424);
-ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN quotation_id SET (pg_attver=2369948424);
-ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN owner_user_id SET (pg_attver=2369948424);
-ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN owner_name SET (pg_attver=2369948424);
-ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN reference SET (pg_attver=2369948424);
-ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN amount SET (pg_attver=2369948424);
-ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN monthly_amount SET (pg_attver=2369948424);
-ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN currency SET (pg_attver=2369948424);
-ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN status SET (pg_attver=2369948424);
-ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN due_date SET (pg_attver=2369948424);
-ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN paid_date SET (pg_attver=2369948424);
-ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN note SET (pg_attver=2369948424);
-ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN subtotal SET (pg_attver=2369948424);
-ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN tax_rate SET (pg_attver=2369948424);
-ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN tax_amount SET (pg_attver=2369948424);
-ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN org_id SET (pg_attver=2369948424);
+ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN id SET (pg_attver=2590209616);
+ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN created_date SET (pg_attver=2590209616);
+ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN updated_date SET (pg_attver=2590209616);
+ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN created_by_user_id SET (pg_attver=2590209616);
+ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN project_id SET (pg_attver=2590209616);
+ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN project_name SET (pg_attver=2590209616);
+ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN quotation_id SET (pg_attver=2590209616);
+ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN owner_user_id SET (pg_attver=2590209616);
+ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN owner_name SET (pg_attver=2590209616);
+ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN reference SET (pg_attver=2590209616);
+ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN amount SET (pg_attver=2590209616);
+ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN monthly_amount SET (pg_attver=2590209616);
+ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN currency SET (pg_attver=2590209616);
+ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN status SET (pg_attver=2590209616);
+ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN due_date SET (pg_attver=2590209616);
+ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN paid_date SET (pg_attver=2590209616);
+ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN note SET (pg_attver=2590209616);
+ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN subtotal SET (pg_attver=2590209616);
+ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN tax_rate SET (pg_attver=2590209616);
+ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN tax_amount SET (pg_attver=2590209616);
+ALTER TABLE ONLY public.ns_billing_invoices ALTER COLUMN org_id SET (pg_attver=2590209616);
 
 ALTER TABLE ONLY public.ns_billing_invoices FORCE ROW LEVEL SECURITY;
 
@@ -3540,17 +3626,17 @@ CREATE TABLE public.ns_biz_notifications (
     read boolean DEFAULT false,
     org_id text NOT NULL
 );
-ALTER TABLE ONLY public.ns_biz_notifications ALTER COLUMN id SET (pg_attver=2369991184);
-ALTER TABLE ONLY public.ns_biz_notifications ALTER COLUMN created_date SET (pg_attver=2369991184);
-ALTER TABLE ONLY public.ns_biz_notifications ALTER COLUMN updated_date SET (pg_attver=2369991184);
-ALTER TABLE ONLY public.ns_biz_notifications ALTER COLUMN created_by_user_id SET (pg_attver=2369991184);
-ALTER TABLE ONLY public.ns_biz_notifications ALTER COLUMN owner_user_id SET (pg_attver=2369991184);
-ALTER TABLE ONLY public.ns_biz_notifications ALTER COLUMN title SET (pg_attver=2369991184);
-ALTER TABLE ONLY public.ns_biz_notifications ALTER COLUMN message SET (pg_attver=2369991184);
-ALTER TABLE ONLY public.ns_biz_notifications ALTER COLUMN type SET (pg_attver=2369991184);
-ALTER TABLE ONLY public.ns_biz_notifications ALTER COLUMN link SET (pg_attver=2369991184);
-ALTER TABLE ONLY public.ns_biz_notifications ALTER COLUMN read SET (pg_attver=2369991184);
-ALTER TABLE ONLY public.ns_biz_notifications ALTER COLUMN org_id SET (pg_attver=2369991184);
+ALTER TABLE ONLY public.ns_biz_notifications ALTER COLUMN id SET (pg_attver=2590252376);
+ALTER TABLE ONLY public.ns_biz_notifications ALTER COLUMN created_date SET (pg_attver=2590252376);
+ALTER TABLE ONLY public.ns_biz_notifications ALTER COLUMN updated_date SET (pg_attver=2590252376);
+ALTER TABLE ONLY public.ns_biz_notifications ALTER COLUMN created_by_user_id SET (pg_attver=2590252376);
+ALTER TABLE ONLY public.ns_biz_notifications ALTER COLUMN owner_user_id SET (pg_attver=2590252376);
+ALTER TABLE ONLY public.ns_biz_notifications ALTER COLUMN title SET (pg_attver=2590252376);
+ALTER TABLE ONLY public.ns_biz_notifications ALTER COLUMN message SET (pg_attver=2590252376);
+ALTER TABLE ONLY public.ns_biz_notifications ALTER COLUMN type SET (pg_attver=2590252376);
+ALTER TABLE ONLY public.ns_biz_notifications ALTER COLUMN link SET (pg_attver=2590252376);
+ALTER TABLE ONLY public.ns_biz_notifications ALTER COLUMN read SET (pg_attver=2590252376);
+ALTER TABLE ONLY public.ns_biz_notifications ALTER COLUMN org_id SET (pg_attver=2590252376);
 
 ALTER TABLE ONLY public.ns_biz_notifications FORCE ROW LEVEL SECURITY;
 
@@ -3580,22 +3666,22 @@ CREATE TABLE public.ns_biz_tasks (
     CONSTRAINT ns_tasks_source_enum CHECK (((source IS NULL) OR (source = ANY (ARRAY['manual'::text, 'workflow'::text, 'agent'::text])))),
     CONSTRAINT ns_tasks_status_enum CHECK (((status IS NULL) OR (status = ANY (ARRAY['todo'::text, 'in_progress'::text, 'blocked'::text, 'done'::text]))))
 );
-ALTER TABLE ONLY public.ns_biz_tasks ALTER COLUMN id SET (pg_attver=2370011736);
-ALTER TABLE ONLY public.ns_biz_tasks ALTER COLUMN created_date SET (pg_attver=2370011736);
-ALTER TABLE ONLY public.ns_biz_tasks ALTER COLUMN updated_date SET (pg_attver=2370011736);
-ALTER TABLE ONLY public.ns_biz_tasks ALTER COLUMN created_by_user_id SET (pg_attver=2370011736);
-ALTER TABLE ONLY public.ns_biz_tasks ALTER COLUMN org_id SET (pg_attver=2370011736);
-ALTER TABLE ONLY public.ns_biz_tasks ALTER COLUMN project_id SET (pg_attver=2370011736);
-ALTER TABLE ONLY public.ns_biz_tasks ALTER COLUMN title SET (pg_attver=2370011736);
-ALTER TABLE ONLY public.ns_biz_tasks ALTER COLUMN description SET (pg_attver=2370011736);
-ALTER TABLE ONLY public.ns_biz_tasks ALTER COLUMN status SET (pg_attver=2370011736);
-ALTER TABLE ONLY public.ns_biz_tasks ALTER COLUMN priority SET (pg_attver=2370011736);
-ALTER TABLE ONLY public.ns_biz_tasks ALTER COLUMN assignee_user_id SET (pg_attver=2370011736);
-ALTER TABLE ONLY public.ns_biz_tasks ALTER COLUMN assignee_name SET (pg_attver=2370011736);
-ALTER TABLE ONLY public.ns_biz_tasks ALTER COLUMN due_date SET (pg_attver=2370011736);
-ALTER TABLE ONLY public.ns_biz_tasks ALTER COLUMN source SET (pg_attver=2370011736);
-ALTER TABLE ONLY public.ns_biz_tasks ALTER COLUMN workflow_run_id SET (pg_attver=2370011736);
-ALTER TABLE ONLY public.ns_biz_tasks ALTER COLUMN completed_date SET (pg_attver=2370011736);
+ALTER TABLE ONLY public.ns_biz_tasks ALTER COLUMN id SET (pg_attver=2590272928);
+ALTER TABLE ONLY public.ns_biz_tasks ALTER COLUMN created_date SET (pg_attver=2590272928);
+ALTER TABLE ONLY public.ns_biz_tasks ALTER COLUMN updated_date SET (pg_attver=2590272928);
+ALTER TABLE ONLY public.ns_biz_tasks ALTER COLUMN created_by_user_id SET (pg_attver=2590272928);
+ALTER TABLE ONLY public.ns_biz_tasks ALTER COLUMN org_id SET (pg_attver=2590272928);
+ALTER TABLE ONLY public.ns_biz_tasks ALTER COLUMN project_id SET (pg_attver=2590272928);
+ALTER TABLE ONLY public.ns_biz_tasks ALTER COLUMN title SET (pg_attver=2590272928);
+ALTER TABLE ONLY public.ns_biz_tasks ALTER COLUMN description SET (pg_attver=2590272928);
+ALTER TABLE ONLY public.ns_biz_tasks ALTER COLUMN status SET (pg_attver=2590272928);
+ALTER TABLE ONLY public.ns_biz_tasks ALTER COLUMN priority SET (pg_attver=2590272928);
+ALTER TABLE ONLY public.ns_biz_tasks ALTER COLUMN assignee_user_id SET (pg_attver=2590272928);
+ALTER TABLE ONLY public.ns_biz_tasks ALTER COLUMN assignee_name SET (pg_attver=2590272928);
+ALTER TABLE ONLY public.ns_biz_tasks ALTER COLUMN due_date SET (pg_attver=2590272928);
+ALTER TABLE ONLY public.ns_biz_tasks ALTER COLUMN source SET (pg_attver=2590272928);
+ALTER TABLE ONLY public.ns_biz_tasks ALTER COLUMN workflow_run_id SET (pg_attver=2590272928);
+ALTER TABLE ONLY public.ns_biz_tasks ALTER COLUMN completed_date SET (pg_attver=2590272928);
 
 ALTER TABLE ONLY public.ns_biz_tasks FORCE ROW LEVEL SECURITY;
 
@@ -3635,32 +3721,32 @@ CREATE TABLE public.ns_blueprints (
     CONSTRAINT ns_blueprints_language_enum CHECK (((language IS NULL) OR (language = ANY (ARRAY['ar'::text, 'en'::text])))),
     CONSTRAINT ns_blueprints_status_enum CHECK (((status IS NULL) OR (status = ANY (ARRAY['draft'::text, 'in_review'::text, 'approved'::text, 'rejected'::text]))))
 );
-ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN id SET (pg_attver=2370044304);
-ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN created_date SET (pg_attver=2370044304);
-ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN updated_date SET (pg_attver=2370044304);
-ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN created_by_user_id SET (pg_attver=2370044304);
-ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN org_id SET (pg_attver=2370044304);
-ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN project_id SET (pg_attver=2370044304);
-ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN owner_user_id SET (pg_attver=2370044304);
-ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN title SET (pg_attver=2370044304);
-ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN language SET (pg_attver=2370044304);
-ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN version SET (pg_attver=2370044304);
-ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN status SET (pg_attver=2370044304);
-ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN executive_summary SET (pg_attver=2370044304);
-ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN confidence SET (pg_attver=2370044304);
-ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN limitations SET (pg_attver=2370044304);
-ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN assumptions SET (pg_attver=2370044304);
-ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN sections SET (pg_attver=2370044304);
-ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN financial_scenarios SET (pg_attver=2370044304);
-ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN roadmap SET (pg_attver=2370044304);
-ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN recommended_services SET (pg_attver=2370044304);
-ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN sources SET (pg_attver=2370044304);
-ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN review_note SET (pg_attver=2370044304);
-ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN approved_date SET (pg_attver=2370044304);
-ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN reviewed_by SET (pg_attver=2370044304);
-ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN reviewed_at SET (pg_attver=2370044304);
-ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN created_at SET (pg_attver=2370044304);
-ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN updated_at SET (pg_attver=2370044304);
+ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN id SET (pg_attver=2590305496);
+ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN created_date SET (pg_attver=2590305496);
+ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN updated_date SET (pg_attver=2590305496);
+ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN created_by_user_id SET (pg_attver=2590305496);
+ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN org_id SET (pg_attver=2590305496);
+ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN project_id SET (pg_attver=2590305496);
+ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN owner_user_id SET (pg_attver=2590305496);
+ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN title SET (pg_attver=2590305496);
+ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN language SET (pg_attver=2590305496);
+ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN version SET (pg_attver=2590305496);
+ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN status SET (pg_attver=2590305496);
+ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN executive_summary SET (pg_attver=2590305496);
+ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN confidence SET (pg_attver=2590305496);
+ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN limitations SET (pg_attver=2590305496);
+ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN assumptions SET (pg_attver=2590305496);
+ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN sections SET (pg_attver=2590305496);
+ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN financial_scenarios SET (pg_attver=2590305496);
+ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN roadmap SET (pg_attver=2590305496);
+ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN recommended_services SET (pg_attver=2590305496);
+ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN sources SET (pg_attver=2590305496);
+ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN review_note SET (pg_attver=2590305496);
+ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN approved_date SET (pg_attver=2590305496);
+ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN reviewed_by SET (pg_attver=2590305496);
+ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN reviewed_at SET (pg_attver=2590305496);
+ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN created_at SET (pg_attver=2590305496);
+ALTER TABLE ONLY public.ns_blueprints ALTER COLUMN updated_at SET (pg_attver=2590305496);
 
 ALTER TABLE ONLY public.ns_blueprints FORCE ROW LEVEL SECURITY;
 
@@ -3677,12 +3763,12 @@ CREATE TABLE public.ns_branches (
     created_at timestamp with time zone DEFAULT now(),
     updated_at timestamp with time zone DEFAULT now()
 );
-ALTER TABLE ONLY public.ns_branches ALTER COLUMN id SET (pg_attver=2370088400);
-ALTER TABLE ONLY public.ns_branches ALTER COLUMN user_id SET (pg_attver=2370088400);
-ALTER TABLE ONLY public.ns_branches ALTER COLUMN org_id SET (pg_attver=2370088400);
-ALTER TABLE ONLY public.ns_branches ALTER COLUMN data SET (pg_attver=2370088400);
-ALTER TABLE ONLY public.ns_branches ALTER COLUMN created_at SET (pg_attver=2370088400);
-ALTER TABLE ONLY public.ns_branches ALTER COLUMN updated_at SET (pg_attver=2370088400);
+ALTER TABLE ONLY public.ns_branches ALTER COLUMN id SET (pg_attver=2590349592);
+ALTER TABLE ONLY public.ns_branches ALTER COLUMN user_id SET (pg_attver=2590349592);
+ALTER TABLE ONLY public.ns_branches ALTER COLUMN org_id SET (pg_attver=2590349592);
+ALTER TABLE ONLY public.ns_branches ALTER COLUMN data SET (pg_attver=2590349592);
+ALTER TABLE ONLY public.ns_branches ALTER COLUMN created_at SET (pg_attver=2590349592);
+ALTER TABLE ONLY public.ns_branches ALTER COLUMN updated_at SET (pg_attver=2590349592);
 
 
 --
@@ -3709,21 +3795,21 @@ CREATE TABLE public.ns_business_goals (
     CONSTRAINT ns_business_goals_priority_enum CHECK (((priority IS NULL) OR (priority = ANY (ARRAY['low'::text, 'medium'::text, 'high'::text])))),
     CONSTRAINT ns_business_goals_status_enum CHECK (((status IS NULL) OR (status = ANY (ARRAY['active'::text, 'achieved'::text, 'paused'::text, 'missed'::text]))))
 );
-ALTER TABLE ONLY public.ns_business_goals ALTER COLUMN id SET (pg_attver=2370105200);
-ALTER TABLE ONLY public.ns_business_goals ALTER COLUMN created_date SET (pg_attver=2370105200);
-ALTER TABLE ONLY public.ns_business_goals ALTER COLUMN updated_date SET (pg_attver=2370105200);
-ALTER TABLE ONLY public.ns_business_goals ALTER COLUMN created_by_user_id SET (pg_attver=2370105200);
-ALTER TABLE ONLY public.ns_business_goals ALTER COLUMN org_id SET (pg_attver=2370105200);
-ALTER TABLE ONLY public.ns_business_goals ALTER COLUMN title SET (pg_attver=2370105200);
-ALTER TABLE ONLY public.ns_business_goals ALTER COLUMN description SET (pg_attver=2370105200);
-ALTER TABLE ONLY public.ns_business_goals ALTER COLUMN category SET (pg_attver=2370105200);
-ALTER TABLE ONLY public.ns_business_goals ALTER COLUMN target_value SET (pg_attver=2370105200);
-ALTER TABLE ONLY public.ns_business_goals ALTER COLUMN current_value SET (pg_attver=2370105200);
-ALTER TABLE ONLY public.ns_business_goals ALTER COLUMN unit SET (pg_attver=2370105200);
-ALTER TABLE ONLY public.ns_business_goals ALTER COLUMN deadline SET (pg_attver=2370105200);
-ALTER TABLE ONLY public.ns_business_goals ALTER COLUMN priority SET (pg_attver=2370105200);
-ALTER TABLE ONLY public.ns_business_goals ALTER COLUMN status SET (pg_attver=2370105200);
-ALTER TABLE ONLY public.ns_business_goals ALTER COLUMN owner_name SET (pg_attver=2370105200);
+ALTER TABLE ONLY public.ns_business_goals ALTER COLUMN id SET (pg_attver=2590366392);
+ALTER TABLE ONLY public.ns_business_goals ALTER COLUMN created_date SET (pg_attver=2590366392);
+ALTER TABLE ONLY public.ns_business_goals ALTER COLUMN updated_date SET (pg_attver=2590366392);
+ALTER TABLE ONLY public.ns_business_goals ALTER COLUMN created_by_user_id SET (pg_attver=2590366392);
+ALTER TABLE ONLY public.ns_business_goals ALTER COLUMN org_id SET (pg_attver=2590366392);
+ALTER TABLE ONLY public.ns_business_goals ALTER COLUMN title SET (pg_attver=2590366392);
+ALTER TABLE ONLY public.ns_business_goals ALTER COLUMN description SET (pg_attver=2590366392);
+ALTER TABLE ONLY public.ns_business_goals ALTER COLUMN category SET (pg_attver=2590366392);
+ALTER TABLE ONLY public.ns_business_goals ALTER COLUMN target_value SET (pg_attver=2590366392);
+ALTER TABLE ONLY public.ns_business_goals ALTER COLUMN current_value SET (pg_attver=2590366392);
+ALTER TABLE ONLY public.ns_business_goals ALTER COLUMN unit SET (pg_attver=2590366392);
+ALTER TABLE ONLY public.ns_business_goals ALTER COLUMN deadline SET (pg_attver=2590366392);
+ALTER TABLE ONLY public.ns_business_goals ALTER COLUMN priority SET (pg_attver=2590366392);
+ALTER TABLE ONLY public.ns_business_goals ALTER COLUMN status SET (pg_attver=2590366392);
+ALTER TABLE ONLY public.ns_business_goals ALTER COLUMN owner_name SET (pg_attver=2590366392);
 
 ALTER TABLE ONLY public.ns_business_goals FORCE ROW LEVEL SECURITY;
 
@@ -3746,18 +3832,18 @@ CREATE TABLE public.ns_business_partners (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL
 );
-ALTER TABLE ONLY public.ns_business_partners ALTER COLUMN id SET (pg_attver=2370136768);
-ALTER TABLE ONLY public.ns_business_partners ALTER COLUMN org_id SET (pg_attver=2370136768);
-ALTER TABLE ONLY public.ns_business_partners ALTER COLUMN user_id SET (pg_attver=2370136768);
-ALTER TABLE ONLY public.ns_business_partners ALTER COLUMN name SET (pg_attver=2370136768);
-ALTER TABLE ONLY public.ns_business_partners ALTER COLUMN type SET (pg_attver=2370136768);
-ALTER TABLE ONLY public.ns_business_partners ALTER COLUMN phone SET (pg_attver=2370136768);
-ALTER TABLE ONLY public.ns_business_partners ALTER COLUMN email SET (pg_attver=2370136768);
-ALTER TABLE ONLY public.ns_business_partners ALTER COLUMN address SET (pg_attver=2370136768);
-ALTER TABLE ONLY public.ns_business_partners ALTER COLUMN payment_terms SET (pg_attver=2370136768);
-ALTER TABLE ONLY public.ns_business_partners ALTER COLUMN notes SET (pg_attver=2370136768);
-ALTER TABLE ONLY public.ns_business_partners ALTER COLUMN created_at SET (pg_attver=2370136768);
-ALTER TABLE ONLY public.ns_business_partners ALTER COLUMN updated_at SET (pg_attver=2370136768);
+ALTER TABLE ONLY public.ns_business_partners ALTER COLUMN id SET (pg_attver=2590397960);
+ALTER TABLE ONLY public.ns_business_partners ALTER COLUMN org_id SET (pg_attver=2590397960);
+ALTER TABLE ONLY public.ns_business_partners ALTER COLUMN user_id SET (pg_attver=2590397960);
+ALTER TABLE ONLY public.ns_business_partners ALTER COLUMN name SET (pg_attver=2590397960);
+ALTER TABLE ONLY public.ns_business_partners ALTER COLUMN type SET (pg_attver=2590397960);
+ALTER TABLE ONLY public.ns_business_partners ALTER COLUMN phone SET (pg_attver=2590397960);
+ALTER TABLE ONLY public.ns_business_partners ALTER COLUMN email SET (pg_attver=2590397960);
+ALTER TABLE ONLY public.ns_business_partners ALTER COLUMN address SET (pg_attver=2590397960);
+ALTER TABLE ONLY public.ns_business_partners ALTER COLUMN payment_terms SET (pg_attver=2590397960);
+ALTER TABLE ONLY public.ns_business_partners ALTER COLUMN notes SET (pg_attver=2590397960);
+ALTER TABLE ONLY public.ns_business_partners ALTER COLUMN created_at SET (pg_attver=2590397960);
+ALTER TABLE ONLY public.ns_business_partners ALTER COLUMN updated_at SET (pg_attver=2590397960);
 
 ALTER TABLE ONLY public.ns_business_partners FORCE ROW LEVEL SECURITY;
 
@@ -3783,21 +3869,21 @@ CREATE TABLE public.ns_business_profiles (
     notes text,
     updated_by_name text
 );
-ALTER TABLE ONLY public.ns_business_profiles ALTER COLUMN id SET (pg_attver=2370156080);
-ALTER TABLE ONLY public.ns_business_profiles ALTER COLUMN created_date SET (pg_attver=2370156080);
-ALTER TABLE ONLY public.ns_business_profiles ALTER COLUMN updated_date SET (pg_attver=2370156080);
-ALTER TABLE ONLY public.ns_business_profiles ALTER COLUMN created_by_user_id SET (pg_attver=2370156080);
-ALTER TABLE ONLY public.ns_business_profiles ALTER COLUMN org_id SET (pg_attver=2370156080);
-ALTER TABLE ONLY public.ns_business_profiles ALTER COLUMN description SET (pg_attver=2370156080);
-ALTER TABLE ONLY public.ns_business_profiles ALTER COLUMN target_market SET (pg_attver=2370156080);
-ALTER TABLE ONLY public.ns_business_profiles ALTER COLUMN business_model SET (pg_attver=2370156080);
-ALTER TABLE ONLY public.ns_business_profiles ALTER COLUMN key_products SET (pg_attver=2370156080);
-ALTER TABLE ONLY public.ns_business_profiles ALTER COLUMN channels SET (pg_attver=2370156080);
-ALTER TABLE ONLY public.ns_business_profiles ALTER COLUMN processes SET (pg_attver=2370156080);
-ALTER TABLE ONLY public.ns_business_profiles ALTER COLUMN website SET (pg_attver=2370156080);
-ALTER TABLE ONLY public.ns_business_profiles ALTER COLUMN employees SET (pg_attver=2370156080);
-ALTER TABLE ONLY public.ns_business_profiles ALTER COLUMN notes SET (pg_attver=2370156080);
-ALTER TABLE ONLY public.ns_business_profiles ALTER COLUMN updated_by_name SET (pg_attver=2370156080);
+ALTER TABLE ONLY public.ns_business_profiles ALTER COLUMN id SET (pg_attver=2590417296);
+ALTER TABLE ONLY public.ns_business_profiles ALTER COLUMN created_date SET (pg_attver=2590417296);
+ALTER TABLE ONLY public.ns_business_profiles ALTER COLUMN updated_date SET (pg_attver=2590417296);
+ALTER TABLE ONLY public.ns_business_profiles ALTER COLUMN created_by_user_id SET (pg_attver=2590417296);
+ALTER TABLE ONLY public.ns_business_profiles ALTER COLUMN org_id SET (pg_attver=2590417296);
+ALTER TABLE ONLY public.ns_business_profiles ALTER COLUMN description SET (pg_attver=2590417296);
+ALTER TABLE ONLY public.ns_business_profiles ALTER COLUMN target_market SET (pg_attver=2590417296);
+ALTER TABLE ONLY public.ns_business_profiles ALTER COLUMN business_model SET (pg_attver=2590417296);
+ALTER TABLE ONLY public.ns_business_profiles ALTER COLUMN key_products SET (pg_attver=2590417296);
+ALTER TABLE ONLY public.ns_business_profiles ALTER COLUMN channels SET (pg_attver=2590417296);
+ALTER TABLE ONLY public.ns_business_profiles ALTER COLUMN processes SET (pg_attver=2590417296);
+ALTER TABLE ONLY public.ns_business_profiles ALTER COLUMN website SET (pg_attver=2590417296);
+ALTER TABLE ONLY public.ns_business_profiles ALTER COLUMN employees SET (pg_attver=2590417296);
+ALTER TABLE ONLY public.ns_business_profiles ALTER COLUMN notes SET (pg_attver=2590417296);
+ALTER TABLE ONLY public.ns_business_profiles ALTER COLUMN updated_by_name SET (pg_attver=2590417296);
 
 ALTER TABLE ONLY public.ns_business_profiles FORCE ROW LEVEL SECURITY;
 
@@ -3823,21 +3909,21 @@ CREATE TABLE public.ns_catalog_products (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL
 );
-ALTER TABLE ONLY public.ns_catalog_products ALTER COLUMN id SET (pg_attver=2370180752);
-ALTER TABLE ONLY public.ns_catalog_products ALTER COLUMN org_id SET (pg_attver=2370180752);
-ALTER TABLE ONLY public.ns_catalog_products ALTER COLUMN user_id SET (pg_attver=2370180752);
-ALTER TABLE ONLY public.ns_catalog_products ALTER COLUMN sku SET (pg_attver=2370180752);
-ALTER TABLE ONLY public.ns_catalog_products ALTER COLUMN name SET (pg_attver=2370180752);
-ALTER TABLE ONLY public.ns_catalog_products ALTER COLUMN category SET (pg_attver=2370180752);
-ALTER TABLE ONLY public.ns_catalog_products ALTER COLUMN unit SET (pg_attver=2370180752);
-ALTER TABLE ONLY public.ns_catalog_products ALTER COLUMN pack_unit SET (pg_attver=2370180752);
-ALTER TABLE ONLY public.ns_catalog_products ALTER COLUMN barcode SET (pg_attver=2370180752);
-ALTER TABLE ONLY public.ns_catalog_products ALTER COLUMN cost SET (pg_attver=2370180752);
-ALTER TABLE ONLY public.ns_catalog_products ALTER COLUMN price SET (pg_attver=2370180752);
-ALTER TABLE ONLY public.ns_catalog_products ALTER COLUMN min_stock SET (pg_attver=2370180752);
-ALTER TABLE ONLY public.ns_catalog_products ALTER COLUMN is_service SET (pg_attver=2370180752);
-ALTER TABLE ONLY public.ns_catalog_products ALTER COLUMN created_at SET (pg_attver=2370180752);
-ALTER TABLE ONLY public.ns_catalog_products ALTER COLUMN updated_at SET (pg_attver=2370180752);
+ALTER TABLE ONLY public.ns_catalog_products ALTER COLUMN id SET (pg_attver=2590441968);
+ALTER TABLE ONLY public.ns_catalog_products ALTER COLUMN org_id SET (pg_attver=2590441968);
+ALTER TABLE ONLY public.ns_catalog_products ALTER COLUMN user_id SET (pg_attver=2590441968);
+ALTER TABLE ONLY public.ns_catalog_products ALTER COLUMN sku SET (pg_attver=2590441968);
+ALTER TABLE ONLY public.ns_catalog_products ALTER COLUMN name SET (pg_attver=2590441968);
+ALTER TABLE ONLY public.ns_catalog_products ALTER COLUMN category SET (pg_attver=2590441968);
+ALTER TABLE ONLY public.ns_catalog_products ALTER COLUMN unit SET (pg_attver=2590441968);
+ALTER TABLE ONLY public.ns_catalog_products ALTER COLUMN pack_unit SET (pg_attver=2590441968);
+ALTER TABLE ONLY public.ns_catalog_products ALTER COLUMN barcode SET (pg_attver=2590441968);
+ALTER TABLE ONLY public.ns_catalog_products ALTER COLUMN cost SET (pg_attver=2590441968);
+ALTER TABLE ONLY public.ns_catalog_products ALTER COLUMN price SET (pg_attver=2590441968);
+ALTER TABLE ONLY public.ns_catalog_products ALTER COLUMN min_stock SET (pg_attver=2590441968);
+ALTER TABLE ONLY public.ns_catalog_products ALTER COLUMN is_service SET (pg_attver=2590441968);
+ALTER TABLE ONLY public.ns_catalog_products ALTER COLUMN created_at SET (pg_attver=2590441968);
+ALTER TABLE ONLY public.ns_catalog_products ALTER COLUMN updated_at SET (pg_attver=2590441968);
 
 ALTER TABLE ONLY public.ns_catalog_products FORCE ROW LEVEL SECURITY;
 
@@ -3857,14 +3943,14 @@ CREATE TABLE public.ns_closed_periods (
     reopened_by_name text,
     CONSTRAINT ns_closed_periods_period_shape CHECK ((period ~ '^[0-9]{4}-[0-9]{2}$'::text))
 );
-ALTER TABLE ONLY public.ns_closed_periods ALTER COLUMN org_id SET (pg_attver=2370205840);
-ALTER TABLE ONLY public.ns_closed_periods ALTER COLUMN period SET (pg_attver=2370205840);
-ALTER TABLE ONLY public.ns_closed_periods ALTER COLUMN closed_at SET (pg_attver=2370205840);
-ALTER TABLE ONLY public.ns_closed_periods ALTER COLUMN closed_by SET (pg_attver=2370205840);
-ALTER TABLE ONLY public.ns_closed_periods ALTER COLUMN closed_by_name SET (pg_attver=2370205840);
-ALTER TABLE ONLY public.ns_closed_periods ALTER COLUMN reopened_at SET (pg_attver=2370205840);
-ALTER TABLE ONLY public.ns_closed_periods ALTER COLUMN reopened_by SET (pg_attver=2370205840);
-ALTER TABLE ONLY public.ns_closed_periods ALTER COLUMN reopened_by_name SET (pg_attver=2370205840);
+ALTER TABLE ONLY public.ns_closed_periods ALTER COLUMN org_id SET (pg_attver=2590467056);
+ALTER TABLE ONLY public.ns_closed_periods ALTER COLUMN period SET (pg_attver=2590467056);
+ALTER TABLE ONLY public.ns_closed_periods ALTER COLUMN closed_at SET (pg_attver=2590467056);
+ALTER TABLE ONLY public.ns_closed_periods ALTER COLUMN closed_by SET (pg_attver=2590467056);
+ALTER TABLE ONLY public.ns_closed_periods ALTER COLUMN closed_by_name SET (pg_attver=2590467056);
+ALTER TABLE ONLY public.ns_closed_periods ALTER COLUMN reopened_at SET (pg_attver=2590467056);
+ALTER TABLE ONLY public.ns_closed_periods ALTER COLUMN reopened_by SET (pg_attver=2590467056);
+ALTER TABLE ONLY public.ns_closed_periods ALTER COLUMN reopened_by_name SET (pg_attver=2590467056);
 
 
 --
@@ -3879,12 +3965,12 @@ CREATE TABLE public.ns_co_company_settings (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL
 );
-ALTER TABLE ONLY public.ns_co_company_settings ALTER COLUMN id SET (pg_attver=2370223336);
-ALTER TABLE ONLY public.ns_co_company_settings ALTER COLUMN org_id SET (pg_attver=2370223336);
-ALTER TABLE ONLY public.ns_co_company_settings ALTER COLUMN user_id SET (pg_attver=2370223336);
-ALTER TABLE ONLY public.ns_co_company_settings ALTER COLUMN po_approval_limit SET (pg_attver=2370223336);
-ALTER TABLE ONLY public.ns_co_company_settings ALTER COLUMN created_at SET (pg_attver=2370223336);
-ALTER TABLE ONLY public.ns_co_company_settings ALTER COLUMN updated_at SET (pg_attver=2370223336);
+ALTER TABLE ONLY public.ns_co_company_settings ALTER COLUMN id SET (pg_attver=2590484552);
+ALTER TABLE ONLY public.ns_co_company_settings ALTER COLUMN org_id SET (pg_attver=2590484552);
+ALTER TABLE ONLY public.ns_co_company_settings ALTER COLUMN user_id SET (pg_attver=2590484552);
+ALTER TABLE ONLY public.ns_co_company_settings ALTER COLUMN po_approval_limit SET (pg_attver=2590484552);
+ALTER TABLE ONLY public.ns_co_company_settings ALTER COLUMN created_at SET (pg_attver=2590484552);
+ALTER TABLE ONLY public.ns_co_company_settings ALTER COLUMN updated_at SET (pg_attver=2590484552);
 
 ALTER TABLE ONLY public.ns_co_company_settings FORCE ROW LEVEL SECURITY;
 
@@ -3901,12 +3987,12 @@ CREATE TABLE public.ns_company_settings (
     created_at timestamp with time zone DEFAULT now(),
     updated_at timestamp with time zone DEFAULT now()
 );
-ALTER TABLE ONLY public.ns_company_settings ALTER COLUMN id SET (pg_attver=2370238720);
-ALTER TABLE ONLY public.ns_company_settings ALTER COLUMN user_id SET (pg_attver=2370238720);
-ALTER TABLE ONLY public.ns_company_settings ALTER COLUMN org_id SET (pg_attver=2370238720);
-ALTER TABLE ONLY public.ns_company_settings ALTER COLUMN data SET (pg_attver=2370238720);
-ALTER TABLE ONLY public.ns_company_settings ALTER COLUMN created_at SET (pg_attver=2370238720);
-ALTER TABLE ONLY public.ns_company_settings ALTER COLUMN updated_at SET (pg_attver=2370238720);
+ALTER TABLE ONLY public.ns_company_settings ALTER COLUMN id SET (pg_attver=2590499968);
+ALTER TABLE ONLY public.ns_company_settings ALTER COLUMN user_id SET (pg_attver=2590499968);
+ALTER TABLE ONLY public.ns_company_settings ALTER COLUMN org_id SET (pg_attver=2590499968);
+ALTER TABLE ONLY public.ns_company_settings ALTER COLUMN data SET (pg_attver=2590499968);
+ALTER TABLE ONLY public.ns_company_settings ALTER COLUMN created_at SET (pg_attver=2590499968);
+ALTER TABLE ONLY public.ns_company_settings ALTER COLUMN updated_at SET (pg_attver=2590499968);
 
 
 --
@@ -3926,17 +4012,17 @@ CREATE TABLE public.ns_crm_leads (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL
 );
-ALTER TABLE ONLY public.ns_crm_leads ALTER COLUMN id SET (pg_attver=2370256088);
-ALTER TABLE ONLY public.ns_crm_leads ALTER COLUMN org_id SET (pg_attver=2370256088);
-ALTER TABLE ONLY public.ns_crm_leads ALTER COLUMN user_id SET (pg_attver=2370256088);
-ALTER TABLE ONLY public.ns_crm_leads ALTER COLUMN name SET (pg_attver=2370256088);
-ALTER TABLE ONLY public.ns_crm_leads ALTER COLUMN company SET (pg_attver=2370256088);
-ALTER TABLE ONLY public.ns_crm_leads ALTER COLUMN phone SET (pg_attver=2370256088);
-ALTER TABLE ONLY public.ns_crm_leads ALTER COLUMN stage SET (pg_attver=2370256088);
-ALTER TABLE ONLY public.ns_crm_leads ALTER COLUMN value SET (pg_attver=2370256088);
-ALTER TABLE ONLY public.ns_crm_leads ALTER COLUMN notes SET (pg_attver=2370256088);
-ALTER TABLE ONLY public.ns_crm_leads ALTER COLUMN created_at SET (pg_attver=2370256088);
-ALTER TABLE ONLY public.ns_crm_leads ALTER COLUMN updated_at SET (pg_attver=2370256088);
+ALTER TABLE ONLY public.ns_crm_leads ALTER COLUMN id SET (pg_attver=2590517336);
+ALTER TABLE ONLY public.ns_crm_leads ALTER COLUMN org_id SET (pg_attver=2590517336);
+ALTER TABLE ONLY public.ns_crm_leads ALTER COLUMN user_id SET (pg_attver=2590517336);
+ALTER TABLE ONLY public.ns_crm_leads ALTER COLUMN name SET (pg_attver=2590517336);
+ALTER TABLE ONLY public.ns_crm_leads ALTER COLUMN company SET (pg_attver=2590517336);
+ALTER TABLE ONLY public.ns_crm_leads ALTER COLUMN phone SET (pg_attver=2590517336);
+ALTER TABLE ONLY public.ns_crm_leads ALTER COLUMN stage SET (pg_attver=2590517336);
+ALTER TABLE ONLY public.ns_crm_leads ALTER COLUMN value SET (pg_attver=2590517336);
+ALTER TABLE ONLY public.ns_crm_leads ALTER COLUMN notes SET (pg_attver=2590517336);
+ALTER TABLE ONLY public.ns_crm_leads ALTER COLUMN created_at SET (pg_attver=2590517336);
+ALTER TABLE ONLY public.ns_crm_leads ALTER COLUMN updated_at SET (pg_attver=2590517336);
 
 ALTER TABLE ONLY public.ns_crm_leads FORCE ROW LEVEL SECURITY;
 
@@ -3953,12 +4039,12 @@ CREATE TABLE public.ns_employees (
     created_at timestamp with time zone DEFAULT now(),
     updated_at timestamp with time zone DEFAULT now()
 );
-ALTER TABLE ONLY public.ns_employees ALTER COLUMN id SET (pg_attver=2370282832);
-ALTER TABLE ONLY public.ns_employees ALTER COLUMN user_id SET (pg_attver=2370282832);
-ALTER TABLE ONLY public.ns_employees ALTER COLUMN org_id SET (pg_attver=2370282832);
-ALTER TABLE ONLY public.ns_employees ALTER COLUMN data SET (pg_attver=2370282832);
-ALTER TABLE ONLY public.ns_employees ALTER COLUMN created_at SET (pg_attver=2370282832);
-ALTER TABLE ONLY public.ns_employees ALTER COLUMN updated_at SET (pg_attver=2370282832);
+ALTER TABLE ONLY public.ns_employees ALTER COLUMN id SET (pg_attver=2590544056);
+ALTER TABLE ONLY public.ns_employees ALTER COLUMN user_id SET (pg_attver=2590544056);
+ALTER TABLE ONLY public.ns_employees ALTER COLUMN org_id SET (pg_attver=2590544056);
+ALTER TABLE ONLY public.ns_employees ALTER COLUMN data SET (pg_attver=2590544056);
+ALTER TABLE ONLY public.ns_employees ALTER COLUMN created_at SET (pg_attver=2590544056);
+ALTER TABLE ONLY public.ns_employees ALTER COLUMN updated_at SET (pg_attver=2590544056);
 
 
 --
@@ -3977,15 +4063,15 @@ CREATE TABLE public.ns_files (
     created_at timestamp with time zone DEFAULT now(),
     CONSTRAINT ns_files_size_check CHECK (((size > 0) AND (size <= 10485760)))
 );
-ALTER TABLE ONLY public.ns_files ALTER COLUMN id SET (pg_attver=2370299376);
-ALTER TABLE ONLY public.ns_files ALTER COLUMN org_id SET (pg_attver=2370299376);
-ALTER TABLE ONLY public.ns_files ALTER COLUMN user_id SET (pg_attver=2370299376);
-ALTER TABLE ONLY public.ns_files ALTER COLUMN key SET (pg_attver=2370299376);
-ALTER TABLE ONLY public.ns_files ALTER COLUMN filename SET (pg_attver=2370299376);
-ALTER TABLE ONLY public.ns_files ALTER COLUMN mime SET (pg_attver=2370299376);
-ALTER TABLE ONLY public.ns_files ALTER COLUMN size SET (pg_attver=2370299376);
-ALTER TABLE ONLY public.ns_files ALTER COLUMN data SET (pg_attver=2370299376);
-ALTER TABLE ONLY public.ns_files ALTER COLUMN created_at SET (pg_attver=2370299376);
+ALTER TABLE ONLY public.ns_files ALTER COLUMN id SET (pg_attver=2590560600);
+ALTER TABLE ONLY public.ns_files ALTER COLUMN org_id SET (pg_attver=2590560600);
+ALTER TABLE ONLY public.ns_files ALTER COLUMN user_id SET (pg_attver=2590560600);
+ALTER TABLE ONLY public.ns_files ALTER COLUMN key SET (pg_attver=2590560600);
+ALTER TABLE ONLY public.ns_files ALTER COLUMN filename SET (pg_attver=2590560600);
+ALTER TABLE ONLY public.ns_files ALTER COLUMN mime SET (pg_attver=2590560600);
+ALTER TABLE ONLY public.ns_files ALTER COLUMN size SET (pg_attver=2590560600);
+ALTER TABLE ONLY public.ns_files ALTER COLUMN data SET (pg_attver=2590560600);
+ALTER TABLE ONLY public.ns_files ALTER COLUMN created_at SET (pg_attver=2590560600);
 
 
 --
@@ -4003,15 +4089,15 @@ CREATE TABLE public.ns_hr_advances (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL
 );
-ALTER TABLE ONLY public.ns_hr_advances ALTER COLUMN id SET (pg_attver=2370319648);
-ALTER TABLE ONLY public.ns_hr_advances ALTER COLUMN org_id SET (pg_attver=2370319648);
-ALTER TABLE ONLY public.ns_hr_advances ALTER COLUMN user_id SET (pg_attver=2370319648);
-ALTER TABLE ONLY public.ns_hr_advances ALTER COLUMN employee_id SET (pg_attver=2370319648);
-ALTER TABLE ONLY public.ns_hr_advances ALTER COLUMN amount SET (pg_attver=2370319648);
-ALTER TABLE ONLY public.ns_hr_advances ALTER COLUMN remaining SET (pg_attver=2370319648);
-ALTER TABLE ONLY public.ns_hr_advances ALTER COLUMN issued_on SET (pg_attver=2370319648);
-ALTER TABLE ONLY public.ns_hr_advances ALTER COLUMN created_at SET (pg_attver=2370319648);
-ALTER TABLE ONLY public.ns_hr_advances ALTER COLUMN updated_at SET (pg_attver=2370319648);
+ALTER TABLE ONLY public.ns_hr_advances ALTER COLUMN id SET (pg_attver=2590580896);
+ALTER TABLE ONLY public.ns_hr_advances ALTER COLUMN org_id SET (pg_attver=2590580896);
+ALTER TABLE ONLY public.ns_hr_advances ALTER COLUMN user_id SET (pg_attver=2590580896);
+ALTER TABLE ONLY public.ns_hr_advances ALTER COLUMN employee_id SET (pg_attver=2590580896);
+ALTER TABLE ONLY public.ns_hr_advances ALTER COLUMN amount SET (pg_attver=2590580896);
+ALTER TABLE ONLY public.ns_hr_advances ALTER COLUMN remaining SET (pg_attver=2590580896);
+ALTER TABLE ONLY public.ns_hr_advances ALTER COLUMN issued_on SET (pg_attver=2590580896);
+ALTER TABLE ONLY public.ns_hr_advances ALTER COLUMN created_at SET (pg_attver=2590580896);
+ALTER TABLE ONLY public.ns_hr_advances ALTER COLUMN updated_at SET (pg_attver=2590580896);
 
 ALTER TABLE ONLY public.ns_hr_advances FORCE ROW LEVEL SECURITY;
 
@@ -4037,21 +4123,21 @@ CREATE TABLE public.ns_hr_employees (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL
 );
-ALTER TABLE ONLY public.ns_hr_employees ALTER COLUMN id SET (pg_attver=2370356488);
-ALTER TABLE ONLY public.ns_hr_employees ALTER COLUMN org_id SET (pg_attver=2370356488);
-ALTER TABLE ONLY public.ns_hr_employees ALTER COLUMN user_id SET (pg_attver=2370356488);
-ALTER TABLE ONLY public.ns_hr_employees ALTER COLUMN name SET (pg_attver=2370356488);
-ALTER TABLE ONLY public.ns_hr_employees ALTER COLUMN role SET (pg_attver=2370356488);
-ALTER TABLE ONLY public.ns_hr_employees ALTER COLUMN department SET (pg_attver=2370356488);
-ALTER TABLE ONLY public.ns_hr_employees ALTER COLUMN phone SET (pg_attver=2370356488);
-ALTER TABLE ONLY public.ns_hr_employees ALTER COLUMN salary SET (pg_attver=2370356488);
-ALTER TABLE ONLY public.ns_hr_employees ALTER COLUMN allowances SET (pg_attver=2370356488);
-ALTER TABLE ONLY public.ns_hr_employees ALTER COLUMN deductions SET (pg_attver=2370356488);
-ALTER TABLE ONLY public.ns_hr_employees ALTER COLUMN leave_balance SET (pg_attver=2370356488);
-ALTER TABLE ONLY public.ns_hr_employees ALTER COLUMN hired_at SET (pg_attver=2370356488);
-ALTER TABLE ONLY public.ns_hr_employees ALTER COLUMN salary_history SET (pg_attver=2370356488);
-ALTER TABLE ONLY public.ns_hr_employees ALTER COLUMN created_at SET (pg_attver=2370356488);
-ALTER TABLE ONLY public.ns_hr_employees ALTER COLUMN updated_at SET (pg_attver=2370356488);
+ALTER TABLE ONLY public.ns_hr_employees ALTER COLUMN id SET (pg_attver=2590617712);
+ALTER TABLE ONLY public.ns_hr_employees ALTER COLUMN org_id SET (pg_attver=2590617712);
+ALTER TABLE ONLY public.ns_hr_employees ALTER COLUMN user_id SET (pg_attver=2590617712);
+ALTER TABLE ONLY public.ns_hr_employees ALTER COLUMN name SET (pg_attver=2590617712);
+ALTER TABLE ONLY public.ns_hr_employees ALTER COLUMN role SET (pg_attver=2590617712);
+ALTER TABLE ONLY public.ns_hr_employees ALTER COLUMN department SET (pg_attver=2590617712);
+ALTER TABLE ONLY public.ns_hr_employees ALTER COLUMN phone SET (pg_attver=2590617712);
+ALTER TABLE ONLY public.ns_hr_employees ALTER COLUMN salary SET (pg_attver=2590617712);
+ALTER TABLE ONLY public.ns_hr_employees ALTER COLUMN allowances SET (pg_attver=2590617712);
+ALTER TABLE ONLY public.ns_hr_employees ALTER COLUMN deductions SET (pg_attver=2590617712);
+ALTER TABLE ONLY public.ns_hr_employees ALTER COLUMN leave_balance SET (pg_attver=2590617712);
+ALTER TABLE ONLY public.ns_hr_employees ALTER COLUMN hired_at SET (pg_attver=2590617712);
+ALTER TABLE ONLY public.ns_hr_employees ALTER COLUMN salary_history SET (pg_attver=2590617712);
+ALTER TABLE ONLY public.ns_hr_employees ALTER COLUMN created_at SET (pg_attver=2590617712);
+ALTER TABLE ONLY public.ns_hr_employees ALTER COLUMN updated_at SET (pg_attver=2590617712);
 
 ALTER TABLE ONLY public.ns_hr_employees FORCE ROW LEVEL SECURITY;
 
@@ -4075,19 +4161,19 @@ CREATE TABLE public.ns_hr_leaves (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL
 );
-ALTER TABLE ONLY public.ns_hr_leaves ALTER COLUMN id SET (pg_attver=2370396384);
-ALTER TABLE ONLY public.ns_hr_leaves ALTER COLUMN org_id SET (pg_attver=2370396384);
-ALTER TABLE ONLY public.ns_hr_leaves ALTER COLUMN user_id SET (pg_attver=2370396384);
-ALTER TABLE ONLY public.ns_hr_leaves ALTER COLUMN employee_id SET (pg_attver=2370396384);
-ALTER TABLE ONLY public.ns_hr_leaves ALTER COLUMN leave_type SET (pg_attver=2370396384);
-ALTER TABLE ONLY public.ns_hr_leaves ALTER COLUMN from_date SET (pg_attver=2370396384);
-ALTER TABLE ONLY public.ns_hr_leaves ALTER COLUMN to_date SET (pg_attver=2370396384);
-ALTER TABLE ONLY public.ns_hr_leaves ALTER COLUMN days SET (pg_attver=2370396384);
-ALTER TABLE ONLY public.ns_hr_leaves ALTER COLUMN status SET (pg_attver=2370396384);
-ALTER TABLE ONLY public.ns_hr_leaves ALTER COLUMN requested_at SET (pg_attver=2370396384);
-ALTER TABLE ONLY public.ns_hr_leaves ALTER COLUMN approved_at SET (pg_attver=2370396384);
-ALTER TABLE ONLY public.ns_hr_leaves ALTER COLUMN created_at SET (pg_attver=2370396384);
-ALTER TABLE ONLY public.ns_hr_leaves ALTER COLUMN updated_at SET (pg_attver=2370396384);
+ALTER TABLE ONLY public.ns_hr_leaves ALTER COLUMN id SET (pg_attver=2590657608);
+ALTER TABLE ONLY public.ns_hr_leaves ALTER COLUMN org_id SET (pg_attver=2590657608);
+ALTER TABLE ONLY public.ns_hr_leaves ALTER COLUMN user_id SET (pg_attver=2590657608);
+ALTER TABLE ONLY public.ns_hr_leaves ALTER COLUMN employee_id SET (pg_attver=2590657608);
+ALTER TABLE ONLY public.ns_hr_leaves ALTER COLUMN leave_type SET (pg_attver=2590657608);
+ALTER TABLE ONLY public.ns_hr_leaves ALTER COLUMN from_date SET (pg_attver=2590657608);
+ALTER TABLE ONLY public.ns_hr_leaves ALTER COLUMN to_date SET (pg_attver=2590657608);
+ALTER TABLE ONLY public.ns_hr_leaves ALTER COLUMN days SET (pg_attver=2590657608);
+ALTER TABLE ONLY public.ns_hr_leaves ALTER COLUMN status SET (pg_attver=2590657608);
+ALTER TABLE ONLY public.ns_hr_leaves ALTER COLUMN requested_at SET (pg_attver=2590657608);
+ALTER TABLE ONLY public.ns_hr_leaves ALTER COLUMN approved_at SET (pg_attver=2590657608);
+ALTER TABLE ONLY public.ns_hr_leaves ALTER COLUMN created_at SET (pg_attver=2590657608);
+ALTER TABLE ONLY public.ns_hr_leaves ALTER COLUMN updated_at SET (pg_attver=2590657608);
 
 ALTER TABLE ONLY public.ns_hr_leaves FORCE ROW LEVEL SECURITY;
 
@@ -4111,19 +4197,19 @@ CREATE TABLE public.ns_hr_payroll_lines (
     unpaid numeric(14,2),
     "position" integer DEFAULT 0 NOT NULL
 );
-ALTER TABLE ONLY public.ns_hr_payroll_lines ALTER COLUMN id SET (pg_attver=2370417696);
-ALTER TABLE ONLY public.ns_hr_payroll_lines ALTER COLUMN run_id SET (pg_attver=2370417696);
-ALTER TABLE ONLY public.ns_hr_payroll_lines ALTER COLUMN org_id SET (pg_attver=2370417696);
-ALTER TABLE ONLY public.ns_hr_payroll_lines ALTER COLUMN employee_id SET (pg_attver=2370417696);
-ALTER TABLE ONLY public.ns_hr_payroll_lines ALTER COLUMN name SET (pg_attver=2370417696);
-ALTER TABLE ONLY public.ns_hr_payroll_lines ALTER COLUMN salary SET (pg_attver=2370417696);
-ALTER TABLE ONLY public.ns_hr_payroll_lines ALTER COLUMN allowances SET (pg_attver=2370417696);
-ALTER TABLE ONLY public.ns_hr_payroll_lines ALTER COLUMN deductions SET (pg_attver=2370417696);
-ALTER TABLE ONLY public.ns_hr_payroll_lines ALTER COLUMN gross SET (pg_attver=2370417696);
-ALTER TABLE ONLY public.ns_hr_payroll_lines ALTER COLUMN net SET (pg_attver=2370417696);
-ALTER TABLE ONLY public.ns_hr_payroll_lines ALTER COLUMN advance SET (pg_attver=2370417696);
-ALTER TABLE ONLY public.ns_hr_payroll_lines ALTER COLUMN unpaid SET (pg_attver=2370417696);
-ALTER TABLE ONLY public.ns_hr_payroll_lines ALTER COLUMN "position" SET (pg_attver=2370417696);
+ALTER TABLE ONLY public.ns_hr_payroll_lines ALTER COLUMN id SET (pg_attver=2590678920);
+ALTER TABLE ONLY public.ns_hr_payroll_lines ALTER COLUMN run_id SET (pg_attver=2590678920);
+ALTER TABLE ONLY public.ns_hr_payroll_lines ALTER COLUMN org_id SET (pg_attver=2590678920);
+ALTER TABLE ONLY public.ns_hr_payroll_lines ALTER COLUMN employee_id SET (pg_attver=2590678920);
+ALTER TABLE ONLY public.ns_hr_payroll_lines ALTER COLUMN name SET (pg_attver=2590678920);
+ALTER TABLE ONLY public.ns_hr_payroll_lines ALTER COLUMN salary SET (pg_attver=2590678920);
+ALTER TABLE ONLY public.ns_hr_payroll_lines ALTER COLUMN allowances SET (pg_attver=2590678920);
+ALTER TABLE ONLY public.ns_hr_payroll_lines ALTER COLUMN deductions SET (pg_attver=2590678920);
+ALTER TABLE ONLY public.ns_hr_payroll_lines ALTER COLUMN gross SET (pg_attver=2590678920);
+ALTER TABLE ONLY public.ns_hr_payroll_lines ALTER COLUMN net SET (pg_attver=2590678920);
+ALTER TABLE ONLY public.ns_hr_payroll_lines ALTER COLUMN advance SET (pg_attver=2590678920);
+ALTER TABLE ONLY public.ns_hr_payroll_lines ALTER COLUMN unpaid SET (pg_attver=2590678920);
+ALTER TABLE ONLY public.ns_hr_payroll_lines ALTER COLUMN "position" SET (pg_attver=2590678920);
 
 ALTER TABLE ONLY public.ns_hr_payroll_lines FORCE ROW LEVEL SECURITY;
 
@@ -4150,22 +4236,22 @@ CREATE TABLE public.ns_hr_payroll_runs (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL
 );
-ALTER TABLE ONLY public.ns_hr_payroll_runs ALTER COLUMN id SET (pg_attver=2370438312);
-ALTER TABLE ONLY public.ns_hr_payroll_runs ALTER COLUMN org_id SET (pg_attver=2370438312);
-ALTER TABLE ONLY public.ns_hr_payroll_runs ALTER COLUMN user_id SET (pg_attver=2370438312);
-ALTER TABLE ONLY public.ns_hr_payroll_runs ALTER COLUMN run_month SET (pg_attver=2370438312);
-ALTER TABLE ONLY public.ns_hr_payroll_runs ALTER COLUMN run_date SET (pg_attver=2370438312);
-ALTER TABLE ONLY public.ns_hr_payroll_runs ALTER COLUMN gross SET (pg_attver=2370438312);
-ALTER TABLE ONLY public.ns_hr_payroll_runs ALTER COLUMN total SET (pg_attver=2370438312);
-ALTER TABLE ONLY public.ns_hr_payroll_runs ALTER COLUMN advances SET (pg_attver=2370438312);
-ALTER TABLE ONLY public.ns_hr_payroll_runs ALTER COLUMN status SET (pg_attver=2370438312);
-ALTER TABLE ONLY public.ns_hr_payroll_runs ALTER COLUMN journal_account SET (pg_attver=2370438312);
-ALTER TABLE ONLY public.ns_hr_payroll_runs ALTER COLUMN paid_from SET (pg_attver=2370438312);
-ALTER TABLE ONLY public.ns_hr_payroll_runs ALTER COLUMN cancelled_at SET (pg_attver=2370438312);
-ALTER TABLE ONLY public.ns_hr_payroll_runs ALTER COLUMN cancelled_by SET (pg_attver=2370438312);
-ALTER TABLE ONLY public.ns_hr_payroll_runs ALTER COLUMN reversal_ref SET (pg_attver=2370438312);
-ALTER TABLE ONLY public.ns_hr_payroll_runs ALTER COLUMN created_at SET (pg_attver=2370438312);
-ALTER TABLE ONLY public.ns_hr_payroll_runs ALTER COLUMN updated_at SET (pg_attver=2370438312);
+ALTER TABLE ONLY public.ns_hr_payroll_runs ALTER COLUMN id SET (pg_attver=2590699536);
+ALTER TABLE ONLY public.ns_hr_payroll_runs ALTER COLUMN org_id SET (pg_attver=2590699536);
+ALTER TABLE ONLY public.ns_hr_payroll_runs ALTER COLUMN user_id SET (pg_attver=2590699536);
+ALTER TABLE ONLY public.ns_hr_payroll_runs ALTER COLUMN run_month SET (pg_attver=2590699536);
+ALTER TABLE ONLY public.ns_hr_payroll_runs ALTER COLUMN run_date SET (pg_attver=2590699536);
+ALTER TABLE ONLY public.ns_hr_payroll_runs ALTER COLUMN gross SET (pg_attver=2590699536);
+ALTER TABLE ONLY public.ns_hr_payroll_runs ALTER COLUMN total SET (pg_attver=2590699536);
+ALTER TABLE ONLY public.ns_hr_payroll_runs ALTER COLUMN advances SET (pg_attver=2590699536);
+ALTER TABLE ONLY public.ns_hr_payroll_runs ALTER COLUMN status SET (pg_attver=2590699536);
+ALTER TABLE ONLY public.ns_hr_payroll_runs ALTER COLUMN journal_account SET (pg_attver=2590699536);
+ALTER TABLE ONLY public.ns_hr_payroll_runs ALTER COLUMN paid_from SET (pg_attver=2590699536);
+ALTER TABLE ONLY public.ns_hr_payroll_runs ALTER COLUMN cancelled_at SET (pg_attver=2590699536);
+ALTER TABLE ONLY public.ns_hr_payroll_runs ALTER COLUMN cancelled_by SET (pg_attver=2590699536);
+ALTER TABLE ONLY public.ns_hr_payroll_runs ALTER COLUMN reversal_ref SET (pg_attver=2590699536);
+ALTER TABLE ONLY public.ns_hr_payroll_runs ALTER COLUMN created_at SET (pg_attver=2590699536);
+ALTER TABLE ONLY public.ns_hr_payroll_runs ALTER COLUMN updated_at SET (pg_attver=2590699536);
 
 ALTER TABLE ONLY public.ns_hr_payroll_runs FORCE ROW LEVEL SECURITY;
 
@@ -4197,24 +4283,24 @@ CREATE TABLE public.ns_integrations (
     CONSTRAINT ns_integrations_provider_enum CHECK (((provider IS NULL) OR (provider = ANY (ARRAY['shopify'::text, 'woocommerce'::text, 'google_sheets'::text, 'whatsapp'::text, 'email'::text, 'custom_api'::text])))),
     CONSTRAINT ns_integrations_status_enum CHECK (((status IS NULL) OR (status = ANY (ARRAY['disconnected'::text, 'connected'::text, 'error'::text]))))
 );
-ALTER TABLE ONLY public.ns_integrations ALTER COLUMN id SET (pg_attver=2370460288);
-ALTER TABLE ONLY public.ns_integrations ALTER COLUMN created_date SET (pg_attver=2370460288);
-ALTER TABLE ONLY public.ns_integrations ALTER COLUMN updated_date SET (pg_attver=2370460288);
-ALTER TABLE ONLY public.ns_integrations ALTER COLUMN created_by_user_id SET (pg_attver=2370460288);
-ALTER TABLE ONLY public.ns_integrations ALTER COLUMN org_id SET (pg_attver=2370460288);
-ALTER TABLE ONLY public.ns_integrations ALTER COLUMN provider SET (pg_attver=2370460288);
-ALTER TABLE ONLY public.ns_integrations ALTER COLUMN name SET (pg_attver=2370460288);
-ALTER TABLE ONLY public.ns_integrations ALTER COLUMN status SET (pg_attver=2370460288);
-ALTER TABLE ONLY public.ns_integrations ALTER COLUMN auth_type SET (pg_attver=2370460288);
-ALTER TABLE ONLY public.ns_integrations ALTER COLUMN config SET (pg_attver=2370460288);
-ALTER TABLE ONLY public.ns_integrations ALTER COLUMN credentials SET (pg_attver=2370460288);
-ALTER TABLE ONLY public.ns_integrations ALTER COLUMN events SET (pg_attver=2370460288);
-ALTER TABLE ONLY public.ns_integrations ALTER COLUMN actions SET (pg_attver=2370460288);
-ALTER TABLE ONLY public.ns_integrations ALTER COLUMN last_tested_at SET (pg_attver=2370460288);
-ALTER TABLE ONLY public.ns_integrations ALTER COLUMN last_test_ok SET (pg_attver=2370460288);
-ALTER TABLE ONLY public.ns_integrations ALTER COLUMN last_test_message SET (pg_attver=2370460288);
-ALTER TABLE ONLY public.ns_integrations ALTER COLUMN last_error SET (pg_attver=2370460288);
-ALTER TABLE ONLY public.ns_integrations ALTER COLUMN last_synced_at SET (pg_attver=2370460288);
+ALTER TABLE ONLY public.ns_integrations ALTER COLUMN id SET (pg_attver=2590721536);
+ALTER TABLE ONLY public.ns_integrations ALTER COLUMN created_date SET (pg_attver=2590721536);
+ALTER TABLE ONLY public.ns_integrations ALTER COLUMN updated_date SET (pg_attver=2590721536);
+ALTER TABLE ONLY public.ns_integrations ALTER COLUMN created_by_user_id SET (pg_attver=2590721536);
+ALTER TABLE ONLY public.ns_integrations ALTER COLUMN org_id SET (pg_attver=2590721536);
+ALTER TABLE ONLY public.ns_integrations ALTER COLUMN provider SET (pg_attver=2590721536);
+ALTER TABLE ONLY public.ns_integrations ALTER COLUMN name SET (pg_attver=2590721536);
+ALTER TABLE ONLY public.ns_integrations ALTER COLUMN status SET (pg_attver=2590721536);
+ALTER TABLE ONLY public.ns_integrations ALTER COLUMN auth_type SET (pg_attver=2590721536);
+ALTER TABLE ONLY public.ns_integrations ALTER COLUMN config SET (pg_attver=2590721536);
+ALTER TABLE ONLY public.ns_integrations ALTER COLUMN credentials SET (pg_attver=2590721536);
+ALTER TABLE ONLY public.ns_integrations ALTER COLUMN events SET (pg_attver=2590721536);
+ALTER TABLE ONLY public.ns_integrations ALTER COLUMN actions SET (pg_attver=2590721536);
+ALTER TABLE ONLY public.ns_integrations ALTER COLUMN last_tested_at SET (pg_attver=2590721536);
+ALTER TABLE ONLY public.ns_integrations ALTER COLUMN last_test_ok SET (pg_attver=2590721536);
+ALTER TABLE ONLY public.ns_integrations ALTER COLUMN last_test_message SET (pg_attver=2590721536);
+ALTER TABLE ONLY public.ns_integrations ALTER COLUMN last_error SET (pg_attver=2590721536);
+ALTER TABLE ONLY public.ns_integrations ALTER COLUMN last_synced_at SET (pg_attver=2590721536);
 
 ALTER TABLE ONLY public.ns_integrations FORCE ROW LEVEL SECURITY;
 
@@ -4233,14 +4319,14 @@ CREATE TABLE public.ns_invites (
     created_at timestamp with time zone DEFAULT now(),
     updated_at timestamp with time zone DEFAULT now()
 );
-ALTER TABLE ONLY public.ns_invites ALTER COLUMN id SET (pg_attver=2370495168);
-ALTER TABLE ONLY public.ns_invites ALTER COLUMN org_id SET (pg_attver=2370495168);
-ALTER TABLE ONLY public.ns_invites ALTER COLUMN code SET (pg_attver=2370495168);
-ALTER TABLE ONLY public.ns_invites ALTER COLUMN role SET (pg_attver=2370495168);
-ALTER TABLE ONLY public.ns_invites ALTER COLUMN used SET (pg_attver=2370495168);
-ALTER TABLE ONLY public.ns_invites ALTER COLUMN expires_at SET (pg_attver=2370495168);
-ALTER TABLE ONLY public.ns_invites ALTER COLUMN created_at SET (pg_attver=2370495168);
-ALTER TABLE ONLY public.ns_invites ALTER COLUMN updated_at SET (pg_attver=2370495168);
+ALTER TABLE ONLY public.ns_invites ALTER COLUMN id SET (pg_attver=2590756392);
+ALTER TABLE ONLY public.ns_invites ALTER COLUMN org_id SET (pg_attver=2590756392);
+ALTER TABLE ONLY public.ns_invites ALTER COLUMN code SET (pg_attver=2590756392);
+ALTER TABLE ONLY public.ns_invites ALTER COLUMN role SET (pg_attver=2590756392);
+ALTER TABLE ONLY public.ns_invites ALTER COLUMN used SET (pg_attver=2590756392);
+ALTER TABLE ONLY public.ns_invites ALTER COLUMN expires_at SET (pg_attver=2590756392);
+ALTER TABLE ONLY public.ns_invites ALTER COLUMN created_at SET (pg_attver=2590756392);
+ALTER TABLE ONLY public.ns_invites ALTER COLUMN updated_at SET (pg_attver=2590756392);
 
 
 --
@@ -4275,31 +4361,31 @@ CREATE TABLE public.ns_invoice_docs (
     original_id text,
     CONSTRAINT ns_invoice_docs_kind_check CHECK ((kind = ANY (ARRAY['sale'::text, 'purchase'::text, 'sale_return'::text, 'return'::text])))
 );
-ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN id SET (pg_attver=2370512520);
-ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN org_id SET (pg_attver=2370512520);
-ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN user_id SET (pg_attver=2370512520);
-ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN kind SET (pg_attver=2370512520);
-ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN partner_id SET (pg_attver=2370512520);
-ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN branch_id SET (pg_attver=2370512520);
-ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN doc_date SET (pg_attver=2370512520);
-ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN due_date SET (pg_attver=2370512520);
-ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN subtotal SET (pg_attver=2370512520);
-ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN vat SET (pg_attver=2370512520);
-ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN total SET (pg_attver=2370512520);
-ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN collected SET (pg_attver=2370512520);
-ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN status SET (pg_attver=2370512520);
-ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN note SET (pg_attver=2370512520);
-ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN payment_method SET (pg_attver=2370512520);
-ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN shift_id SET (pg_attver=2370512520);
-ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN work_order_id SET (pg_attver=2370512520);
-ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN secret SET (pg_attver=2370512520);
-ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN etax SET (pg_attver=2370512520);
-ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN created_at SET (pg_attver=2370512520);
-ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN updated_at SET (pg_attver=2370512520);
-ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN cancelled_at SET (pg_attver=2370512520);
-ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN cancel_reason SET (pg_attver=2370512520);
-ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN doc_no SET (pg_attver=2370512520);
-ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN original_id SET (pg_attver=2370512520);
+ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN id SET (pg_attver=2590773744);
+ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN org_id SET (pg_attver=2590773744);
+ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN user_id SET (pg_attver=2590773744);
+ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN kind SET (pg_attver=2590773744);
+ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN partner_id SET (pg_attver=2590773744);
+ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN branch_id SET (pg_attver=2590773744);
+ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN doc_date SET (pg_attver=2590773744);
+ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN due_date SET (pg_attver=2590773744);
+ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN subtotal SET (pg_attver=2590773744);
+ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN vat SET (pg_attver=2590773744);
+ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN total SET (pg_attver=2590773744);
+ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN collected SET (pg_attver=2590773744);
+ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN status SET (pg_attver=2590773744);
+ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN note SET (pg_attver=2590773744);
+ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN payment_method SET (pg_attver=2590773744);
+ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN shift_id SET (pg_attver=2590773744);
+ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN work_order_id SET (pg_attver=2590773744);
+ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN secret SET (pg_attver=2590773744);
+ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN etax SET (pg_attver=2590773744);
+ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN created_at SET (pg_attver=2590773744);
+ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN updated_at SET (pg_attver=2590773744);
+ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN cancelled_at SET (pg_attver=2590773744);
+ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN cancel_reason SET (pg_attver=2590773744);
+ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN doc_no SET (pg_attver=2590773744);
+ALTER TABLE ONLY public.ns_invoice_docs ALTER COLUMN original_id SET (pg_attver=2590773744);
 
 ALTER TABLE ONLY public.ns_invoice_docs FORCE ROW LEVEL SECURITY;
 
@@ -4324,20 +4410,20 @@ CREATE TABLE public.ns_invoice_lines (
     line_total numeric(14,2) GENERATED ALWAYS AS (round((qty * price), 2)) STORED,
     labor boolean
 );
-ALTER TABLE ONLY public.ns_invoice_lines ALTER COLUMN id SET (pg_attver=2370545640);
-ALTER TABLE ONLY public.ns_invoice_lines ALTER COLUMN org_id SET (pg_attver=2370545640);
-ALTER TABLE ONLY public.ns_invoice_lines ALTER COLUMN invoice_id SET (pg_attver=2370545640);
-ALTER TABLE ONLY public.ns_invoice_lines ALTER COLUMN "position" SET (pg_attver=2370545640);
-ALTER TABLE ONLY public.ns_invoice_lines ALTER COLUMN product_id SET (pg_attver=2370545640);
-ALTER TABLE ONLY public.ns_invoice_lines ALTER COLUMN name SET (pg_attver=2370545640);
-ALTER TABLE ONLY public.ns_invoice_lines ALTER COLUMN qty SET (pg_attver=2370545640);
-ALTER TABLE ONLY public.ns_invoice_lines ALTER COLUMN price SET (pg_attver=2370545640);
-ALTER TABLE ONLY public.ns_invoice_lines ALTER COLUMN unit SET (pg_attver=2370545640);
-ALTER TABLE ONLY public.ns_invoice_lines ALTER COLUMN factor SET (pg_attver=2370545640);
-ALTER TABLE ONLY public.ns_invoice_lines ALTER COLUMN base_qty SET (pg_attver=2370545640);
-ALTER TABLE ONLY public.ns_invoice_lines ALTER COLUMN cost SET (pg_attver=2370545640);
-ALTER TABLE ONLY public.ns_invoice_lines ALTER COLUMN line_total SET (pg_attver=2370545640);
-ALTER TABLE ONLY public.ns_invoice_lines ALTER COLUMN labor SET (pg_attver=2370545640);
+ALTER TABLE ONLY public.ns_invoice_lines ALTER COLUMN id SET (pg_attver=2590806864);
+ALTER TABLE ONLY public.ns_invoice_lines ALTER COLUMN org_id SET (pg_attver=2590806864);
+ALTER TABLE ONLY public.ns_invoice_lines ALTER COLUMN invoice_id SET (pg_attver=2590806864);
+ALTER TABLE ONLY public.ns_invoice_lines ALTER COLUMN "position" SET (pg_attver=2590806864);
+ALTER TABLE ONLY public.ns_invoice_lines ALTER COLUMN product_id SET (pg_attver=2590806864);
+ALTER TABLE ONLY public.ns_invoice_lines ALTER COLUMN name SET (pg_attver=2590806864);
+ALTER TABLE ONLY public.ns_invoice_lines ALTER COLUMN qty SET (pg_attver=2590806864);
+ALTER TABLE ONLY public.ns_invoice_lines ALTER COLUMN price SET (pg_attver=2590806864);
+ALTER TABLE ONLY public.ns_invoice_lines ALTER COLUMN unit SET (pg_attver=2590806864);
+ALTER TABLE ONLY public.ns_invoice_lines ALTER COLUMN factor SET (pg_attver=2590806864);
+ALTER TABLE ONLY public.ns_invoice_lines ALTER COLUMN base_qty SET (pg_attver=2590806864);
+ALTER TABLE ONLY public.ns_invoice_lines ALTER COLUMN cost SET (pg_attver=2590806864);
+ALTER TABLE ONLY public.ns_invoice_lines ALTER COLUMN line_total SET (pg_attver=2590806864);
+ALTER TABLE ONLY public.ns_invoice_lines ALTER COLUMN labor SET (pg_attver=2590806864);
 
 ALTER TABLE ONLY public.ns_invoice_lines FORCE ROW LEVEL SECURITY;
 
@@ -4362,19 +4448,19 @@ CREATE TABLE public.ns_invoice_reminders (
     automatic boolean,
     CONSTRAINT ns_invoice_reminders_status_enum CHECK (((status IS NULL) OR (status = ANY (ARRAY['sent'::text, 'queued'::text, 'failed'::text]))))
 );
-ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN id SET (pg_attver=2370570448);
-ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN created_date SET (pg_attver=2370570448);
-ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN updated_date SET (pg_attver=2370570448);
-ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN created_by_user_id SET (pg_attver=2370570448);
-ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN org_id SET (pg_attver=2370570448);
-ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN invoice_id SET (pg_attver=2370570448);
-ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN to_phone SET (pg_attver=2370570448);
-ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN body SET (pg_attver=2370570448);
-ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN status SET (pg_attver=2370570448);
-ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN days_overdue SET (pg_attver=2370570448);
-ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN sent_by_user_id SET (pg_attver=2370570448);
-ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN sent_by_name SET (pg_attver=2370570448);
-ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN automatic SET (pg_attver=2370570448);
+ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN id SET (pg_attver=2590831672);
+ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN created_date SET (pg_attver=2590831672);
+ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN updated_date SET (pg_attver=2590831672);
+ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN created_by_user_id SET (pg_attver=2590831672);
+ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN org_id SET (pg_attver=2590831672);
+ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN invoice_id SET (pg_attver=2590831672);
+ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN to_phone SET (pg_attver=2590831672);
+ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN body SET (pg_attver=2590831672);
+ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN status SET (pg_attver=2590831672);
+ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN days_overdue SET (pg_attver=2590831672);
+ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN sent_by_user_id SET (pg_attver=2590831672);
+ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN sent_by_name SET (pg_attver=2590831672);
+ALTER TABLE ONLY public.ns_invoice_reminders ALTER COLUMN automatic SET (pg_attver=2590831672);
 
 ALTER TABLE ONLY public.ns_invoice_reminders FORCE ROW LEVEL SECURITY;
 
@@ -4389,10 +4475,10 @@ CREATE TABLE public.ns_invoice_series (
     year integer NOT NULL,
     last integer DEFAULT 0 NOT NULL
 );
-ALTER TABLE ONLY public.ns_invoice_series ALTER COLUMN org_id SET (pg_attver=2370592648);
-ALTER TABLE ONLY public.ns_invoice_series ALTER COLUMN kind SET (pg_attver=2370592648);
-ALTER TABLE ONLY public.ns_invoice_series ALTER COLUMN year SET (pg_attver=2370592648);
-ALTER TABLE ONLY public.ns_invoice_series ALTER COLUMN last SET (pg_attver=2370592648);
+ALTER TABLE ONLY public.ns_invoice_series ALTER COLUMN org_id SET (pg_attver=2590853896);
+ALTER TABLE ONLY public.ns_invoice_series ALTER COLUMN kind SET (pg_attver=2590853896);
+ALTER TABLE ONLY public.ns_invoice_series ALTER COLUMN year SET (pg_attver=2590853896);
+ALTER TABLE ONLY public.ns_invoice_series ALTER COLUMN last SET (pg_attver=2590853896);
 
 ALTER TABLE ONLY public.ns_invoice_series FORCE ROW LEVEL SECURITY;
 
@@ -4409,12 +4495,12 @@ CREATE TABLE public.ns_invoices (
     created_at timestamp with time zone DEFAULT now(),
     updated_at timestamp with time zone DEFAULT now()
 );
-ALTER TABLE ONLY public.ns_invoices ALTER COLUMN id SET (pg_attver=2370610256);
-ALTER TABLE ONLY public.ns_invoices ALTER COLUMN user_id SET (pg_attver=2370610256);
-ALTER TABLE ONLY public.ns_invoices ALTER COLUMN org_id SET (pg_attver=2370610256);
-ALTER TABLE ONLY public.ns_invoices ALTER COLUMN data SET (pg_attver=2370610256);
-ALTER TABLE ONLY public.ns_invoices ALTER COLUMN created_at SET (pg_attver=2370610256);
-ALTER TABLE ONLY public.ns_invoices ALTER COLUMN updated_at SET (pg_attver=2370610256);
+ALTER TABLE ONLY public.ns_invoices ALTER COLUMN id SET (pg_attver=2590871480);
+ALTER TABLE ONLY public.ns_invoices ALTER COLUMN user_id SET (pg_attver=2590871480);
+ALTER TABLE ONLY public.ns_invoices ALTER COLUMN org_id SET (pg_attver=2590871480);
+ALTER TABLE ONLY public.ns_invoices ALTER COLUMN data SET (pg_attver=2590871480);
+ALTER TABLE ONLY public.ns_invoices ALTER COLUMN created_at SET (pg_attver=2590871480);
+ALTER TABLE ONLY public.ns_invoices ALTER COLUMN updated_at SET (pg_attver=2590871480);
 
 
 --
@@ -4432,15 +4518,15 @@ CREATE TABLE public.ns_journal_entries (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL
 );
-ALTER TABLE ONLY public.ns_journal_entries ALTER COLUMN id SET (pg_attver=2370626712);
-ALTER TABLE ONLY public.ns_journal_entries ALTER COLUMN org_id SET (pg_attver=2370626712);
-ALTER TABLE ONLY public.ns_journal_entries ALTER COLUMN user_id SET (pg_attver=2370626712);
-ALTER TABLE ONLY public.ns_journal_entries ALTER COLUMN entry_date SET (pg_attver=2370626712);
-ALTER TABLE ONLY public.ns_journal_entries ALTER COLUMN note SET (pg_attver=2370626712);
-ALTER TABLE ONLY public.ns_journal_entries ALTER COLUMN source SET (pg_attver=2370626712);
-ALTER TABLE ONLY public.ns_journal_entries ALTER COLUMN ref SET (pg_attver=2370626712);
-ALTER TABLE ONLY public.ns_journal_entries ALTER COLUMN created_at SET (pg_attver=2370626712);
-ALTER TABLE ONLY public.ns_journal_entries ALTER COLUMN updated_at SET (pg_attver=2370626712);
+ALTER TABLE ONLY public.ns_journal_entries ALTER COLUMN id SET (pg_attver=2590887936);
+ALTER TABLE ONLY public.ns_journal_entries ALTER COLUMN org_id SET (pg_attver=2590887936);
+ALTER TABLE ONLY public.ns_journal_entries ALTER COLUMN user_id SET (pg_attver=2590887936);
+ALTER TABLE ONLY public.ns_journal_entries ALTER COLUMN entry_date SET (pg_attver=2590887936);
+ALTER TABLE ONLY public.ns_journal_entries ALTER COLUMN note SET (pg_attver=2590887936);
+ALTER TABLE ONLY public.ns_journal_entries ALTER COLUMN source SET (pg_attver=2590887936);
+ALTER TABLE ONLY public.ns_journal_entries ALTER COLUMN ref SET (pg_attver=2590887936);
+ALTER TABLE ONLY public.ns_journal_entries ALTER COLUMN created_at SET (pg_attver=2590887936);
+ALTER TABLE ONLY public.ns_journal_entries ALTER COLUMN updated_at SET (pg_attver=2590887936);
 
 ALTER TABLE ONLY public.ns_journal_entries FORCE ROW LEVEL SECURITY;
 
@@ -4458,13 +4544,13 @@ CREATE TABLE public.ns_journal_lines (
     debit numeric(14,2) DEFAULT 0 NOT NULL,
     credit numeric(14,2) DEFAULT 0 NOT NULL
 );
-ALTER TABLE ONLY public.ns_journal_lines ALTER COLUMN id SET (pg_attver=2370645136);
-ALTER TABLE ONLY public.ns_journal_lines ALTER COLUMN org_id SET (pg_attver=2370645136);
-ALTER TABLE ONLY public.ns_journal_lines ALTER COLUMN entry_id SET (pg_attver=2370645136);
-ALTER TABLE ONLY public.ns_journal_lines ALTER COLUMN "position" SET (pg_attver=2370645136);
-ALTER TABLE ONLY public.ns_journal_lines ALTER COLUMN code SET (pg_attver=2370645136);
-ALTER TABLE ONLY public.ns_journal_lines ALTER COLUMN debit SET (pg_attver=2370645136);
-ALTER TABLE ONLY public.ns_journal_lines ALTER COLUMN credit SET (pg_attver=2370645136);
+ALTER TABLE ONLY public.ns_journal_lines ALTER COLUMN id SET (pg_attver=2590906360);
+ALTER TABLE ONLY public.ns_journal_lines ALTER COLUMN org_id SET (pg_attver=2590906360);
+ALTER TABLE ONLY public.ns_journal_lines ALTER COLUMN entry_id SET (pg_attver=2590906360);
+ALTER TABLE ONLY public.ns_journal_lines ALTER COLUMN "position" SET (pg_attver=2590906360);
+ALTER TABLE ONLY public.ns_journal_lines ALTER COLUMN code SET (pg_attver=2590906360);
+ALTER TABLE ONLY public.ns_journal_lines ALTER COLUMN debit SET (pg_attver=2590906360);
+ALTER TABLE ONLY public.ns_journal_lines ALTER COLUMN credit SET (pg_attver=2590906360);
 
 ALTER TABLE ONLY public.ns_journal_lines FORCE ROW LEVEL SECURITY;
 
@@ -4481,12 +4567,12 @@ CREATE TABLE public.ns_journals (
     created_at timestamp with time zone DEFAULT now(),
     updated_at timestamp with time zone DEFAULT now()
 );
-ALTER TABLE ONLY public.ns_journals ALTER COLUMN id SET (pg_attver=2370664136);
-ALTER TABLE ONLY public.ns_journals ALTER COLUMN user_id SET (pg_attver=2370664136);
-ALTER TABLE ONLY public.ns_journals ALTER COLUMN org_id SET (pg_attver=2370664136);
-ALTER TABLE ONLY public.ns_journals ALTER COLUMN data SET (pg_attver=2370664136);
-ALTER TABLE ONLY public.ns_journals ALTER COLUMN created_at SET (pg_attver=2370664136);
-ALTER TABLE ONLY public.ns_journals ALTER COLUMN updated_at SET (pg_attver=2370664136);
+ALTER TABLE ONLY public.ns_journals ALTER COLUMN id SET (pg_attver=2590925384);
+ALTER TABLE ONLY public.ns_journals ALTER COLUMN user_id SET (pg_attver=2590925384);
+ALTER TABLE ONLY public.ns_journals ALTER COLUMN org_id SET (pg_attver=2590925384);
+ALTER TABLE ONLY public.ns_journals ALTER COLUMN data SET (pg_attver=2590925384);
+ALTER TABLE ONLY public.ns_journals ALTER COLUMN created_at SET (pg_attver=2590925384);
+ALTER TABLE ONLY public.ns_journals ALTER COLUMN updated_at SET (pg_attver=2590925384);
 
 
 --
@@ -4501,12 +4587,12 @@ CREATE TABLE public.ns_leads (
     created_at timestamp with time zone DEFAULT now(),
     updated_at timestamp with time zone DEFAULT now()
 );
-ALTER TABLE ONLY public.ns_leads ALTER COLUMN id SET (pg_attver=2370681312);
-ALTER TABLE ONLY public.ns_leads ALTER COLUMN user_id SET (pg_attver=2370681312);
-ALTER TABLE ONLY public.ns_leads ALTER COLUMN org_id SET (pg_attver=2370681312);
-ALTER TABLE ONLY public.ns_leads ALTER COLUMN data SET (pg_attver=2370681312);
-ALTER TABLE ONLY public.ns_leads ALTER COLUMN created_at SET (pg_attver=2370681312);
-ALTER TABLE ONLY public.ns_leads ALTER COLUMN updated_at SET (pg_attver=2370681312);
+ALTER TABLE ONLY public.ns_leads ALTER COLUMN id SET (pg_attver=2590942560);
+ALTER TABLE ONLY public.ns_leads ALTER COLUMN user_id SET (pg_attver=2590942560);
+ALTER TABLE ONLY public.ns_leads ALTER COLUMN org_id SET (pg_attver=2590942560);
+ALTER TABLE ONLY public.ns_leads ALTER COLUMN data SET (pg_attver=2590942560);
+ALTER TABLE ONLY public.ns_leads ALTER COLUMN created_at SET (pg_attver=2590942560);
+ALTER TABLE ONLY public.ns_leads ALTER COLUMN updated_at SET (pg_attver=2590942560);
 
 
 --
@@ -4521,12 +4607,12 @@ CREATE TABLE public.ns_leaves (
     created_at timestamp with time zone DEFAULT now(),
     updated_at timestamp with time zone DEFAULT now()
 );
-ALTER TABLE ONLY public.ns_leaves ALTER COLUMN id SET (pg_attver=2370698112);
-ALTER TABLE ONLY public.ns_leaves ALTER COLUMN user_id SET (pg_attver=2370698112);
-ALTER TABLE ONLY public.ns_leaves ALTER COLUMN org_id SET (pg_attver=2370698112);
-ALTER TABLE ONLY public.ns_leaves ALTER COLUMN data SET (pg_attver=2370698112);
-ALTER TABLE ONLY public.ns_leaves ALTER COLUMN created_at SET (pg_attver=2370698112);
-ALTER TABLE ONLY public.ns_leaves ALTER COLUMN updated_at SET (pg_attver=2370698112);
+ALTER TABLE ONLY public.ns_leaves ALTER COLUMN id SET (pg_attver=2590959360);
+ALTER TABLE ONLY public.ns_leaves ALTER COLUMN user_id SET (pg_attver=2590959360);
+ALTER TABLE ONLY public.ns_leaves ALTER COLUMN org_id SET (pg_attver=2590959360);
+ALTER TABLE ONLY public.ns_leaves ALTER COLUMN data SET (pg_attver=2590959360);
+ALTER TABLE ONLY public.ns_leaves ALTER COLUMN created_at SET (pg_attver=2590959360);
+ALTER TABLE ONLY public.ns_leaves ALTER COLUMN updated_at SET (pg_attver=2590959360);
 
 
 --
@@ -4546,17 +4632,17 @@ CREATE TABLE public.ns_led_accounts (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL
 );
-ALTER TABLE ONLY public.ns_led_accounts ALTER COLUMN id SET (pg_attver=2370714264);
-ALTER TABLE ONLY public.ns_led_accounts ALTER COLUMN org_id SET (pg_attver=2370714264);
-ALTER TABLE ONLY public.ns_led_accounts ALTER COLUMN user_id SET (pg_attver=2370714264);
-ALTER TABLE ONLY public.ns_led_accounts ALTER COLUMN code SET (pg_attver=2370714264);
-ALTER TABLE ONLY public.ns_led_accounts ALTER COLUMN name SET (pg_attver=2370714264);
-ALTER TABLE ONLY public.ns_led_accounts ALTER COLUMN acct_type SET (pg_attver=2370714264);
-ALTER TABLE ONLY public.ns_led_accounts ALTER COLUMN parent SET (pg_attver=2370714264);
-ALTER TABLE ONLY public.ns_led_accounts ALTER COLUMN is_group SET (pg_attver=2370714264);
-ALTER TABLE ONLY public.ns_led_accounts ALTER COLUMN opening SET (pg_attver=2370714264);
-ALTER TABLE ONLY public.ns_led_accounts ALTER COLUMN created_at SET (pg_attver=2370714264);
-ALTER TABLE ONLY public.ns_led_accounts ALTER COLUMN updated_at SET (pg_attver=2370714264);
+ALTER TABLE ONLY public.ns_led_accounts ALTER COLUMN id SET (pg_attver=2590975512);
+ALTER TABLE ONLY public.ns_led_accounts ALTER COLUMN org_id SET (pg_attver=2590975512);
+ALTER TABLE ONLY public.ns_led_accounts ALTER COLUMN user_id SET (pg_attver=2590975512);
+ALTER TABLE ONLY public.ns_led_accounts ALTER COLUMN code SET (pg_attver=2590975512);
+ALTER TABLE ONLY public.ns_led_accounts ALTER COLUMN name SET (pg_attver=2590975512);
+ALTER TABLE ONLY public.ns_led_accounts ALTER COLUMN acct_type SET (pg_attver=2590975512);
+ALTER TABLE ONLY public.ns_led_accounts ALTER COLUMN parent SET (pg_attver=2590975512);
+ALTER TABLE ONLY public.ns_led_accounts ALTER COLUMN is_group SET (pg_attver=2590975512);
+ALTER TABLE ONLY public.ns_led_accounts ALTER COLUMN opening SET (pg_attver=2590975512);
+ALTER TABLE ONLY public.ns_led_accounts ALTER COLUMN created_at SET (pg_attver=2590975512);
+ALTER TABLE ONLY public.ns_led_accounts ALTER COLUMN updated_at SET (pg_attver=2590975512);
 
 ALTER TABLE ONLY public.ns_led_accounts FORCE ROW LEVEL SECURITY;
 
@@ -4573,12 +4659,12 @@ CREATE TABLE public.ns_ledger (
     created_at timestamp with time zone DEFAULT now(),
     updated_at timestamp with time zone DEFAULT now()
 );
-ALTER TABLE ONLY public.ns_ledger ALTER COLUMN id SET (pg_attver=2370735032);
-ALTER TABLE ONLY public.ns_ledger ALTER COLUMN user_id SET (pg_attver=2370735032);
-ALTER TABLE ONLY public.ns_ledger ALTER COLUMN org_id SET (pg_attver=2370735032);
-ALTER TABLE ONLY public.ns_ledger ALTER COLUMN data SET (pg_attver=2370735032);
-ALTER TABLE ONLY public.ns_ledger ALTER COLUMN created_at SET (pg_attver=2370735032);
-ALTER TABLE ONLY public.ns_ledger ALTER COLUMN updated_at SET (pg_attver=2370735032);
+ALTER TABLE ONLY public.ns_ledger ALTER COLUMN id SET (pg_attver=2590996256);
+ALTER TABLE ONLY public.ns_ledger ALTER COLUMN user_id SET (pg_attver=2590996256);
+ALTER TABLE ONLY public.ns_ledger ALTER COLUMN org_id SET (pg_attver=2590996256);
+ALTER TABLE ONLY public.ns_ledger ALTER COLUMN data SET (pg_attver=2590996256);
+ALTER TABLE ONLY public.ns_ledger ALTER COLUMN created_at SET (pg_attver=2590996256);
+ALTER TABLE ONLY public.ns_ledger ALTER COLUMN updated_at SET (pg_attver=2590996256);
 
 
 --
@@ -4593,12 +4679,12 @@ CREATE TABLE public.ns_members (
     created_at timestamp with time zone DEFAULT now(),
     updated_at timestamp with time zone DEFAULT now()
 );
-ALTER TABLE ONLY public.ns_members ALTER COLUMN id SET (pg_attver=2370751376);
-ALTER TABLE ONLY public.ns_members ALTER COLUMN org_id SET (pg_attver=2370751376);
-ALTER TABLE ONLY public.ns_members ALTER COLUMN user_id SET (pg_attver=2370751376);
-ALTER TABLE ONLY public.ns_members ALTER COLUMN role SET (pg_attver=2370751376);
-ALTER TABLE ONLY public.ns_members ALTER COLUMN created_at SET (pg_attver=2370751376);
-ALTER TABLE ONLY public.ns_members ALTER COLUMN updated_at SET (pg_attver=2370751376);
+ALTER TABLE ONLY public.ns_members ALTER COLUMN id SET (pg_attver=2591012600);
+ALTER TABLE ONLY public.ns_members ALTER COLUMN org_id SET (pg_attver=2591012600);
+ALTER TABLE ONLY public.ns_members ALTER COLUMN user_id SET (pg_attver=2591012600);
+ALTER TABLE ONLY public.ns_members ALTER COLUMN role SET (pg_attver=2591012600);
+ALTER TABLE ONLY public.ns_members ALTER COLUMN created_at SET (pg_attver=2591012600);
+ALTER TABLE ONLY public.ns_members ALTER COLUMN updated_at SET (pg_attver=2591012600);
 
 
 --
@@ -4613,12 +4699,12 @@ CREATE TABLE public.ns_notifications (
     created_at timestamp with time zone DEFAULT now(),
     updated_at timestamp with time zone DEFAULT now()
 );
-ALTER TABLE ONLY public.ns_notifications ALTER COLUMN id SET (pg_attver=2370767408);
-ALTER TABLE ONLY public.ns_notifications ALTER COLUMN user_id SET (pg_attver=2370767408);
-ALTER TABLE ONLY public.ns_notifications ALTER COLUMN org_id SET (pg_attver=2370767408);
-ALTER TABLE ONLY public.ns_notifications ALTER COLUMN data SET (pg_attver=2370767408);
-ALTER TABLE ONLY public.ns_notifications ALTER COLUMN created_at SET (pg_attver=2370767408);
-ALTER TABLE ONLY public.ns_notifications ALTER COLUMN updated_at SET (pg_attver=2370767408);
+ALTER TABLE ONLY public.ns_notifications ALTER COLUMN id SET (pg_attver=2591028632);
+ALTER TABLE ONLY public.ns_notifications ALTER COLUMN user_id SET (pg_attver=2591028632);
+ALTER TABLE ONLY public.ns_notifications ALTER COLUMN org_id SET (pg_attver=2591028632);
+ALTER TABLE ONLY public.ns_notifications ALTER COLUMN data SET (pg_attver=2591028632);
+ALTER TABLE ONLY public.ns_notifications ALTER COLUMN created_at SET (pg_attver=2591028632);
+ALTER TABLE ONLY public.ns_notifications ALTER COLUMN updated_at SET (pg_attver=2591028632);
 
 
 --
@@ -4634,13 +4720,13 @@ CREATE TABLE public.ns_op_branches (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL
 );
-ALTER TABLE ONLY public.ns_op_branches ALTER COLUMN id SET (pg_attver=2370783432);
-ALTER TABLE ONLY public.ns_op_branches ALTER COLUMN org_id SET (pg_attver=2370783432);
-ALTER TABLE ONLY public.ns_op_branches ALTER COLUMN user_id SET (pg_attver=2370783432);
-ALTER TABLE ONLY public.ns_op_branches ALTER COLUMN name SET (pg_attver=2370783432);
-ALTER TABLE ONLY public.ns_op_branches ALTER COLUMN address SET (pg_attver=2370783432);
-ALTER TABLE ONLY public.ns_op_branches ALTER COLUMN created_at SET (pg_attver=2370783432);
-ALTER TABLE ONLY public.ns_op_branches ALTER COLUMN updated_at SET (pg_attver=2370783432);
+ALTER TABLE ONLY public.ns_op_branches ALTER COLUMN id SET (pg_attver=2591044656);
+ALTER TABLE ONLY public.ns_op_branches ALTER COLUMN org_id SET (pg_attver=2591044656);
+ALTER TABLE ONLY public.ns_op_branches ALTER COLUMN user_id SET (pg_attver=2591044656);
+ALTER TABLE ONLY public.ns_op_branches ALTER COLUMN name SET (pg_attver=2591044656);
+ALTER TABLE ONLY public.ns_op_branches ALTER COLUMN address SET (pg_attver=2591044656);
+ALTER TABLE ONLY public.ns_op_branches ALTER COLUMN created_at SET (pg_attver=2591044656);
+ALTER TABLE ONLY public.ns_op_branches ALTER COLUMN updated_at SET (pg_attver=2591044656);
 
 ALTER TABLE ONLY public.ns_op_branches FORCE ROW LEVEL SECURITY;
 
@@ -4664,19 +4750,19 @@ CREATE TABLE public.ns_op_shifts (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL
 );
-ALTER TABLE ONLY public.ns_op_shifts ALTER COLUMN id SET (pg_attver=2370800632);
-ALTER TABLE ONLY public.ns_op_shifts ALTER COLUMN org_id SET (pg_attver=2370800632);
-ALTER TABLE ONLY public.ns_op_shifts ALTER COLUMN user_id SET (pg_attver=2370800632);
-ALTER TABLE ONLY public.ns_op_shifts ALTER COLUMN opened_at SET (pg_attver=2370800632);
-ALTER TABLE ONLY public.ns_op_shifts ALTER COLUMN closed_at SET (pg_attver=2370800632);
-ALTER TABLE ONLY public.ns_op_shifts ALTER COLUMN opening_cash SET (pg_attver=2370800632);
-ALTER TABLE ONLY public.ns_op_shifts ALTER COLUMN counted_cash SET (pg_attver=2370800632);
-ALTER TABLE ONLY public.ns_op_shifts ALTER COLUMN expected_cash SET (pg_attver=2370800632);
-ALTER TABLE ONLY public.ns_op_shifts ALTER COLUMN cash_diff SET (pg_attver=2370800632);
-ALTER TABLE ONLY public.ns_op_shifts ALTER COLUMN sales_count SET (pg_attver=2370800632);
-ALTER TABLE ONLY public.ns_op_shifts ALTER COLUMN sales_total SET (pg_attver=2370800632);
-ALTER TABLE ONLY public.ns_op_shifts ALTER COLUMN created_at SET (pg_attver=2370800632);
-ALTER TABLE ONLY public.ns_op_shifts ALTER COLUMN updated_at SET (pg_attver=2370800632);
+ALTER TABLE ONLY public.ns_op_shifts ALTER COLUMN id SET (pg_attver=2591061856);
+ALTER TABLE ONLY public.ns_op_shifts ALTER COLUMN org_id SET (pg_attver=2591061856);
+ALTER TABLE ONLY public.ns_op_shifts ALTER COLUMN user_id SET (pg_attver=2591061856);
+ALTER TABLE ONLY public.ns_op_shifts ALTER COLUMN opened_at SET (pg_attver=2591061856);
+ALTER TABLE ONLY public.ns_op_shifts ALTER COLUMN closed_at SET (pg_attver=2591061856);
+ALTER TABLE ONLY public.ns_op_shifts ALTER COLUMN opening_cash SET (pg_attver=2591061856);
+ALTER TABLE ONLY public.ns_op_shifts ALTER COLUMN counted_cash SET (pg_attver=2591061856);
+ALTER TABLE ONLY public.ns_op_shifts ALTER COLUMN expected_cash SET (pg_attver=2591061856);
+ALTER TABLE ONLY public.ns_op_shifts ALTER COLUMN cash_diff SET (pg_attver=2591061856);
+ALTER TABLE ONLY public.ns_op_shifts ALTER COLUMN sales_count SET (pg_attver=2591061856);
+ALTER TABLE ONLY public.ns_op_shifts ALTER COLUMN sales_total SET (pg_attver=2591061856);
+ALTER TABLE ONLY public.ns_op_shifts ALTER COLUMN created_at SET (pg_attver=2591061856);
+ALTER TABLE ONLY public.ns_op_shifts ALTER COLUMN updated_at SET (pg_attver=2591061856);
 
 ALTER TABLE ONLY public.ns_op_shifts FORCE ROW LEVEL SECURITY;
 
@@ -4691,10 +4777,10 @@ CREATE TABLE public.ns_ops (
     user_id uuid,
     created_at timestamp with time zone DEFAULT now()
 );
-ALTER TABLE ONLY public.ns_ops ALTER COLUMN id SET (pg_attver=2370820872);
-ALTER TABLE ONLY public.ns_ops ALTER COLUMN org_id SET (pg_attver=2370820872);
-ALTER TABLE ONLY public.ns_ops ALTER COLUMN user_id SET (pg_attver=2370820872);
-ALTER TABLE ONLY public.ns_ops ALTER COLUMN created_at SET (pg_attver=2370820872);
+ALTER TABLE ONLY public.ns_ops ALTER COLUMN id SET (pg_attver=2591082120);
+ALTER TABLE ONLY public.ns_ops ALTER COLUMN org_id SET (pg_attver=2591082120);
+ALTER TABLE ONLY public.ns_ops ALTER COLUMN user_id SET (pg_attver=2591082120);
+ALTER TABLE ONLY public.ns_ops ALTER COLUMN created_at SET (pg_attver=2591082120);
 
 
 --
@@ -4708,11 +4794,11 @@ CREATE TABLE public.ns_orgs (
     created_at timestamp with time zone DEFAULT now(),
     updated_at timestamp with time zone DEFAULT now()
 );
-ALTER TABLE ONLY public.ns_orgs ALTER COLUMN id SET (pg_attver=2370834488);
-ALTER TABLE ONLY public.ns_orgs ALTER COLUMN name SET (pg_attver=2370834488);
-ALTER TABLE ONLY public.ns_orgs ALTER COLUMN owner_id SET (pg_attver=2370834488);
-ALTER TABLE ONLY public.ns_orgs ALTER COLUMN created_at SET (pg_attver=2370834488);
-ALTER TABLE ONLY public.ns_orgs ALTER COLUMN updated_at SET (pg_attver=2370834488);
+ALTER TABLE ONLY public.ns_orgs ALTER COLUMN id SET (pg_attver=2591095712);
+ALTER TABLE ONLY public.ns_orgs ALTER COLUMN name SET (pg_attver=2591095712);
+ALTER TABLE ONLY public.ns_orgs ALTER COLUMN owner_id SET (pg_attver=2591095712);
+ALTER TABLE ONLY public.ns_orgs ALTER COLUMN created_at SET (pg_attver=2591095712);
+ALTER TABLE ONLY public.ns_orgs ALTER COLUMN updated_at SET (pg_attver=2591095712);
 
 
 --
@@ -4727,12 +4813,12 @@ CREATE TABLE public.ns_partners (
     created_at timestamp with time zone DEFAULT now(),
     updated_at timestamp with time zone DEFAULT now()
 );
-ALTER TABLE ONLY public.ns_partners ALTER COLUMN id SET (pg_attver=2370849048);
-ALTER TABLE ONLY public.ns_partners ALTER COLUMN user_id SET (pg_attver=2370849048);
-ALTER TABLE ONLY public.ns_partners ALTER COLUMN org_id SET (pg_attver=2370849048);
-ALTER TABLE ONLY public.ns_partners ALTER COLUMN data SET (pg_attver=2370849048);
-ALTER TABLE ONLY public.ns_partners ALTER COLUMN created_at SET (pg_attver=2370849048);
-ALTER TABLE ONLY public.ns_partners ALTER COLUMN updated_at SET (pg_attver=2370849048);
+ALTER TABLE ONLY public.ns_partners ALTER COLUMN id SET (pg_attver=2591110272);
+ALTER TABLE ONLY public.ns_partners ALTER COLUMN user_id SET (pg_attver=2591110272);
+ALTER TABLE ONLY public.ns_partners ALTER COLUMN org_id SET (pg_attver=2591110272);
+ALTER TABLE ONLY public.ns_partners ALTER COLUMN data SET (pg_attver=2591110272);
+ALTER TABLE ONLY public.ns_partners ALTER COLUMN created_at SET (pg_attver=2591110272);
+ALTER TABLE ONLY public.ns_partners ALTER COLUMN updated_at SET (pg_attver=2591110272);
 
 
 --
@@ -4758,19 +4844,19 @@ CREATE TABLE public.ns_payments (
     CONSTRAINT ns_payments_reconciled_pair CHECK (((reconciled_at IS NULL) = (reconciled_ref IS NULL))),
     CONSTRAINT ns_payments_reference_required CHECK (((method = 'cash'::text) OR ((reference IS NOT NULL) AND (length(btrim(reference)) > 0))))
 );
-ALTER TABLE ONLY public.ns_payments ALTER COLUMN id SET (pg_attver=2370867248);
-ALTER TABLE ONLY public.ns_payments ALTER COLUMN org_id SET (pg_attver=2370867248);
-ALTER TABLE ONLY public.ns_payments ALTER COLUMN invoice_id SET (pg_attver=2370867248);
-ALTER TABLE ONLY public.ns_payments ALTER COLUMN partner_id SET (pg_attver=2370867248);
-ALTER TABLE ONLY public.ns_payments ALTER COLUMN paid_on SET (pg_attver=2370867248);
-ALTER TABLE ONLY public.ns_payments ALTER COLUMN amount SET (pg_attver=2370867248);
-ALTER TABLE ONLY public.ns_payments ALTER COLUMN method SET (pg_attver=2370867248);
-ALTER TABLE ONLY public.ns_payments ALTER COLUMN reference SET (pg_attver=2370867248);
-ALTER TABLE ONLY public.ns_payments ALTER COLUMN note SET (pg_attver=2370867248);
-ALTER TABLE ONLY public.ns_payments ALTER COLUMN taken_by SET (pg_attver=2370867248);
-ALTER TABLE ONLY public.ns_payments ALTER COLUMN created_at SET (pg_attver=2370867248);
-ALTER TABLE ONLY public.ns_payments ALTER COLUMN reconciled_at SET (pg_attver=2370867248);
-ALTER TABLE ONLY public.ns_payments ALTER COLUMN reconciled_ref SET (pg_attver=2370867248);
+ALTER TABLE ONLY public.ns_payments ALTER COLUMN id SET (pg_attver=2591127400);
+ALTER TABLE ONLY public.ns_payments ALTER COLUMN org_id SET (pg_attver=2591127400);
+ALTER TABLE ONLY public.ns_payments ALTER COLUMN invoice_id SET (pg_attver=2591127400);
+ALTER TABLE ONLY public.ns_payments ALTER COLUMN partner_id SET (pg_attver=2591127400);
+ALTER TABLE ONLY public.ns_payments ALTER COLUMN paid_on SET (pg_attver=2591127400);
+ALTER TABLE ONLY public.ns_payments ALTER COLUMN amount SET (pg_attver=2591127400);
+ALTER TABLE ONLY public.ns_payments ALTER COLUMN method SET (pg_attver=2591127400);
+ALTER TABLE ONLY public.ns_payments ALTER COLUMN reference SET (pg_attver=2591127400);
+ALTER TABLE ONLY public.ns_payments ALTER COLUMN note SET (pg_attver=2591127400);
+ALTER TABLE ONLY public.ns_payments ALTER COLUMN taken_by SET (pg_attver=2591127400);
+ALTER TABLE ONLY public.ns_payments ALTER COLUMN created_at SET (pg_attver=2591127400);
+ALTER TABLE ONLY public.ns_payments ALTER COLUMN reconciled_at SET (pg_attver=2591127400);
+ALTER TABLE ONLY public.ns_payments ALTER COLUMN reconciled_ref SET (pg_attver=2591127400);
 
 
 --
@@ -4785,12 +4871,12 @@ CREATE TABLE public.ns_payroll_runs (
     created_at timestamp with time zone DEFAULT now(),
     updated_at timestamp with time zone DEFAULT now()
 );
-ALTER TABLE ONLY public.ns_payroll_runs ALTER COLUMN id SET (pg_attver=2370894448);
-ALTER TABLE ONLY public.ns_payroll_runs ALTER COLUMN user_id SET (pg_attver=2370894448);
-ALTER TABLE ONLY public.ns_payroll_runs ALTER COLUMN org_id SET (pg_attver=2370894448);
-ALTER TABLE ONLY public.ns_payroll_runs ALTER COLUMN data SET (pg_attver=2370894448);
-ALTER TABLE ONLY public.ns_payroll_runs ALTER COLUMN created_at SET (pg_attver=2370894448);
-ALTER TABLE ONLY public.ns_payroll_runs ALTER COLUMN updated_at SET (pg_attver=2370894448);
+ALTER TABLE ONLY public.ns_payroll_runs ALTER COLUMN id SET (pg_attver=2591154624);
+ALTER TABLE ONLY public.ns_payroll_runs ALTER COLUMN user_id SET (pg_attver=2591154624);
+ALTER TABLE ONLY public.ns_payroll_runs ALTER COLUMN org_id SET (pg_attver=2591154624);
+ALTER TABLE ONLY public.ns_payroll_runs ALTER COLUMN data SET (pg_attver=2591154624);
+ALTER TABLE ONLY public.ns_payroll_runs ALTER COLUMN created_at SET (pg_attver=2591154624);
+ALTER TABLE ONLY public.ns_payroll_runs ALTER COLUMN updated_at SET (pg_attver=2591154624);
 
 
 --
@@ -4806,13 +4892,13 @@ CREATE TABLE public.ns_platform_settings (
     value text,
     label text
 );
-ALTER TABLE ONLY public.ns_platform_settings ALTER COLUMN id SET (pg_attver=2370911752);
-ALTER TABLE ONLY public.ns_platform_settings ALTER COLUMN created_date SET (pg_attver=2370911752);
-ALTER TABLE ONLY public.ns_platform_settings ALTER COLUMN updated_date SET (pg_attver=2370911752);
-ALTER TABLE ONLY public.ns_platform_settings ALTER COLUMN created_by_user_id SET (pg_attver=2370911752);
-ALTER TABLE ONLY public.ns_platform_settings ALTER COLUMN key SET (pg_attver=2370911752);
-ALTER TABLE ONLY public.ns_platform_settings ALTER COLUMN value SET (pg_attver=2370911752);
-ALTER TABLE ONLY public.ns_platform_settings ALTER COLUMN label SET (pg_attver=2370911752);
+ALTER TABLE ONLY public.ns_platform_settings ALTER COLUMN id SET (pg_attver=2591171928);
+ALTER TABLE ONLY public.ns_platform_settings ALTER COLUMN created_date SET (pg_attver=2591171928);
+ALTER TABLE ONLY public.ns_platform_settings ALTER COLUMN updated_date SET (pg_attver=2591171928);
+ALTER TABLE ONLY public.ns_platform_settings ALTER COLUMN created_by_user_id SET (pg_attver=2591171928);
+ALTER TABLE ONLY public.ns_platform_settings ALTER COLUMN key SET (pg_attver=2591171928);
+ALTER TABLE ONLY public.ns_platform_settings ALTER COLUMN value SET (pg_attver=2591171928);
+ALTER TABLE ONLY public.ns_platform_settings ALTER COLUMN label SET (pg_attver=2591171928);
 
 ALTER TABLE ONLY public.ns_platform_settings FORCE ROW LEVEL SECURITY;
 
@@ -4829,12 +4915,12 @@ CREATE TABLE public.ns_product_stock (
     qty numeric(14,3) DEFAULT 0 NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL
 );
-ALTER TABLE ONLY public.ns_product_stock ALTER COLUMN id SET (pg_attver=2370928728);
-ALTER TABLE ONLY public.ns_product_stock ALTER COLUMN org_id SET (pg_attver=2370928728);
-ALTER TABLE ONLY public.ns_product_stock ALTER COLUMN product_id SET (pg_attver=2370928728);
-ALTER TABLE ONLY public.ns_product_stock ALTER COLUMN branch_id SET (pg_attver=2370928728);
-ALTER TABLE ONLY public.ns_product_stock ALTER COLUMN qty SET (pg_attver=2370928728);
-ALTER TABLE ONLY public.ns_product_stock ALTER COLUMN updated_at SET (pg_attver=2370928728);
+ALTER TABLE ONLY public.ns_product_stock ALTER COLUMN id SET (pg_attver=2591188880);
+ALTER TABLE ONLY public.ns_product_stock ALTER COLUMN org_id SET (pg_attver=2591188880);
+ALTER TABLE ONLY public.ns_product_stock ALTER COLUMN product_id SET (pg_attver=2591188880);
+ALTER TABLE ONLY public.ns_product_stock ALTER COLUMN branch_id SET (pg_attver=2591188880);
+ALTER TABLE ONLY public.ns_product_stock ALTER COLUMN qty SET (pg_attver=2591188880);
+ALTER TABLE ONLY public.ns_product_stock ALTER COLUMN updated_at SET (pg_attver=2591188880);
 
 ALTER TABLE ONLY public.ns_product_stock FORCE ROW LEVEL SECURITY;
 
@@ -4851,12 +4937,12 @@ CREATE TABLE public.ns_products (
     created_at timestamp with time zone DEFAULT now(),
     updated_at timestamp with time zone DEFAULT now()
 );
-ALTER TABLE ONLY public.ns_products ALTER COLUMN id SET (pg_attver=2370946160);
-ALTER TABLE ONLY public.ns_products ALTER COLUMN user_id SET (pg_attver=2370946160);
-ALTER TABLE ONLY public.ns_products ALTER COLUMN org_id SET (pg_attver=2370946160);
-ALTER TABLE ONLY public.ns_products ALTER COLUMN data SET (pg_attver=2370946160);
-ALTER TABLE ONLY public.ns_products ALTER COLUMN created_at SET (pg_attver=2370946160);
-ALTER TABLE ONLY public.ns_products ALTER COLUMN updated_at SET (pg_attver=2370946160);
+ALTER TABLE ONLY public.ns_products ALTER COLUMN id SET (pg_attver=2591206368);
+ALTER TABLE ONLY public.ns_products ALTER COLUMN user_id SET (pg_attver=2591206368);
+ALTER TABLE ONLY public.ns_products ALTER COLUMN org_id SET (pg_attver=2591206368);
+ALTER TABLE ONLY public.ns_products ALTER COLUMN data SET (pg_attver=2591206368);
+ALTER TABLE ONLY public.ns_products ALTER COLUMN created_at SET (pg_attver=2591206368);
+ALTER TABLE ONLY public.ns_products ALTER COLUMN updated_at SET (pg_attver=2591206368);
 
 
 --
@@ -4877,18 +4963,18 @@ CREATE TABLE public.ns_project_activitys (
     actor_name text,
     meta text
 );
-ALTER TABLE ONLY public.ns_project_activitys ALTER COLUMN id SET (pg_attver=2370962600);
-ALTER TABLE ONLY public.ns_project_activitys ALTER COLUMN created_date SET (pg_attver=2370962600);
-ALTER TABLE ONLY public.ns_project_activitys ALTER COLUMN updated_date SET (pg_attver=2370962600);
-ALTER TABLE ONLY public.ns_project_activitys ALTER COLUMN created_by_user_id SET (pg_attver=2370962600);
-ALTER TABLE ONLY public.ns_project_activitys ALTER COLUMN org_id SET (pg_attver=2370962600);
-ALTER TABLE ONLY public.ns_project_activitys ALTER COLUMN project_id SET (pg_attver=2370962600);
-ALTER TABLE ONLY public.ns_project_activitys ALTER COLUMN owner_user_id SET (pg_attver=2370962600);
-ALTER TABLE ONLY public.ns_project_activitys ALTER COLUMN type SET (pg_attver=2370962600);
-ALTER TABLE ONLY public.ns_project_activitys ALTER COLUMN message SET (pg_attver=2370962600);
-ALTER TABLE ONLY public.ns_project_activitys ALTER COLUMN actor SET (pg_attver=2370962600);
-ALTER TABLE ONLY public.ns_project_activitys ALTER COLUMN actor_name SET (pg_attver=2370962600);
-ALTER TABLE ONLY public.ns_project_activitys ALTER COLUMN meta SET (pg_attver=2370962600);
+ALTER TABLE ONLY public.ns_project_activitys ALTER COLUMN id SET (pg_attver=2591222808);
+ALTER TABLE ONLY public.ns_project_activitys ALTER COLUMN created_date SET (pg_attver=2591222808);
+ALTER TABLE ONLY public.ns_project_activitys ALTER COLUMN updated_date SET (pg_attver=2591222808);
+ALTER TABLE ONLY public.ns_project_activitys ALTER COLUMN created_by_user_id SET (pg_attver=2591222808);
+ALTER TABLE ONLY public.ns_project_activitys ALTER COLUMN org_id SET (pg_attver=2591222808);
+ALTER TABLE ONLY public.ns_project_activitys ALTER COLUMN project_id SET (pg_attver=2591222808);
+ALTER TABLE ONLY public.ns_project_activitys ALTER COLUMN owner_user_id SET (pg_attver=2591222808);
+ALTER TABLE ONLY public.ns_project_activitys ALTER COLUMN type SET (pg_attver=2591222808);
+ALTER TABLE ONLY public.ns_project_activitys ALTER COLUMN message SET (pg_attver=2591222808);
+ALTER TABLE ONLY public.ns_project_activitys ALTER COLUMN actor SET (pg_attver=2591222808);
+ALTER TABLE ONLY public.ns_project_activitys ALTER COLUMN actor_name SET (pg_attver=2591222808);
+ALTER TABLE ONLY public.ns_project_activitys ALTER COLUMN meta SET (pg_attver=2591222808);
 
 ALTER TABLE ONLY public.ns_project_activitys FORCE ROW LEVEL SECURITY;
 
@@ -4931,34 +5017,34 @@ CREATE TABLE public.ns_projects (
     CONSTRAINT ns_projects_stage_enum CHECK (((stage IS NULL) OR (stage = ANY (ARRAY['idea'::text, 'research'::text, 'prototype'::text, 'operating'::text])))),
     CONSTRAINT ns_projects_status_enum CHECK (((status IS NULL) OR (status = ANY (ARRAY['draft'::text, 'submitted'::text, 'analyzing'::text, 'needs_input'::text, 'completed'::text, 'archived'::text]))))
 );
-ALTER TABLE ONLY public.ns_projects ALTER COLUMN id SET (pg_attver=2370981816);
-ALTER TABLE ONLY public.ns_projects ALTER COLUMN created_date SET (pg_attver=2370981816);
-ALTER TABLE ONLY public.ns_projects ALTER COLUMN updated_date SET (pg_attver=2370981816);
-ALTER TABLE ONLY public.ns_projects ALTER COLUMN created_by_user_id SET (pg_attver=2370981816);
-ALTER TABLE ONLY public.ns_projects ALTER COLUMN org_id SET (pg_attver=2370981816);
-ALTER TABLE ONLY public.ns_projects ALTER COLUMN name SET (pg_attver=2370981816);
-ALTER TABLE ONLY public.ns_projects ALTER COLUMN code SET (pg_attver=2370981816);
-ALTER TABLE ONLY public.ns_projects ALTER COLUMN idea SET (pg_attver=2370981816);
-ALTER TABLE ONLY public.ns_projects ALTER COLUMN industry SET (pg_attver=2370981816);
-ALTER TABLE ONLY public.ns_projects ALTER COLUMN audience SET (pg_attver=2370981816);
-ALTER TABLE ONLY public.ns_projects ALTER COLUMN market SET (pg_attver=2370981816);
-ALTER TABLE ONLY public.ns_projects ALTER COLUMN objectives SET (pg_attver=2370981816);
-ALTER TABLE ONLY public.ns_projects ALTER COLUMN stage SET (pg_attver=2370981816);
-ALTER TABLE ONLY public.ns_projects ALTER COLUMN organization_type SET (pg_attver=2370981816);
-ALTER TABLE ONLY public.ns_projects ALTER COLUMN budget SET (pg_attver=2370981816);
-ALTER TABLE ONLY public.ns_projects ALTER COLUMN currency SET (pg_attver=2370981816);
-ALTER TABLE ONLY public.ns_projects ALTER COLUMN website SET (pg_attver=2370981816);
-ALTER TABLE ONLY public.ns_projects ALTER COLUMN brand_status SET (pg_attver=2370981816);
-ALTER TABLE ONLY public.ns_projects ALTER COLUMN social_links SET (pg_attver=2370981816);
-ALTER TABLE ONLY public.ns_projects ALTER COLUMN services_requested SET (pg_attver=2370981816);
-ALTER TABLE ONLY public.ns_projects ALTER COLUMN notes SET (pg_attver=2370981816);
-ALTER TABLE ONLY public.ns_projects ALTER COLUMN attachments SET (pg_attver=2370981816);
-ALTER TABLE ONLY public.ns_projects ALTER COLUMN status SET (pg_attver=2370981816);
-ALTER TABLE ONLY public.ns_projects ALTER COLUMN language SET (pg_attver=2370981816);
-ALTER TABLE ONLY public.ns_projects ALTER COLUMN progress SET (pg_attver=2370981816);
-ALTER TABLE ONLY public.ns_projects ALTER COLUMN submitted_date SET (pg_attver=2370981816);
-ALTER TABLE ONLY public.ns_projects ALTER COLUMN analysis_started_date SET (pg_attver=2370981816);
-ALTER TABLE ONLY public.ns_projects ALTER COLUMN completed_date SET (pg_attver=2370981816);
+ALTER TABLE ONLY public.ns_projects ALTER COLUMN id SET (pg_attver=2591242024);
+ALTER TABLE ONLY public.ns_projects ALTER COLUMN created_date SET (pg_attver=2591242024);
+ALTER TABLE ONLY public.ns_projects ALTER COLUMN updated_date SET (pg_attver=2591242024);
+ALTER TABLE ONLY public.ns_projects ALTER COLUMN created_by_user_id SET (pg_attver=2591242024);
+ALTER TABLE ONLY public.ns_projects ALTER COLUMN org_id SET (pg_attver=2591242024);
+ALTER TABLE ONLY public.ns_projects ALTER COLUMN name SET (pg_attver=2591242024);
+ALTER TABLE ONLY public.ns_projects ALTER COLUMN code SET (pg_attver=2591242024);
+ALTER TABLE ONLY public.ns_projects ALTER COLUMN idea SET (pg_attver=2591242024);
+ALTER TABLE ONLY public.ns_projects ALTER COLUMN industry SET (pg_attver=2591242024);
+ALTER TABLE ONLY public.ns_projects ALTER COLUMN audience SET (pg_attver=2591242024);
+ALTER TABLE ONLY public.ns_projects ALTER COLUMN market SET (pg_attver=2591242024);
+ALTER TABLE ONLY public.ns_projects ALTER COLUMN objectives SET (pg_attver=2591242024);
+ALTER TABLE ONLY public.ns_projects ALTER COLUMN stage SET (pg_attver=2591242024);
+ALTER TABLE ONLY public.ns_projects ALTER COLUMN organization_type SET (pg_attver=2591242024);
+ALTER TABLE ONLY public.ns_projects ALTER COLUMN budget SET (pg_attver=2591242024);
+ALTER TABLE ONLY public.ns_projects ALTER COLUMN currency SET (pg_attver=2591242024);
+ALTER TABLE ONLY public.ns_projects ALTER COLUMN website SET (pg_attver=2591242024);
+ALTER TABLE ONLY public.ns_projects ALTER COLUMN brand_status SET (pg_attver=2591242024);
+ALTER TABLE ONLY public.ns_projects ALTER COLUMN social_links SET (pg_attver=2591242024);
+ALTER TABLE ONLY public.ns_projects ALTER COLUMN services_requested SET (pg_attver=2591242024);
+ALTER TABLE ONLY public.ns_projects ALTER COLUMN notes SET (pg_attver=2591242024);
+ALTER TABLE ONLY public.ns_projects ALTER COLUMN attachments SET (pg_attver=2591242024);
+ALTER TABLE ONLY public.ns_projects ALTER COLUMN status SET (pg_attver=2591242024);
+ALTER TABLE ONLY public.ns_projects ALTER COLUMN language SET (pg_attver=2591242024);
+ALTER TABLE ONLY public.ns_projects ALTER COLUMN progress SET (pg_attver=2591242024);
+ALTER TABLE ONLY public.ns_projects ALTER COLUMN submitted_date SET (pg_attver=2591242024);
+ALTER TABLE ONLY public.ns_projects ALTER COLUMN analysis_started_date SET (pg_attver=2591242024);
+ALTER TABLE ONLY public.ns_projects ALTER COLUMN completed_date SET (pg_attver=2591242024);
 
 ALTER TABLE ONLY public.ns_projects FORCE ROW LEVEL SECURITY;
 
@@ -4982,19 +5068,19 @@ CREATE TABLE public.ns_purchase_order_docs (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL
 );
-ALTER TABLE ONLY public.ns_purchase_order_docs ALTER COLUMN id SET (pg_attver=2371026608);
-ALTER TABLE ONLY public.ns_purchase_order_docs ALTER COLUMN org_id SET (pg_attver=2371026608);
-ALTER TABLE ONLY public.ns_purchase_order_docs ALTER COLUMN user_id SET (pg_attver=2371026608);
-ALTER TABLE ONLY public.ns_purchase_order_docs ALTER COLUMN order_no SET (pg_attver=2371026608);
-ALTER TABLE ONLY public.ns_purchase_order_docs ALTER COLUMN supplier_id SET (pg_attver=2371026608);
-ALTER TABLE ONLY public.ns_purchase_order_docs ALTER COLUMN status SET (pg_attver=2371026608);
-ALTER TABLE ONLY public.ns_purchase_order_docs ALTER COLUMN ordered_on SET (pg_attver=2371026608);
-ALTER TABLE ONLY public.ns_purchase_order_docs ALTER COLUMN expected_on SET (pg_attver=2371026608);
-ALTER TABLE ONLY public.ns_purchase_order_docs ALTER COLUMN total SET (pg_attver=2371026608);
-ALTER TABLE ONLY public.ns_purchase_order_docs ALTER COLUMN notes SET (pg_attver=2371026608);
-ALTER TABLE ONLY public.ns_purchase_order_docs ALTER COLUMN approved_by SET (pg_attver=2371026608);
-ALTER TABLE ONLY public.ns_purchase_order_docs ALTER COLUMN created_at SET (pg_attver=2371026608);
-ALTER TABLE ONLY public.ns_purchase_order_docs ALTER COLUMN updated_at SET (pg_attver=2371026608);
+ALTER TABLE ONLY public.ns_purchase_order_docs ALTER COLUMN id SET (pg_attver=2591286840);
+ALTER TABLE ONLY public.ns_purchase_order_docs ALTER COLUMN org_id SET (pg_attver=2591286840);
+ALTER TABLE ONLY public.ns_purchase_order_docs ALTER COLUMN user_id SET (pg_attver=2591286840);
+ALTER TABLE ONLY public.ns_purchase_order_docs ALTER COLUMN order_no SET (pg_attver=2591286840);
+ALTER TABLE ONLY public.ns_purchase_order_docs ALTER COLUMN supplier_id SET (pg_attver=2591286840);
+ALTER TABLE ONLY public.ns_purchase_order_docs ALTER COLUMN status SET (pg_attver=2591286840);
+ALTER TABLE ONLY public.ns_purchase_order_docs ALTER COLUMN ordered_on SET (pg_attver=2591286840);
+ALTER TABLE ONLY public.ns_purchase_order_docs ALTER COLUMN expected_on SET (pg_attver=2591286840);
+ALTER TABLE ONLY public.ns_purchase_order_docs ALTER COLUMN total SET (pg_attver=2591286840);
+ALTER TABLE ONLY public.ns_purchase_order_docs ALTER COLUMN notes SET (pg_attver=2591286840);
+ALTER TABLE ONLY public.ns_purchase_order_docs ALTER COLUMN approved_by SET (pg_attver=2591286840);
+ALTER TABLE ONLY public.ns_purchase_order_docs ALTER COLUMN created_at SET (pg_attver=2591286840);
+ALTER TABLE ONLY public.ns_purchase_order_docs ALTER COLUMN updated_at SET (pg_attver=2591286840);
 
 ALTER TABLE ONLY public.ns_purchase_order_docs FORCE ROW LEVEL SECURITY;
 
@@ -5019,19 +5105,19 @@ CREATE TABLE public.ns_purchase_order_lines (
     received_qty numeric(14,3) DEFAULT 0 NOT NULL,
     CONSTRAINT ns_purchase_order_lines_received_bounds CHECK (((received_qty >= (0)::numeric) AND (received_qty <= qty)))
 );
-ALTER TABLE ONLY public.ns_purchase_order_lines ALTER COLUMN id SET (pg_attver=2371048176);
-ALTER TABLE ONLY public.ns_purchase_order_lines ALTER COLUMN org_id SET (pg_attver=2371048176);
-ALTER TABLE ONLY public.ns_purchase_order_lines ALTER COLUMN order_id SET (pg_attver=2371048176);
-ALTER TABLE ONLY public.ns_purchase_order_lines ALTER COLUMN "position" SET (pg_attver=2371048176);
-ALTER TABLE ONLY public.ns_purchase_order_lines ALTER COLUMN product_id SET (pg_attver=2371048176);
-ALTER TABLE ONLY public.ns_purchase_order_lines ALTER COLUMN name SET (pg_attver=2371048176);
-ALTER TABLE ONLY public.ns_purchase_order_lines ALTER COLUMN qty SET (pg_attver=2371048176);
-ALTER TABLE ONLY public.ns_purchase_order_lines ALTER COLUMN cost SET (pg_attver=2371048176);
-ALTER TABLE ONLY public.ns_purchase_order_lines ALTER COLUMN unit SET (pg_attver=2371048176);
-ALTER TABLE ONLY public.ns_purchase_order_lines ALTER COLUMN factor SET (pg_attver=2371048176);
-ALTER TABLE ONLY public.ns_purchase_order_lines ALTER COLUMN base_qty SET (pg_attver=2371048176);
-ALTER TABLE ONLY public.ns_purchase_order_lines ALTER COLUMN line_total SET (pg_attver=2371048176);
-ALTER TABLE ONLY public.ns_purchase_order_lines ALTER COLUMN received_qty SET (pg_attver=2371048176);
+ALTER TABLE ONLY public.ns_purchase_order_lines ALTER COLUMN id SET (pg_attver=2591308384);
+ALTER TABLE ONLY public.ns_purchase_order_lines ALTER COLUMN org_id SET (pg_attver=2591308384);
+ALTER TABLE ONLY public.ns_purchase_order_lines ALTER COLUMN order_id SET (pg_attver=2591308384);
+ALTER TABLE ONLY public.ns_purchase_order_lines ALTER COLUMN "position" SET (pg_attver=2591308384);
+ALTER TABLE ONLY public.ns_purchase_order_lines ALTER COLUMN product_id SET (pg_attver=2591308384);
+ALTER TABLE ONLY public.ns_purchase_order_lines ALTER COLUMN name SET (pg_attver=2591308384);
+ALTER TABLE ONLY public.ns_purchase_order_lines ALTER COLUMN qty SET (pg_attver=2591308384);
+ALTER TABLE ONLY public.ns_purchase_order_lines ALTER COLUMN cost SET (pg_attver=2591308384);
+ALTER TABLE ONLY public.ns_purchase_order_lines ALTER COLUMN unit SET (pg_attver=2591308384);
+ALTER TABLE ONLY public.ns_purchase_order_lines ALTER COLUMN factor SET (pg_attver=2591308384);
+ALTER TABLE ONLY public.ns_purchase_order_lines ALTER COLUMN base_qty SET (pg_attver=2591308384);
+ALTER TABLE ONLY public.ns_purchase_order_lines ALTER COLUMN line_total SET (pg_attver=2591308384);
+ALTER TABLE ONLY public.ns_purchase_order_lines ALTER COLUMN received_qty SET (pg_attver=2591308384);
 
 ALTER TABLE ONLY public.ns_purchase_order_lines FORCE ROW LEVEL SECURITY;
 
@@ -5048,12 +5134,12 @@ CREATE TABLE public.ns_purchase_orders (
     created_at timestamp with time zone DEFAULT now(),
     updated_at timestamp with time zone DEFAULT now()
 );
-ALTER TABLE ONLY public.ns_purchase_orders ALTER COLUMN id SET (pg_attver=2371076984);
-ALTER TABLE ONLY public.ns_purchase_orders ALTER COLUMN user_id SET (pg_attver=2371076984);
-ALTER TABLE ONLY public.ns_purchase_orders ALTER COLUMN org_id SET (pg_attver=2371076984);
-ALTER TABLE ONLY public.ns_purchase_orders ALTER COLUMN data SET (pg_attver=2371076984);
-ALTER TABLE ONLY public.ns_purchase_orders ALTER COLUMN created_at SET (pg_attver=2371076984);
-ALTER TABLE ONLY public.ns_purchase_orders ALTER COLUMN updated_at SET (pg_attver=2371076984);
+ALTER TABLE ONLY public.ns_purchase_orders ALTER COLUMN id SET (pg_attver=2591337192);
+ALTER TABLE ONLY public.ns_purchase_orders ALTER COLUMN user_id SET (pg_attver=2591337192);
+ALTER TABLE ONLY public.ns_purchase_orders ALTER COLUMN org_id SET (pg_attver=2591337192);
+ALTER TABLE ONLY public.ns_purchase_orders ALTER COLUMN data SET (pg_attver=2591337192);
+ALTER TABLE ONLY public.ns_purchase_orders ALTER COLUMN created_at SET (pg_attver=2591337192);
+ALTER TABLE ONLY public.ns_purchase_orders ALTER COLUMN updated_at SET (pg_attver=2591337192);
 
 
 --
@@ -5068,11 +5154,11 @@ CREATE TABLE public.ns_purchase_receipt_lines (
     qty numeric(14,3) NOT NULL,
     CONSTRAINT ns_purchase_receipt_lines_qty_positive CHECK ((qty > (0)::numeric))
 );
-ALTER TABLE ONLY public.ns_purchase_receipt_lines ALTER COLUMN id SET (pg_attver=2371093032);
-ALTER TABLE ONLY public.ns_purchase_receipt_lines ALTER COLUMN org_id SET (pg_attver=2371093032);
-ALTER TABLE ONLY public.ns_purchase_receipt_lines ALTER COLUMN receipt_id SET (pg_attver=2371093032);
-ALTER TABLE ONLY public.ns_purchase_receipt_lines ALTER COLUMN order_line_id SET (pg_attver=2371093032);
-ALTER TABLE ONLY public.ns_purchase_receipt_lines ALTER COLUMN qty SET (pg_attver=2371093032);
+ALTER TABLE ONLY public.ns_purchase_receipt_lines ALTER COLUMN id SET (pg_attver=2591357192);
+ALTER TABLE ONLY public.ns_purchase_receipt_lines ALTER COLUMN org_id SET (pg_attver=2591357192);
+ALTER TABLE ONLY public.ns_purchase_receipt_lines ALTER COLUMN receipt_id SET (pg_attver=2591357192);
+ALTER TABLE ONLY public.ns_purchase_receipt_lines ALTER COLUMN order_line_id SET (pg_attver=2591357192);
+ALTER TABLE ONLY public.ns_purchase_receipt_lines ALTER COLUMN qty SET (pg_attver=2591357192);
 
 
 --
@@ -5089,14 +5175,14 @@ CREATE TABLE public.ns_purchase_receipts (
     note text,
     created_at timestamp with time zone DEFAULT now() NOT NULL
 );
-ALTER TABLE ONLY public.ns_purchase_receipts ALTER COLUMN id SET (pg_attver=2371112344);
-ALTER TABLE ONLY public.ns_purchase_receipts ALTER COLUMN org_id SET (pg_attver=2371112344);
-ALTER TABLE ONLY public.ns_purchase_receipts ALTER COLUMN order_id SET (pg_attver=2371112344);
-ALTER TABLE ONLY public.ns_purchase_receipts ALTER COLUMN received_on SET (pg_attver=2371112344);
-ALTER TABLE ONLY public.ns_purchase_receipts ALTER COLUMN received_by SET (pg_attver=2371112344);
-ALTER TABLE ONLY public.ns_purchase_receipts ALTER COLUMN received_by_name SET (pg_attver=2371112344);
-ALTER TABLE ONLY public.ns_purchase_receipts ALTER COLUMN note SET (pg_attver=2371112344);
-ALTER TABLE ONLY public.ns_purchase_receipts ALTER COLUMN created_at SET (pg_attver=2371112344);
+ALTER TABLE ONLY public.ns_purchase_receipts ALTER COLUMN id SET (pg_attver=2591372680);
+ALTER TABLE ONLY public.ns_purchase_receipts ALTER COLUMN org_id SET (pg_attver=2591372680);
+ALTER TABLE ONLY public.ns_purchase_receipts ALTER COLUMN order_id SET (pg_attver=2591372680);
+ALTER TABLE ONLY public.ns_purchase_receipts ALTER COLUMN received_on SET (pg_attver=2591372680);
+ALTER TABLE ONLY public.ns_purchase_receipts ALTER COLUMN received_by SET (pg_attver=2591372680);
+ALTER TABLE ONLY public.ns_purchase_receipts ALTER COLUMN received_by_name SET (pg_attver=2591372680);
+ALTER TABLE ONLY public.ns_purchase_receipts ALTER COLUMN note SET (pg_attver=2591372680);
+ALTER TABLE ONLY public.ns_purchase_receipts ALTER COLUMN created_at SET (pg_attver=2591372680);
 
 
 --
@@ -5111,11 +5197,11 @@ CREATE TABLE public.ns_purchase_return_lines (
     qty numeric(14,3) NOT NULL,
     CONSTRAINT ns_purchase_return_lines_qty_positive CHECK ((qty > (0)::numeric))
 );
-ALTER TABLE ONLY public.ns_purchase_return_lines ALTER COLUMN id SET (pg_attver=2371127848);
-ALTER TABLE ONLY public.ns_purchase_return_lines ALTER COLUMN org_id SET (pg_attver=2371127848);
-ALTER TABLE ONLY public.ns_purchase_return_lines ALTER COLUMN return_id SET (pg_attver=2371127848);
-ALTER TABLE ONLY public.ns_purchase_return_lines ALTER COLUMN order_line_id SET (pg_attver=2371127848);
-ALTER TABLE ONLY public.ns_purchase_return_lines ALTER COLUMN qty SET (pg_attver=2371127848);
+ALTER TABLE ONLY public.ns_purchase_return_lines ALTER COLUMN id SET (pg_attver=2591388184);
+ALTER TABLE ONLY public.ns_purchase_return_lines ALTER COLUMN org_id SET (pg_attver=2591388184);
+ALTER TABLE ONLY public.ns_purchase_return_lines ALTER COLUMN return_id SET (pg_attver=2591388184);
+ALTER TABLE ONLY public.ns_purchase_return_lines ALTER COLUMN order_line_id SET (pg_attver=2591388184);
+ALTER TABLE ONLY public.ns_purchase_return_lines ALTER COLUMN qty SET (pg_attver=2591388184);
 
 
 --
@@ -5132,14 +5218,14 @@ CREATE TABLE public.ns_purchase_returns (
     note text,
     created_at timestamp with time zone DEFAULT now() NOT NULL
 );
-ALTER TABLE ONLY public.ns_purchase_returns ALTER COLUMN id SET (pg_attver=2371142808);
-ALTER TABLE ONLY public.ns_purchase_returns ALTER COLUMN org_id SET (pg_attver=2371142808);
-ALTER TABLE ONLY public.ns_purchase_returns ALTER COLUMN order_id SET (pg_attver=2371142808);
-ALTER TABLE ONLY public.ns_purchase_returns ALTER COLUMN returned_on SET (pg_attver=2371142808);
-ALTER TABLE ONLY public.ns_purchase_returns ALTER COLUMN returned_by SET (pg_attver=2371142808);
-ALTER TABLE ONLY public.ns_purchase_returns ALTER COLUMN returned_by_name SET (pg_attver=2371142808);
-ALTER TABLE ONLY public.ns_purchase_returns ALTER COLUMN note SET (pg_attver=2371142808);
-ALTER TABLE ONLY public.ns_purchase_returns ALTER COLUMN created_at SET (pg_attver=2371142808);
+ALTER TABLE ONLY public.ns_purchase_returns ALTER COLUMN id SET (pg_attver=2591403144);
+ALTER TABLE ONLY public.ns_purchase_returns ALTER COLUMN org_id SET (pg_attver=2591403144);
+ALTER TABLE ONLY public.ns_purchase_returns ALTER COLUMN order_id SET (pg_attver=2591403144);
+ALTER TABLE ONLY public.ns_purchase_returns ALTER COLUMN returned_on SET (pg_attver=2591403144);
+ALTER TABLE ONLY public.ns_purchase_returns ALTER COLUMN returned_by SET (pg_attver=2591403144);
+ALTER TABLE ONLY public.ns_purchase_returns ALTER COLUMN returned_by_name SET (pg_attver=2591403144);
+ALTER TABLE ONLY public.ns_purchase_returns ALTER COLUMN note SET (pg_attver=2591403144);
+ALTER TABLE ONLY public.ns_purchase_returns ALTER COLUMN created_at SET (pg_attver=2591403144);
 
 
 --
@@ -5179,36 +5265,36 @@ CREATE TABLE public.ns_quotations (
     approved_revision numeric,
     CONSTRAINT ns_quotations_status_enum CHECK (((status IS NULL) OR (status = ANY (ARRAY['draft'::text, 'sent'::text, 'changes_requested'::text, 'accepted'::text, 'rejected'::text, 'expired'::text]))))
 );
-ALTER TABLE ONLY public.ns_quotations ALTER COLUMN id SET (pg_attver=2371158512);
-ALTER TABLE ONLY public.ns_quotations ALTER COLUMN created_date SET (pg_attver=2371158512);
-ALTER TABLE ONLY public.ns_quotations ALTER COLUMN updated_date SET (pg_attver=2371158512);
-ALTER TABLE ONLY public.ns_quotations ALTER COLUMN created_by_user_id SET (pg_attver=2371158512);
-ALTER TABLE ONLY public.ns_quotations ALTER COLUMN org_id SET (pg_attver=2371158512);
-ALTER TABLE ONLY public.ns_quotations ALTER COLUMN project_id SET (pg_attver=2371158512);
-ALTER TABLE ONLY public.ns_quotations ALTER COLUMN project_name SET (pg_attver=2371158512);
-ALTER TABLE ONLY public.ns_quotations ALTER COLUMN service_request_id SET (pg_attver=2371158512);
-ALTER TABLE ONLY public.ns_quotations ALTER COLUMN owner_user_id SET (pg_attver=2371158512);
-ALTER TABLE ONLY public.ns_quotations ALTER COLUMN owner_name SET (pg_attver=2371158512);
-ALTER TABLE ONLY public.ns_quotations ALTER COLUMN reference SET (pg_attver=2371158512);
-ALTER TABLE ONLY public.ns_quotations ALTER COLUMN items SET (pg_attver=2371158512);
-ALTER TABLE ONLY public.ns_quotations ALTER COLUMN total SET (pg_attver=2371158512);
-ALTER TABLE ONLY public.ns_quotations ALTER COLUMN monthly_total SET (pg_attver=2371158512);
-ALTER TABLE ONLY public.ns_quotations ALTER COLUMN installment_monthly SET (pg_attver=2371158512);
-ALTER TABLE ONLY public.ns_quotations ALTER COLUMN installment_total SET (pg_attver=2371158512);
-ALTER TABLE ONLY public.ns_quotations ALTER COLUMN currency SET (pg_attver=2371158512);
-ALTER TABLE ONLY public.ns_quotations ALTER COLUMN timeline_days SET (pg_attver=2371158512);
-ALTER TABLE ONLY public.ns_quotations ALTER COLUMN notes SET (pg_attver=2371158512);
-ALTER TABLE ONLY public.ns_quotations ALTER COLUMN status SET (pg_attver=2371158512);
-ALTER TABLE ONLY public.ns_quotations ALTER COLUMN revision SET (pg_attver=2371158512);
-ALTER TABLE ONLY public.ns_quotations ALTER COLUMN decision_note SET (pg_attver=2371158512);
-ALTER TABLE ONLY public.ns_quotations ALTER COLUMN decided_date SET (pg_attver=2371158512);
-ALTER TABLE ONLY public.ns_quotations ALTER COLUMN history SET (pg_attver=2371158512);
-ALTER TABLE ONLY public.ns_quotations ALTER COLUMN subtotal SET (pg_attver=2371158512);
-ALTER TABLE ONLY public.ns_quotations ALTER COLUMN tax_rate SET (pg_attver=2371158512);
-ALTER TABLE ONLY public.ns_quotations ALTER COLUMN tax_amount SET (pg_attver=2371158512);
-ALTER TABLE ONLY public.ns_quotations ALTER COLUMN approved_name SET (pg_attver=2371158512);
-ALTER TABLE ONLY public.ns_quotations ALTER COLUMN approved_at SET (pg_attver=2371158512);
-ALTER TABLE ONLY public.ns_quotations ALTER COLUMN approved_revision SET (pg_attver=2371158512);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN id SET (pg_attver=2591418848);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN created_date SET (pg_attver=2591418848);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN updated_date SET (pg_attver=2591418848);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN created_by_user_id SET (pg_attver=2591418848);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN org_id SET (pg_attver=2591418848);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN project_id SET (pg_attver=2591418848);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN project_name SET (pg_attver=2591418848);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN service_request_id SET (pg_attver=2591418848);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN owner_user_id SET (pg_attver=2591418848);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN owner_name SET (pg_attver=2591418848);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN reference SET (pg_attver=2591418848);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN items SET (pg_attver=2591418848);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN total SET (pg_attver=2591418848);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN monthly_total SET (pg_attver=2591418848);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN installment_monthly SET (pg_attver=2591418848);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN installment_total SET (pg_attver=2591418848);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN currency SET (pg_attver=2591418848);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN timeline_days SET (pg_attver=2591418848);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN notes SET (pg_attver=2591418848);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN status SET (pg_attver=2591418848);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN revision SET (pg_attver=2591418848);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN decision_note SET (pg_attver=2591418848);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN decided_date SET (pg_attver=2591418848);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN history SET (pg_attver=2591418848);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN subtotal SET (pg_attver=2591418848);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN tax_rate SET (pg_attver=2591418848);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN tax_amount SET (pg_attver=2591418848);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN approved_name SET (pg_attver=2591418848);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN approved_at SET (pg_attver=2591418848);
+ALTER TABLE ONLY public.ns_quotations ALTER COLUMN approved_revision SET (pg_attver=2591418848);
 
 ALTER TABLE ONLY public.ns_quotations FORCE ROW LEVEL SECURITY;
 
@@ -5229,15 +5315,15 @@ CREATE TABLE public.ns_reminders (
     done_at timestamp with time zone,
     CONSTRAINT ns_reminders_kind_check CHECK ((kind = ANY (ARRAY['due_soon'::text, 'overdue'::text])))
 );
-ALTER TABLE ONLY public.ns_reminders ALTER COLUMN id SET (pg_attver=2371197328);
-ALTER TABLE ONLY public.ns_reminders ALTER COLUMN org_id SET (pg_attver=2371197328);
-ALTER TABLE ONLY public.ns_reminders ALTER COLUMN invoice_id SET (pg_attver=2371197328);
-ALTER TABLE ONLY public.ns_reminders ALTER COLUMN kind SET (pg_attver=2371197328);
-ALTER TABLE ONLY public.ns_reminders ALTER COLUMN due_date SET (pg_attver=2371197328);
-ALTER TABLE ONLY public.ns_reminders ALTER COLUMN run_for SET (pg_attver=2371197328);
-ALTER TABLE ONLY public.ns_reminders ALTER COLUMN created_at SET (pg_attver=2371197328);
-ALTER TABLE ONLY public.ns_reminders ALTER COLUMN snoozed_until SET (pg_attver=2371197328);
-ALTER TABLE ONLY public.ns_reminders ALTER COLUMN done_at SET (pg_attver=2371197328);
+ALTER TABLE ONLY public.ns_reminders ALTER COLUMN id SET (pg_attver=2591457688);
+ALTER TABLE ONLY public.ns_reminders ALTER COLUMN org_id SET (pg_attver=2591457688);
+ALTER TABLE ONLY public.ns_reminders ALTER COLUMN invoice_id SET (pg_attver=2591457688);
+ALTER TABLE ONLY public.ns_reminders ALTER COLUMN kind SET (pg_attver=2591457688);
+ALTER TABLE ONLY public.ns_reminders ALTER COLUMN due_date SET (pg_attver=2591457688);
+ALTER TABLE ONLY public.ns_reminders ALTER COLUMN run_for SET (pg_attver=2591457688);
+ALTER TABLE ONLY public.ns_reminders ALTER COLUMN created_at SET (pg_attver=2591457688);
+ALTER TABLE ONLY public.ns_reminders ALTER COLUMN snoozed_until SET (pg_attver=2591457688);
+ALTER TABLE ONLY public.ns_reminders ALTER COLUMN done_at SET (pg_attver=2591457688);
 
 
 --
@@ -5261,20 +5347,20 @@ CREATE TABLE public.ns_service_requests (
     status text DEFAULT 'submitted'::text,
     CONSTRAINT ns_service_requests_status_enum CHECK (((status IS NULL) OR (status = ANY (ARRAY['submitted'::text, 'in_review'::text, 'quoted'::text, 'approved'::text, 'rejected'::text, 'cancelled'::text]))))
 );
-ALTER TABLE ONLY public.ns_service_requests ALTER COLUMN id SET (pg_attver=2371215120);
-ALTER TABLE ONLY public.ns_service_requests ALTER COLUMN created_date SET (pg_attver=2371215120);
-ALTER TABLE ONLY public.ns_service_requests ALTER COLUMN updated_date SET (pg_attver=2371215120);
-ALTER TABLE ONLY public.ns_service_requests ALTER COLUMN created_by_user_id SET (pg_attver=2371215120);
-ALTER TABLE ONLY public.ns_service_requests ALTER COLUMN org_id SET (pg_attver=2371215120);
-ALTER TABLE ONLY public.ns_service_requests ALTER COLUMN project_id SET (pg_attver=2371215120);
-ALTER TABLE ONLY public.ns_service_requests ALTER COLUMN project_name SET (pg_attver=2371215120);
-ALTER TABLE ONLY public.ns_service_requests ALTER COLUMN owner_user_id SET (pg_attver=2371215120);
-ALTER TABLE ONLY public.ns_service_requests ALTER COLUMN owner_name SET (pg_attver=2371215120);
-ALTER TABLE ONLY public.ns_service_requests ALTER COLUMN owner_email SET (pg_attver=2371215120);
-ALTER TABLE ONLY public.ns_service_requests ALTER COLUMN service_keys SET (pg_attver=2371215120);
-ALTER TABLE ONLY public.ns_service_requests ALTER COLUMN service_names SET (pg_attver=2371215120);
-ALTER TABLE ONLY public.ns_service_requests ALTER COLUMN notes SET (pg_attver=2371215120);
-ALTER TABLE ONLY public.ns_service_requests ALTER COLUMN status SET (pg_attver=2371215120);
+ALTER TABLE ONLY public.ns_service_requests ALTER COLUMN id SET (pg_attver=2591475480);
+ALTER TABLE ONLY public.ns_service_requests ALTER COLUMN created_date SET (pg_attver=2591475480);
+ALTER TABLE ONLY public.ns_service_requests ALTER COLUMN updated_date SET (pg_attver=2591475480);
+ALTER TABLE ONLY public.ns_service_requests ALTER COLUMN created_by_user_id SET (pg_attver=2591475480);
+ALTER TABLE ONLY public.ns_service_requests ALTER COLUMN org_id SET (pg_attver=2591475480);
+ALTER TABLE ONLY public.ns_service_requests ALTER COLUMN project_id SET (pg_attver=2591475480);
+ALTER TABLE ONLY public.ns_service_requests ALTER COLUMN project_name SET (pg_attver=2591475480);
+ALTER TABLE ONLY public.ns_service_requests ALTER COLUMN owner_user_id SET (pg_attver=2591475480);
+ALTER TABLE ONLY public.ns_service_requests ALTER COLUMN owner_name SET (pg_attver=2591475480);
+ALTER TABLE ONLY public.ns_service_requests ALTER COLUMN owner_email SET (pg_attver=2591475480);
+ALTER TABLE ONLY public.ns_service_requests ALTER COLUMN service_keys SET (pg_attver=2591475480);
+ALTER TABLE ONLY public.ns_service_requests ALTER COLUMN service_names SET (pg_attver=2591475480);
+ALTER TABLE ONLY public.ns_service_requests ALTER COLUMN notes SET (pg_attver=2591475480);
+ALTER TABLE ONLY public.ns_service_requests ALTER COLUMN status SET (pg_attver=2591475480);
 
 ALTER TABLE ONLY public.ns_service_requests FORCE ROW LEVEL SECURITY;
 
@@ -5310,28 +5396,28 @@ CREATE TABLE public.ns_services (
     CONSTRAINT ns_services_category_enum CHECK (((category IS NULL) OR (category = ANY (ARRAY['branding'::text, 'digital'::text, 'marketing'::text, 'technical'::text, 'support'::text])))),
     CONSTRAINT ns_services_price_check CHECK (((price IS NULL) OR (price >= (0)::numeric)))
 );
-ALTER TABLE ONLY public.ns_services ALTER COLUMN id SET (pg_attver=2371240696);
-ALTER TABLE ONLY public.ns_services ALTER COLUMN created_date SET (pg_attver=2371240696);
-ALTER TABLE ONLY public.ns_services ALTER COLUMN updated_date SET (pg_attver=2371240696);
-ALTER TABLE ONLY public.ns_services ALTER COLUMN created_by_user_id SET (pg_attver=2371240696);
-ALTER TABLE ONLY public.ns_services ALTER COLUMN key SET (pg_attver=2371240696);
-ALTER TABLE ONLY public.ns_services ALTER COLUMN name_ar SET (pg_attver=2371240696);
-ALTER TABLE ONLY public.ns_services ALTER COLUMN name_en SET (pg_attver=2371240696);
-ALTER TABLE ONLY public.ns_services ALTER COLUMN description_ar SET (pg_attver=2371240696);
-ALTER TABLE ONLY public.ns_services ALTER COLUMN description_en SET (pg_attver=2371240696);
-ALTER TABLE ONLY public.ns_services ALTER COLUMN deliverables_ar SET (pg_attver=2371240696);
-ALTER TABLE ONLY public.ns_services ALTER COLUMN deliverables_en SET (pg_attver=2371240696);
-ALTER TABLE ONLY public.ns_services ALTER COLUMN category SET (pg_attver=2371240696);
-ALTER TABLE ONLY public.ns_services ALTER COLUMN billing SET (pg_attver=2371240696);
-ALTER TABLE ONLY public.ns_services ALTER COLUMN price_from SET (pg_attver=2371240696);
-ALTER TABLE ONLY public.ns_services ALTER COLUMN installment_months SET (pg_attver=2371240696);
-ALTER TABLE ONLY public.ns_services ALTER COLUMN installment_amount SET (pg_attver=2371240696);
-ALTER TABLE ONLY public.ns_services ALTER COLUMN active SET (pg_attver=2371240696);
-ALTER TABLE ONLY public.ns_services ALTER COLUMN "order" SET (pg_attver=2371240696);
-ALTER TABLE ONLY public.ns_services ALTER COLUMN org_id SET (pg_attver=2371240696);
-ALTER TABLE ONLY public.ns_services ALTER COLUMN unit SET (pg_attver=2371240696);
-ALTER TABLE ONLY public.ns_services ALTER COLUMN currency SET (pg_attver=2371240696);
-ALTER TABLE ONLY public.ns_services ALTER COLUMN price SET (pg_attver=2371240696);
+ALTER TABLE ONLY public.ns_services ALTER COLUMN id SET (pg_attver=2591501032);
+ALTER TABLE ONLY public.ns_services ALTER COLUMN created_date SET (pg_attver=2591501032);
+ALTER TABLE ONLY public.ns_services ALTER COLUMN updated_date SET (pg_attver=2591501032);
+ALTER TABLE ONLY public.ns_services ALTER COLUMN created_by_user_id SET (pg_attver=2591501032);
+ALTER TABLE ONLY public.ns_services ALTER COLUMN key SET (pg_attver=2591501032);
+ALTER TABLE ONLY public.ns_services ALTER COLUMN name_ar SET (pg_attver=2591501032);
+ALTER TABLE ONLY public.ns_services ALTER COLUMN name_en SET (pg_attver=2591501032);
+ALTER TABLE ONLY public.ns_services ALTER COLUMN description_ar SET (pg_attver=2591501032);
+ALTER TABLE ONLY public.ns_services ALTER COLUMN description_en SET (pg_attver=2591501032);
+ALTER TABLE ONLY public.ns_services ALTER COLUMN deliverables_ar SET (pg_attver=2591501032);
+ALTER TABLE ONLY public.ns_services ALTER COLUMN deliverables_en SET (pg_attver=2591501032);
+ALTER TABLE ONLY public.ns_services ALTER COLUMN category SET (pg_attver=2591501032);
+ALTER TABLE ONLY public.ns_services ALTER COLUMN billing SET (pg_attver=2591501032);
+ALTER TABLE ONLY public.ns_services ALTER COLUMN price_from SET (pg_attver=2591501032);
+ALTER TABLE ONLY public.ns_services ALTER COLUMN installment_months SET (pg_attver=2591501032);
+ALTER TABLE ONLY public.ns_services ALTER COLUMN installment_amount SET (pg_attver=2591501032);
+ALTER TABLE ONLY public.ns_services ALTER COLUMN active SET (pg_attver=2591501032);
+ALTER TABLE ONLY public.ns_services ALTER COLUMN "order" SET (pg_attver=2591501032);
+ALTER TABLE ONLY public.ns_services ALTER COLUMN org_id SET (pg_attver=2591501032);
+ALTER TABLE ONLY public.ns_services ALTER COLUMN unit SET (pg_attver=2591501032);
+ALTER TABLE ONLY public.ns_services ALTER COLUMN currency SET (pg_attver=2591501032);
+ALTER TABLE ONLY public.ns_services ALTER COLUMN price SET (pg_attver=2591501032);
 
 ALTER TABLE ONLY public.ns_services FORCE ROW LEVEL SECURITY;
 
@@ -5347,11 +5433,11 @@ CREATE TABLE public.ns_settings (
     created_at timestamp with time zone DEFAULT now(),
     updated_at timestamp with time zone DEFAULT now()
 );
-ALTER TABLE ONLY public.ns_settings ALTER COLUMN id SET (pg_attver=2371274424);
-ALTER TABLE ONLY public.ns_settings ALTER COLUMN user_id SET (pg_attver=2371274424);
-ALTER TABLE ONLY public.ns_settings ALTER COLUMN data SET (pg_attver=2371274424);
-ALTER TABLE ONLY public.ns_settings ALTER COLUMN created_at SET (pg_attver=2371274424);
-ALTER TABLE ONLY public.ns_settings ALTER COLUMN updated_at SET (pg_attver=2371274424);
+ALTER TABLE ONLY public.ns_settings ALTER COLUMN id SET (pg_attver=2591534760);
+ALTER TABLE ONLY public.ns_settings ALTER COLUMN user_id SET (pg_attver=2591534760);
+ALTER TABLE ONLY public.ns_settings ALTER COLUMN data SET (pg_attver=2591534760);
+ALTER TABLE ONLY public.ns_settings ALTER COLUMN created_at SET (pg_attver=2591534760);
+ALTER TABLE ONLY public.ns_settings ALTER COLUMN updated_at SET (pg_attver=2591534760);
 
 
 --
@@ -5366,12 +5452,12 @@ CREATE TABLE public.ns_share_approvals (
     revision integer NOT NULL,
     approved_at timestamp with time zone DEFAULT now()
 );
-ALTER TABLE ONLY public.ns_share_approvals ALTER COLUMN id SET (pg_attver=2371290880);
-ALTER TABLE ONLY public.ns_share_approvals ALTER COLUMN link_id SET (pg_attver=2371290880);
-ALTER TABLE ONLY public.ns_share_approvals ALTER COLUMN org_id SET (pg_attver=2371290880);
-ALTER TABLE ONLY public.ns_share_approvals ALTER COLUMN viewer_name SET (pg_attver=2371290880);
-ALTER TABLE ONLY public.ns_share_approvals ALTER COLUMN revision SET (pg_attver=2371290880);
-ALTER TABLE ONLY public.ns_share_approvals ALTER COLUMN approved_at SET (pg_attver=2371290880);
+ALTER TABLE ONLY public.ns_share_approvals ALTER COLUMN id SET (pg_attver=2591551216);
+ALTER TABLE ONLY public.ns_share_approvals ALTER COLUMN link_id SET (pg_attver=2591551216);
+ALTER TABLE ONLY public.ns_share_approvals ALTER COLUMN org_id SET (pg_attver=2591551216);
+ALTER TABLE ONLY public.ns_share_approvals ALTER COLUMN viewer_name SET (pg_attver=2591551216);
+ALTER TABLE ONLY public.ns_share_approvals ALTER COLUMN revision SET (pg_attver=2591551216);
+ALTER TABLE ONLY public.ns_share_approvals ALTER COLUMN approved_at SET (pg_attver=2591551216);
 
 
 --
@@ -5392,17 +5478,17 @@ CREATE TABLE public.ns_share_links (
     revoked_at timestamp with time zone,
     CONSTRAINT ns_share_links_doc_type_check CHECK ((doc_type = ANY (ARRAY['invoice'::text, 'quotation'::text, 'project'::text])))
 );
-ALTER TABLE ONLY public.ns_share_links ALTER COLUMN id SET (pg_attver=2371312936);
-ALTER TABLE ONLY public.ns_share_links ALTER COLUMN org_id SET (pg_attver=2371312936);
-ALTER TABLE ONLY public.ns_share_links ALTER COLUMN doc_type SET (pg_attver=2371312936);
-ALTER TABLE ONLY public.ns_share_links ALTER COLUMN doc_id SET (pg_attver=2371312936);
-ALTER TABLE ONLY public.ns_share_links ALTER COLUMN token_hash SET (pg_attver=2371312936);
-ALTER TABLE ONLY public.ns_share_links ALTER COLUMN snapshot SET (pg_attver=2371312936);
-ALTER TABLE ONLY public.ns_share_links ALTER COLUMN revision SET (pg_attver=2371312936);
-ALTER TABLE ONLY public.ns_share_links ALTER COLUMN created_by SET (pg_attver=2371312936);
-ALTER TABLE ONLY public.ns_share_links ALTER COLUMN created_at SET (pg_attver=2371312936);
-ALTER TABLE ONLY public.ns_share_links ALTER COLUMN expires_at SET (pg_attver=2371312936);
-ALTER TABLE ONLY public.ns_share_links ALTER COLUMN revoked_at SET (pg_attver=2371312936);
+ALTER TABLE ONLY public.ns_share_links ALTER COLUMN id SET (pg_attver=2591573304);
+ALTER TABLE ONLY public.ns_share_links ALTER COLUMN org_id SET (pg_attver=2591573304);
+ALTER TABLE ONLY public.ns_share_links ALTER COLUMN doc_type SET (pg_attver=2591573304);
+ALTER TABLE ONLY public.ns_share_links ALTER COLUMN doc_id SET (pg_attver=2591573304);
+ALTER TABLE ONLY public.ns_share_links ALTER COLUMN token_hash SET (pg_attver=2591573304);
+ALTER TABLE ONLY public.ns_share_links ALTER COLUMN snapshot SET (pg_attver=2591573304);
+ALTER TABLE ONLY public.ns_share_links ALTER COLUMN revision SET (pg_attver=2591573304);
+ALTER TABLE ONLY public.ns_share_links ALTER COLUMN created_by SET (pg_attver=2591573304);
+ALTER TABLE ONLY public.ns_share_links ALTER COLUMN created_at SET (pg_attver=2591573304);
+ALTER TABLE ONLY public.ns_share_links ALTER COLUMN expires_at SET (pg_attver=2591573304);
+ALTER TABLE ONLY public.ns_share_links ALTER COLUMN revoked_at SET (pg_attver=2591573304);
 
 
 --
@@ -5417,12 +5503,12 @@ CREATE TABLE public.ns_shifts (
     created_at timestamp with time zone DEFAULT now(),
     updated_at timestamp with time zone DEFAULT now()
 );
-ALTER TABLE ONLY public.ns_shifts ALTER COLUMN id SET (pg_attver=2371336320);
-ALTER TABLE ONLY public.ns_shifts ALTER COLUMN user_id SET (pg_attver=2371336320);
-ALTER TABLE ONLY public.ns_shifts ALTER COLUMN org_id SET (pg_attver=2371336320);
-ALTER TABLE ONLY public.ns_shifts ALTER COLUMN data SET (pg_attver=2371336320);
-ALTER TABLE ONLY public.ns_shifts ALTER COLUMN created_at SET (pg_attver=2371336320);
-ALTER TABLE ONLY public.ns_shifts ALTER COLUMN updated_at SET (pg_attver=2371336320);
+ALTER TABLE ONLY public.ns_shifts ALTER COLUMN id SET (pg_attver=2591596688);
+ALTER TABLE ONLY public.ns_shifts ALTER COLUMN user_id SET (pg_attver=2591596688);
+ALTER TABLE ONLY public.ns_shifts ALTER COLUMN org_id SET (pg_attver=2591596688);
+ALTER TABLE ONLY public.ns_shifts ALTER COLUMN data SET (pg_attver=2591596688);
+ALTER TABLE ONLY public.ns_shifts ALTER COLUMN created_at SET (pg_attver=2591596688);
+ALTER TABLE ONLY public.ns_shifts ALTER COLUMN updated_at SET (pg_attver=2591596688);
 
 
 --
@@ -5442,17 +5528,17 @@ CREATE TABLE public.ns_stock_movements (
     name text,
     created_at timestamp with time zone DEFAULT now() NOT NULL
 );
-ALTER TABLE ONLY public.ns_stock_movements ALTER COLUMN id SET (pg_attver=2371352560);
-ALTER TABLE ONLY public.ns_stock_movements ALTER COLUMN org_id SET (pg_attver=2371352560);
-ALTER TABLE ONLY public.ns_stock_movements ALTER COLUMN user_id SET (pg_attver=2371352560);
-ALTER TABLE ONLY public.ns_stock_movements ALTER COLUMN product_id SET (pg_attver=2371352560);
-ALTER TABLE ONLY public.ns_stock_movements ALTER COLUMN branch_id SET (pg_attver=2371352560);
-ALTER TABLE ONLY public.ns_stock_movements ALTER COLUMN qty SET (pg_attver=2371352560);
-ALTER TABLE ONLY public.ns_stock_movements ALTER COLUMN move_type SET (pg_attver=2371352560);
-ALTER TABLE ONLY public.ns_stock_movements ALTER COLUMN ref SET (pg_attver=2371352560);
-ALTER TABLE ONLY public.ns_stock_movements ALTER COLUMN moved_on SET (pg_attver=2371352560);
-ALTER TABLE ONLY public.ns_stock_movements ALTER COLUMN name SET (pg_attver=2371352560);
-ALTER TABLE ONLY public.ns_stock_movements ALTER COLUMN created_at SET (pg_attver=2371352560);
+ALTER TABLE ONLY public.ns_stock_movements ALTER COLUMN id SET (pg_attver=2591612904);
+ALTER TABLE ONLY public.ns_stock_movements ALTER COLUMN org_id SET (pg_attver=2591612904);
+ALTER TABLE ONLY public.ns_stock_movements ALTER COLUMN user_id SET (pg_attver=2591612904);
+ALTER TABLE ONLY public.ns_stock_movements ALTER COLUMN product_id SET (pg_attver=2591612904);
+ALTER TABLE ONLY public.ns_stock_movements ALTER COLUMN branch_id SET (pg_attver=2591612904);
+ALTER TABLE ONLY public.ns_stock_movements ALTER COLUMN qty SET (pg_attver=2591612904);
+ALTER TABLE ONLY public.ns_stock_movements ALTER COLUMN move_type SET (pg_attver=2591612904);
+ALTER TABLE ONLY public.ns_stock_movements ALTER COLUMN ref SET (pg_attver=2591612904);
+ALTER TABLE ONLY public.ns_stock_movements ALTER COLUMN moved_on SET (pg_attver=2591612904);
+ALTER TABLE ONLY public.ns_stock_movements ALTER COLUMN name SET (pg_attver=2591612904);
+ALTER TABLE ONLY public.ns_stock_movements ALTER COLUMN created_at SET (pg_attver=2591612904);
 
 ALTER TABLE ONLY public.ns_stock_movements FORCE ROW LEVEL SECURITY;
 
@@ -5469,12 +5555,12 @@ CREATE TABLE public.ns_stock_moves (
     created_at timestamp with time zone DEFAULT now(),
     updated_at timestamp with time zone DEFAULT now()
 );
-ALTER TABLE ONLY public.ns_stock_moves ALTER COLUMN id SET (pg_attver=2371371736);
-ALTER TABLE ONLY public.ns_stock_moves ALTER COLUMN user_id SET (pg_attver=2371371736);
-ALTER TABLE ONLY public.ns_stock_moves ALTER COLUMN org_id SET (pg_attver=2371371736);
-ALTER TABLE ONLY public.ns_stock_moves ALTER COLUMN data SET (pg_attver=2371371736);
-ALTER TABLE ONLY public.ns_stock_moves ALTER COLUMN created_at SET (pg_attver=2371371736);
-ALTER TABLE ONLY public.ns_stock_moves ALTER COLUMN updated_at SET (pg_attver=2371371736);
+ALTER TABLE ONLY public.ns_stock_moves ALTER COLUMN id SET (pg_attver=2591632080);
+ALTER TABLE ONLY public.ns_stock_moves ALTER COLUMN user_id SET (pg_attver=2591632080);
+ALTER TABLE ONLY public.ns_stock_moves ALTER COLUMN org_id SET (pg_attver=2591632080);
+ALTER TABLE ONLY public.ns_stock_moves ALTER COLUMN data SET (pg_attver=2591632080);
+ALTER TABLE ONLY public.ns_stock_moves ALTER COLUMN created_at SET (pg_attver=2591632080);
+ALTER TABLE ONLY public.ns_stock_moves ALTER COLUMN updated_at SET (pg_attver=2591632080);
 
 
 --
@@ -5510,31 +5596,31 @@ CREATE TABLE public.ns_subscriptions (
     CONSTRAINT ns_subscriptions_payment_plan_enum CHECK (((payment_plan IS NULL) OR (payment_plan = ANY (ARRAY['full'::text, 'installment'::text])))),
     CONSTRAINT ns_subscriptions_status_enum CHECK (((status IS NULL) OR (status = ANY (ARRAY['active'::text, 'paused'::text, 'cancelled'::text]))))
 );
-ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN id SET (pg_attver=2371387672);
-ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN created_date SET (pg_attver=2371387672);
-ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN updated_date SET (pg_attver=2371387672);
-ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN created_by_user_id SET (pg_attver=2371387672);
-ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN org_id SET (pg_attver=2371387672);
-ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN project_id SET (pg_attver=2371387672);
-ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN project_name SET (pg_attver=2371387672);
-ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN quotation_id SET (pg_attver=2371387672);
-ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN owner_user_id SET (pg_attver=2371387672);
-ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN owner_name SET (pg_attver=2371387672);
-ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN plan_name SET (pg_attver=2371387672);
-ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN services SET (pg_attver=2371387672);
-ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN monthly_amount SET (pg_attver=2371387672);
-ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN payment_plan SET (pg_attver=2371387672);
-ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN installment_months SET (pg_attver=2371387672);
-ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN installment_amount SET (pg_attver=2371387672);
-ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN installment_total SET (pg_attver=2371387672);
-ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN currency SET (pg_attver=2371387672);
-ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN status SET (pg_attver=2371387672);
-ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN start_date SET (pg_attver=2371387672);
-ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN renewal_date SET (pg_attver=2371387672);
-ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN notes SET (pg_attver=2371387672);
-ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN tax_rate SET (pg_attver=2371387672);
-ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN tax_amount SET (pg_attver=2371387672);
-ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN last_reminder_date SET (pg_attver=2371387672);
+ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN id SET (pg_attver=2591648016);
+ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN created_date SET (pg_attver=2591648016);
+ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN updated_date SET (pg_attver=2591648016);
+ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN created_by_user_id SET (pg_attver=2591648016);
+ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN org_id SET (pg_attver=2591648016);
+ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN project_id SET (pg_attver=2591648016);
+ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN project_name SET (pg_attver=2591648016);
+ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN quotation_id SET (pg_attver=2591648016);
+ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN owner_user_id SET (pg_attver=2591648016);
+ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN owner_name SET (pg_attver=2591648016);
+ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN plan_name SET (pg_attver=2591648016);
+ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN services SET (pg_attver=2591648016);
+ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN monthly_amount SET (pg_attver=2591648016);
+ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN payment_plan SET (pg_attver=2591648016);
+ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN installment_months SET (pg_attver=2591648016);
+ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN installment_amount SET (pg_attver=2591648016);
+ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN installment_total SET (pg_attver=2591648016);
+ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN currency SET (pg_attver=2591648016);
+ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN status SET (pg_attver=2591648016);
+ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN start_date SET (pg_attver=2591648016);
+ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN renewal_date SET (pg_attver=2591648016);
+ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN notes SET (pg_attver=2591648016);
+ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN tax_rate SET (pg_attver=2591648016);
+ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN tax_amount SET (pg_attver=2591648016);
+ALTER TABLE ONLY public.ns_subscriptions ALTER COLUMN last_reminder_date SET (pg_attver=2591648016);
 
 ALTER TABLE ONLY public.ns_subscriptions FORCE ROW LEVEL SECURITY;
 
@@ -5551,12 +5637,12 @@ CREATE TABLE public.ns_tasks (
     created_at timestamp with time zone DEFAULT now(),
     updated_at timestamp with time zone DEFAULT now()
 );
-ALTER TABLE ONLY public.ns_tasks ALTER COLUMN id SET (pg_attver=2371421320);
-ALTER TABLE ONLY public.ns_tasks ALTER COLUMN user_id SET (pg_attver=2371421320);
-ALTER TABLE ONLY public.ns_tasks ALTER COLUMN org_id SET (pg_attver=2371421320);
-ALTER TABLE ONLY public.ns_tasks ALTER COLUMN data SET (pg_attver=2371421320);
-ALTER TABLE ONLY public.ns_tasks ALTER COLUMN created_at SET (pg_attver=2371421320);
-ALTER TABLE ONLY public.ns_tasks ALTER COLUMN updated_at SET (pg_attver=2371421320);
+ALTER TABLE ONLY public.ns_tasks ALTER COLUMN id SET (pg_attver=2591681664);
+ALTER TABLE ONLY public.ns_tasks ALTER COLUMN user_id SET (pg_attver=2591681664);
+ALTER TABLE ONLY public.ns_tasks ALTER COLUMN org_id SET (pg_attver=2591681664);
+ALTER TABLE ONLY public.ns_tasks ALTER COLUMN data SET (pg_attver=2591681664);
+ALTER TABLE ONLY public.ns_tasks ALTER COLUMN created_at SET (pg_attver=2591681664);
+ALTER TABLE ONLY public.ns_tasks ALTER COLUMN updated_at SET (pg_attver=2591681664);
 
 
 --
@@ -5583,24 +5669,24 @@ CREATE TABLE public.ns_wo_work_orders (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL
 );
-ALTER TABLE ONLY public.ns_wo_work_orders ALTER COLUMN id SET (pg_attver=2371437784);
-ALTER TABLE ONLY public.ns_wo_work_orders ALTER COLUMN org_id SET (pg_attver=2371437784);
-ALTER TABLE ONLY public.ns_wo_work_orders ALTER COLUMN user_id SET (pg_attver=2371437784);
-ALTER TABLE ONLY public.ns_wo_work_orders ALTER COLUMN number SET (pg_attver=2371437784);
-ALTER TABLE ONLY public.ns_wo_work_orders ALTER COLUMN customer_id SET (pg_attver=2371437784);
-ALTER TABLE ONLY public.ns_wo_work_orders ALTER COLUMN technician SET (pg_attver=2371437784);
-ALTER TABLE ONLY public.ns_wo_work_orders ALTER COLUMN description SET (pg_attver=2371437784);
-ALTER TABLE ONLY public.ns_wo_work_orders ALTER COLUMN status SET (pg_attver=2371437784);
-ALTER TABLE ONLY public.ns_wo_work_orders ALTER COLUMN due_date SET (pg_attver=2371437784);
-ALTER TABLE ONLY public.ns_wo_work_orders ALTER COLUMN delivered_at SET (pg_attver=2371437784);
-ALTER TABLE ONLY public.ns_wo_work_orders ALTER COLUMN parts SET (pg_attver=2371437784);
-ALTER TABLE ONLY public.ns_wo_work_orders ALTER COLUMN labor SET (pg_attver=2371437784);
-ALTER TABLE ONLY public.ns_wo_work_orders ALTER COLUMN subtotal SET (pg_attver=2371437784);
-ALTER TABLE ONLY public.ns_wo_work_orders ALTER COLUMN vat SET (pg_attver=2371437784);
-ALTER TABLE ONLY public.ns_wo_work_orders ALTER COLUMN total SET (pg_attver=2371437784);
-ALTER TABLE ONLY public.ns_wo_work_orders ALTER COLUMN invoice_id SET (pg_attver=2371437784);
-ALTER TABLE ONLY public.ns_wo_work_orders ALTER COLUMN created_at SET (pg_attver=2371437784);
-ALTER TABLE ONLY public.ns_wo_work_orders ALTER COLUMN updated_at SET (pg_attver=2371437784);
+ALTER TABLE ONLY public.ns_wo_work_orders ALTER COLUMN id SET (pg_attver=2591698128);
+ALTER TABLE ONLY public.ns_wo_work_orders ALTER COLUMN org_id SET (pg_attver=2591698128);
+ALTER TABLE ONLY public.ns_wo_work_orders ALTER COLUMN user_id SET (pg_attver=2591698128);
+ALTER TABLE ONLY public.ns_wo_work_orders ALTER COLUMN number SET (pg_attver=2591698128);
+ALTER TABLE ONLY public.ns_wo_work_orders ALTER COLUMN customer_id SET (pg_attver=2591698128);
+ALTER TABLE ONLY public.ns_wo_work_orders ALTER COLUMN technician SET (pg_attver=2591698128);
+ALTER TABLE ONLY public.ns_wo_work_orders ALTER COLUMN description SET (pg_attver=2591698128);
+ALTER TABLE ONLY public.ns_wo_work_orders ALTER COLUMN status SET (pg_attver=2591698128);
+ALTER TABLE ONLY public.ns_wo_work_orders ALTER COLUMN due_date SET (pg_attver=2591698128);
+ALTER TABLE ONLY public.ns_wo_work_orders ALTER COLUMN delivered_at SET (pg_attver=2591698128);
+ALTER TABLE ONLY public.ns_wo_work_orders ALTER COLUMN parts SET (pg_attver=2591698128);
+ALTER TABLE ONLY public.ns_wo_work_orders ALTER COLUMN labor SET (pg_attver=2591698128);
+ALTER TABLE ONLY public.ns_wo_work_orders ALTER COLUMN subtotal SET (pg_attver=2591698128);
+ALTER TABLE ONLY public.ns_wo_work_orders ALTER COLUMN vat SET (pg_attver=2591698128);
+ALTER TABLE ONLY public.ns_wo_work_orders ALTER COLUMN total SET (pg_attver=2591698128);
+ALTER TABLE ONLY public.ns_wo_work_orders ALTER COLUMN invoice_id SET (pg_attver=2591698128);
+ALTER TABLE ONLY public.ns_wo_work_orders ALTER COLUMN created_at SET (pg_attver=2591698128);
+ALTER TABLE ONLY public.ns_wo_work_orders ALTER COLUMN updated_at SET (pg_attver=2591698128);
 
 ALTER TABLE ONLY public.ns_wo_work_orders FORCE ROW LEVEL SECURITY;
 
@@ -5617,12 +5703,12 @@ CREATE TABLE public.ns_work_orders (
     created_at timestamp with time zone DEFAULT now(),
     updated_at timestamp with time zone DEFAULT now()
 );
-ALTER TABLE ONLY public.ns_work_orders ALTER COLUMN id SET (pg_attver=2371465696);
-ALTER TABLE ONLY public.ns_work_orders ALTER COLUMN user_id SET (pg_attver=2371465696);
-ALTER TABLE ONLY public.ns_work_orders ALTER COLUMN org_id SET (pg_attver=2371465696);
-ALTER TABLE ONLY public.ns_work_orders ALTER COLUMN data SET (pg_attver=2371465696);
-ALTER TABLE ONLY public.ns_work_orders ALTER COLUMN created_at SET (pg_attver=2371465696);
-ALTER TABLE ONLY public.ns_work_orders ALTER COLUMN updated_at SET (pg_attver=2371465696);
+ALTER TABLE ONLY public.ns_work_orders ALTER COLUMN id SET (pg_attver=2591726040);
+ALTER TABLE ONLY public.ns_work_orders ALTER COLUMN user_id SET (pg_attver=2591726040);
+ALTER TABLE ONLY public.ns_work_orders ALTER COLUMN org_id SET (pg_attver=2591726040);
+ALTER TABLE ONLY public.ns_work_orders ALTER COLUMN data SET (pg_attver=2591726040);
+ALTER TABLE ONLY public.ns_work_orders ALTER COLUMN created_at SET (pg_attver=2591726040);
+ALTER TABLE ONLY public.ns_work_orders ALTER COLUMN updated_at SET (pg_attver=2591726040);
 
 
 --
@@ -5652,25 +5738,25 @@ CREATE TABLE public.ns_workflow_runs (
     CONSTRAINT ns_workflow_runs_status_enum CHECK (((status IS NULL) OR (status = ANY (ARRAY['running'::text, 'waiting_approval'::text, 'completed'::text, 'failed'::text, 'cancelled'::text])))),
     CONSTRAINT ns_workflow_runs_trigger_enum CHECK (((trigger IS NULL) OR (trigger = ANY (ARRAY['manual'::text, 'schedule'::text, 'webhook'::text, 'new_order'::text, 'order_updated'::text, 'new_customer'::text, 'payment_status'::text, 'inventory_threshold'::text, 'new_support_request'::text]))))
 );
-ALTER TABLE ONLY public.ns_workflow_runs ALTER COLUMN id SET (pg_attver=2371486592);
-ALTER TABLE ONLY public.ns_workflow_runs ALTER COLUMN created_date SET (pg_attver=2371486592);
-ALTER TABLE ONLY public.ns_workflow_runs ALTER COLUMN updated_date SET (pg_attver=2371486592);
-ALTER TABLE ONLY public.ns_workflow_runs ALTER COLUMN created_by_user_id SET (pg_attver=2371486592);
-ALTER TABLE ONLY public.ns_workflow_runs ALTER COLUMN org_id SET (pg_attver=2371486592);
-ALTER TABLE ONLY public.ns_workflow_runs ALTER COLUMN workflow_id SET (pg_attver=2371486592);
-ALTER TABLE ONLY public.ns_workflow_runs ALTER COLUMN workflow_name SET (pg_attver=2371486592);
-ALTER TABLE ONLY public.ns_workflow_runs ALTER COLUMN project_id SET (pg_attver=2371486592);
-ALTER TABLE ONLY public.ns_workflow_runs ALTER COLUMN workflow_version SET (pg_attver=2371486592);
-ALTER TABLE ONLY public.ns_workflow_runs ALTER COLUMN trigger SET (pg_attver=2371486592);
-ALTER TABLE ONLY public.ns_workflow_runs ALTER COLUMN status SET (pg_attver=2371486592);
-ALTER TABLE ONLY public.ns_workflow_runs ALTER COLUMN idempotency_key SET (pg_attver=2371486592);
-ALTER TABLE ONLY public.ns_workflow_runs ALTER COLUMN context SET (pg_attver=2371486592);
-ALTER TABLE ONLY public.ns_workflow_runs ALTER COLUMN current_node_id SET (pg_attver=2371486592);
-ALTER TABLE ONLY public.ns_workflow_runs ALTER COLUMN error SET (pg_attver=2371486592);
-ALTER TABLE ONLY public.ns_workflow_runs ALTER COLUMN triggered_by_user_id SET (pg_attver=2371486592);
-ALTER TABLE ONLY public.ns_workflow_runs ALTER COLUMN triggered_by_name SET (pg_attver=2371486592);
-ALTER TABLE ONLY public.ns_workflow_runs ALTER COLUMN started_date SET (pg_attver=2371486592);
-ALTER TABLE ONLY public.ns_workflow_runs ALTER COLUMN finished_date SET (pg_attver=2371486592);
+ALTER TABLE ONLY public.ns_workflow_runs ALTER COLUMN id SET (pg_attver=2591746936);
+ALTER TABLE ONLY public.ns_workflow_runs ALTER COLUMN created_date SET (pg_attver=2591746936);
+ALTER TABLE ONLY public.ns_workflow_runs ALTER COLUMN updated_date SET (pg_attver=2591746936);
+ALTER TABLE ONLY public.ns_workflow_runs ALTER COLUMN created_by_user_id SET (pg_attver=2591746936);
+ALTER TABLE ONLY public.ns_workflow_runs ALTER COLUMN org_id SET (pg_attver=2591746936);
+ALTER TABLE ONLY public.ns_workflow_runs ALTER COLUMN workflow_id SET (pg_attver=2591746936);
+ALTER TABLE ONLY public.ns_workflow_runs ALTER COLUMN workflow_name SET (pg_attver=2591746936);
+ALTER TABLE ONLY public.ns_workflow_runs ALTER COLUMN project_id SET (pg_attver=2591746936);
+ALTER TABLE ONLY public.ns_workflow_runs ALTER COLUMN workflow_version SET (pg_attver=2591746936);
+ALTER TABLE ONLY public.ns_workflow_runs ALTER COLUMN trigger SET (pg_attver=2591746936);
+ALTER TABLE ONLY public.ns_workflow_runs ALTER COLUMN status SET (pg_attver=2591746936);
+ALTER TABLE ONLY public.ns_workflow_runs ALTER COLUMN idempotency_key SET (pg_attver=2591746936);
+ALTER TABLE ONLY public.ns_workflow_runs ALTER COLUMN context SET (pg_attver=2591746936);
+ALTER TABLE ONLY public.ns_workflow_runs ALTER COLUMN current_node_id SET (pg_attver=2591746936);
+ALTER TABLE ONLY public.ns_workflow_runs ALTER COLUMN error SET (pg_attver=2591746936);
+ALTER TABLE ONLY public.ns_workflow_runs ALTER COLUMN triggered_by_user_id SET (pg_attver=2591746936);
+ALTER TABLE ONLY public.ns_workflow_runs ALTER COLUMN triggered_by_name SET (pg_attver=2591746936);
+ALTER TABLE ONLY public.ns_workflow_runs ALTER COLUMN started_date SET (pg_attver=2591746936);
+ALTER TABLE ONLY public.ns_workflow_runs ALTER COLUMN finished_date SET (pg_attver=2591746936);
 
 ALTER TABLE ONLY public.ns_workflow_runs FORCE ROW LEVEL SECURITY;
 
@@ -5701,25 +5787,25 @@ CREATE TABLE public.ns_workflow_steps (
     completed_date timestamp with time zone,
     CONSTRAINT ns_workflow_steps_status_enum CHECK (((status IS NULL) OR (status = ANY (ARRAY['pending'::text, 'running'::text, 'completed'::text, 'failed'::text, 'skipped'::text, 'waiting_approval'::text]))))
 );
-ALTER TABLE ONLY public.ns_workflow_steps ALTER COLUMN id SET (pg_attver=2371516496);
-ALTER TABLE ONLY public.ns_workflow_steps ALTER COLUMN created_date SET (pg_attver=2371516496);
-ALTER TABLE ONLY public.ns_workflow_steps ALTER COLUMN updated_date SET (pg_attver=2371516496);
-ALTER TABLE ONLY public.ns_workflow_steps ALTER COLUMN created_by_user_id SET (pg_attver=2371516496);
-ALTER TABLE ONLY public.ns_workflow_steps ALTER COLUMN org_id SET (pg_attver=2371516496);
-ALTER TABLE ONLY public.ns_workflow_steps ALTER COLUMN run_id SET (pg_attver=2371516496);
-ALTER TABLE ONLY public.ns_workflow_steps ALTER COLUMN workflow_id SET (pg_attver=2371516496);
-ALTER TABLE ONLY public.ns_workflow_steps ALTER COLUMN node_id SET (pg_attver=2371516496);
-ALTER TABLE ONLY public.ns_workflow_steps ALTER COLUMN node_title SET (pg_attver=2371516496);
-ALTER TABLE ONLY public.ns_workflow_steps ALTER COLUMN node_type SET (pg_attver=2371516496);
-ALTER TABLE ONLY public.ns_workflow_steps ALTER COLUMN action SET (pg_attver=2371516496);
-ALTER TABLE ONLY public.ns_workflow_steps ALTER COLUMN "order" SET (pg_attver=2371516496);
-ALTER TABLE ONLY public.ns_workflow_steps ALTER COLUMN status SET (pg_attver=2371516496);
-ALTER TABLE ONLY public.ns_workflow_steps ALTER COLUMN attempt SET (pg_attver=2371516496);
-ALTER TABLE ONLY public.ns_workflow_steps ALTER COLUMN input SET (pg_attver=2371516496);
-ALTER TABLE ONLY public.ns_workflow_steps ALTER COLUMN output SET (pg_attver=2371516496);
-ALTER TABLE ONLY public.ns_workflow_steps ALTER COLUMN error SET (pg_attver=2371516496);
-ALTER TABLE ONLY public.ns_workflow_steps ALTER COLUMN started_date SET (pg_attver=2371516496);
-ALTER TABLE ONLY public.ns_workflow_steps ALTER COLUMN completed_date SET (pg_attver=2371516496);
+ALTER TABLE ONLY public.ns_workflow_steps ALTER COLUMN id SET (pg_attver=2591776864);
+ALTER TABLE ONLY public.ns_workflow_steps ALTER COLUMN created_date SET (pg_attver=2591776864);
+ALTER TABLE ONLY public.ns_workflow_steps ALTER COLUMN updated_date SET (pg_attver=2591776864);
+ALTER TABLE ONLY public.ns_workflow_steps ALTER COLUMN created_by_user_id SET (pg_attver=2591776864);
+ALTER TABLE ONLY public.ns_workflow_steps ALTER COLUMN org_id SET (pg_attver=2591776864);
+ALTER TABLE ONLY public.ns_workflow_steps ALTER COLUMN run_id SET (pg_attver=2591776864);
+ALTER TABLE ONLY public.ns_workflow_steps ALTER COLUMN workflow_id SET (pg_attver=2591776864);
+ALTER TABLE ONLY public.ns_workflow_steps ALTER COLUMN node_id SET (pg_attver=2591776864);
+ALTER TABLE ONLY public.ns_workflow_steps ALTER COLUMN node_title SET (pg_attver=2591776864);
+ALTER TABLE ONLY public.ns_workflow_steps ALTER COLUMN node_type SET (pg_attver=2591776864);
+ALTER TABLE ONLY public.ns_workflow_steps ALTER COLUMN action SET (pg_attver=2591776864);
+ALTER TABLE ONLY public.ns_workflow_steps ALTER COLUMN "order" SET (pg_attver=2591776864);
+ALTER TABLE ONLY public.ns_workflow_steps ALTER COLUMN status SET (pg_attver=2591776864);
+ALTER TABLE ONLY public.ns_workflow_steps ALTER COLUMN attempt SET (pg_attver=2591776864);
+ALTER TABLE ONLY public.ns_workflow_steps ALTER COLUMN input SET (pg_attver=2591776864);
+ALTER TABLE ONLY public.ns_workflow_steps ALTER COLUMN output SET (pg_attver=2591776864);
+ALTER TABLE ONLY public.ns_workflow_steps ALTER COLUMN error SET (pg_attver=2591776864);
+ALTER TABLE ONLY public.ns_workflow_steps ALTER COLUMN started_date SET (pg_attver=2591776864);
+ALTER TABLE ONLY public.ns_workflow_steps ALTER COLUMN completed_date SET (pg_attver=2591776864);
 
 ALTER TABLE ONLY public.ns_workflow_steps FORCE ROW LEVEL SECURITY;
 
@@ -5748,22 +5834,22 @@ CREATE TABLE public.ns_workflows (
     CONSTRAINT ns_workflows_category_enum CHECK (((category IS NULL) OR (category = ANY (ARRAY['order_processing'::text, 'customer'::text, 'inventory'::text, 'support'::text, 'reporting'::text, 'other'::text])))),
     CONSTRAINT ns_workflows_status_enum CHECK (((status IS NULL) OR (status = ANY (ARRAY['draft'::text, 'published'::text, 'active'::text, 'paused'::text, 'archived'::text]))))
 );
-ALTER TABLE ONLY public.ns_workflows ALTER COLUMN id SET (pg_attver=2371544080);
-ALTER TABLE ONLY public.ns_workflows ALTER COLUMN created_date SET (pg_attver=2371544080);
-ALTER TABLE ONLY public.ns_workflows ALTER COLUMN updated_date SET (pg_attver=2371544080);
-ALTER TABLE ONLY public.ns_workflows ALTER COLUMN created_by_user_id SET (pg_attver=2371544080);
-ALTER TABLE ONLY public.ns_workflows ALTER COLUMN org_id SET (pg_attver=2371544080);
-ALTER TABLE ONLY public.ns_workflows ALTER COLUMN project_id SET (pg_attver=2371544080);
-ALTER TABLE ONLY public.ns_workflows ALTER COLUMN owner_user_id SET (pg_attver=2371544080);
-ALTER TABLE ONLY public.ns_workflows ALTER COLUMN name SET (pg_attver=2371544080);
-ALTER TABLE ONLY public.ns_workflows ALTER COLUMN description SET (pg_attver=2371544080);
-ALTER TABLE ONLY public.ns_workflows ALTER COLUMN category SET (pg_attver=2371544080);
-ALTER TABLE ONLY public.ns_workflows ALTER COLUMN trigger SET (pg_attver=2371544080);
-ALTER TABLE ONLY public.ns_workflows ALTER COLUMN status SET (pg_attver=2371544080);
-ALTER TABLE ONLY public.ns_workflows ALTER COLUMN nodes SET (pg_attver=2371544080);
-ALTER TABLE ONLY public.ns_workflows ALTER COLUMN edges SET (pg_attver=2371544080);
-ALTER TABLE ONLY public.ns_workflows ALTER COLUMN version SET (pg_attver=2371544080);
-ALTER TABLE ONLY public.ns_workflows ALTER COLUMN published_date SET (pg_attver=2371544080);
+ALTER TABLE ONLY public.ns_workflows ALTER COLUMN id SET (pg_attver=2591804424);
+ALTER TABLE ONLY public.ns_workflows ALTER COLUMN created_date SET (pg_attver=2591804424);
+ALTER TABLE ONLY public.ns_workflows ALTER COLUMN updated_date SET (pg_attver=2591804424);
+ALTER TABLE ONLY public.ns_workflows ALTER COLUMN created_by_user_id SET (pg_attver=2591804424);
+ALTER TABLE ONLY public.ns_workflows ALTER COLUMN org_id SET (pg_attver=2591804424);
+ALTER TABLE ONLY public.ns_workflows ALTER COLUMN project_id SET (pg_attver=2591804424);
+ALTER TABLE ONLY public.ns_workflows ALTER COLUMN owner_user_id SET (pg_attver=2591804424);
+ALTER TABLE ONLY public.ns_workflows ALTER COLUMN name SET (pg_attver=2591804424);
+ALTER TABLE ONLY public.ns_workflows ALTER COLUMN description SET (pg_attver=2591804424);
+ALTER TABLE ONLY public.ns_workflows ALTER COLUMN category SET (pg_attver=2591804424);
+ALTER TABLE ONLY public.ns_workflows ALTER COLUMN trigger SET (pg_attver=2591804424);
+ALTER TABLE ONLY public.ns_workflows ALTER COLUMN status SET (pg_attver=2591804424);
+ALTER TABLE ONLY public.ns_workflows ALTER COLUMN nodes SET (pg_attver=2591804424);
+ALTER TABLE ONLY public.ns_workflows ALTER COLUMN edges SET (pg_attver=2591804424);
+ALTER TABLE ONLY public.ns_workflows ALTER COLUMN version SET (pg_attver=2591804424);
+ALTER TABLE ONLY public.ns_workflows ALTER COLUMN published_date SET (pg_attver=2591804424);
 
 ALTER TABLE ONLY public.ns_workflows FORCE ROW LEVEL SECURITY;
 
