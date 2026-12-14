@@ -110,6 +110,9 @@ else
   npx vite --port 5199 --strictPort > /tmp/check-surface.log 2>&1 &
   VITE_PID=$!
   for _i in $(seq 1 40); do sleep 1; curl -sf -o /dev/null "$BASE" 2>/dev/null && break; done
+  if ! curl -sf -o /dev/null "$BASE" 2>/dev/null; then
+    echo "  surface: the dev server never answered; the browser gates below will report CANNOT RUN"
+  fi
 fi
 # npx runs the server through two more processes (npm exec → sh → node), so killing the wrapper
 # leaves vite holding the port: the next run would find a stranger's server and audit that
@@ -122,17 +125,43 @@ cleanup() {
   wait "$VITE_PID" 2>/dev/null
 }
 trap cleanup EXIT INT TERM
+# A browser gate that cannot reach the app is not a failing gate, and printing it as one teaches
+# everyone to push through red. Two things are needed for that distinction to mean anything:
+# the harness waits for its own server instead of assuming a fixed sleep was enough, and it says
+# CANNOT RUN - not FAIL - when the server is gone, retrying once because a dev server dying
+# mid-run is a transient and a tree that breaks the audit is not.
+answers() { curl -sf -o /dev/null "$BASE" 2>/dev/null; }
+wait_for_server() {
+  for _i in $(seq 1 20); do answers && return 0; sleep 1; done
+  return 1
+}
+browser_gate() { # browser_gate <name> <script>
+  if ! wait_for_server; then
+    echo "  $1: the server stopped answering, restarting it once"
+    [ -n "$VITE_PID" ] && kill "$VITE_PID" 2>/dev/null
+    pkill -f "vite --port 5199" 2>/dev/null
+    npx vite --port 5199 --strictPort > /tmp/check-surface.log 2>&1 &
+    VITE_PID=$!
+    if ! wait_for_server; then
+      CANNOT=$((CANNOT + 1))
+      failed_names="$failed_names $1"
+      printf 'CANNOT RUN  %-22s %s\n' "$1" "the app did not answer at $BASE after a restart — this gate did not run"
+      return 0
+    fi
+  fi
+  gate "$1" node "$2" "$BASE"
+}
 if [ "$SURFACE_BLOCKED" -eq 0 ]; then
-  gate "surface-audit"      node scripts/surface-audit.mjs "$BASE"
+  browser_gate "surface-audit"    scripts/surface-audit.mjs
   # the keyboard walk needs the same running app. It reloads each route so Tab starts at the top
   # of the document, which is why it takes a couple of minutes - the alternative is a green
   # measured from wherever the last click left focus.
-  gate "keyboard-audit"     node scripts/keyboard-audit.mjs "$BASE"
+  browser_gate "keyboard-audit"   scripts/keyboard-audit.mjs
   # overflow, a filled destructive control in a row, and a field that clips its own value - the
   # three things a browser has to measure, on every route at 1440, 1366 and 1280. It runs its own
   # self-test first: the filled danger probe has to be flagged and the quiet one left alone, or it
   # refuses to report a green.
-  gate "affordance-audit"   node scripts/affordance-audit.mjs "$BASE"
+  browser_gate "affordance-audit" scripts/affordance-audit.mjs
 else
   printf 'CANNOT RUN  %-22s %s\n' "keyboard-audit" "no server this script started, and the one on the port is not its own"
 fi
