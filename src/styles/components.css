@@ -412,7 +412,11 @@ label.field { font-size: var(--t-xs); font-weight: 600; color: var(--soft); disp
 .work-what { display: flex; flex-direction: column; gap: 2px; flex: 1; }
 .work-sub { font-size: var(--t-xs); color: var(--soft); }
 .work-num { font-size: var(--t-md); font-weight: 700; min-width: 34px; text-align: end; }
-.work-amount { font-size: var(--t-xs); color: var(--soft); min-width: 110px; text-align: end; }
+/* A money figure and its unit are one object: the column used to be a fixed 110px with the
+   digits pushed to its far edge, so «ج.م» hung out at the row's inline end next to the chevron
+   and the number read as a loose figure in the middle of the row. Sized to its content and
+   kept on one line, the pair travels together. */
+.work-amount { font-size: var(--t-xs); color: var(--soft); min-width: 0; white-space: nowrap; }
 
 /* A written empty state: what is not there, and the action that would put something there. */
 .empty-state { display: grid; gap: 8px; justify-items: start; padding: 28px 20px; color: var(--soft); }

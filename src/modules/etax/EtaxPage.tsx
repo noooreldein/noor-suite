@@ -144,7 +144,10 @@ export function EtaxPage() {
     <div>
       <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 12 }}>
         <div>
-          <h2 style={{ margin: 0 }}>الفاتورة الإلكترونية</h2>
+          {/* No page title here: the bar above already says «الفاتورة الإلكترونية», and two
+              headings saying the same words one under the other is the loudest tell of a
+              generated screen. The line under it carries what the bar cannot: the authority,
+              the environment, and that numbering runs while sending is off. */}
           <div className="muted" style={{ fontSize: 'var(--t-xs)' }}>منظومة مصلحة الضرائب المصرية · {ENVIRONMENTS[cfg.environment].label} · الترقيم التسلسلي شغال، والإرسال مقفول
           </div>
         </div>
