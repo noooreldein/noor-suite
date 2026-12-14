@@ -1,6 +1,6 @@
 /** Sales & Purchases invoices list (shared, kind-driven). */
 import { useEffect, useMemo, useState } from 'react';
-import { paymentState, isOverdue, isUnpaid, SALE_STATES } from '../../lib/invoiceState';
+import { paymentState, isOverdue, isStillOwed, SALE_STATES } from '../../lib/invoiceState';
 import { useStore } from '../../store/AppStore';
 import { fromGross } from '../../lib/vat';
 import { Button } from '../../components/ui/Button';
@@ -80,6 +80,18 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
   // A read that failed is not an empty list: the rows on screen are the last ones that arrived,
   // and saying so is the difference between «your filter matched nothing» and «we could not ask».
   const [loadFailed, setLoadFailed] = useState<string | null>(null);
+  // Saved views: a filter someone uses every morning should be one press, not four. Stored per
+  // list in this browser, because a view is a working habit, not a company record.
+  const [views, setViews] = useState<{ name: string; tab: string; q: string }[]>(() => {
+    try { return JSON.parse(localStorage.getItem('ns_views_sales') ?? '[]'); } catch { return []; }
+  });
+  const saveView = () => {
+    const name = window.prompt('اسم العرض', tab === 'all' ? 'كل الفواتير' : tab);
+    if (!name) return;
+    const next = [...views.filter(v => v.name !== name), { name, tab, q }];
+    setViews(next);
+    localStorage.setItem('ns_views_sales', JSON.stringify(next));
+  };
   useEffect(() => {
     const failed = backend.getLoadFailures().includes('invoices');
     setLoadFailed(failed ? 'تعذّر تحميل الفواتير من الخادم' : null);
@@ -103,7 +115,9 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
   ), [all, tab, q, data]);
 
   const sum = all.reduce((s, i) => s + i.total, 0);
-  const unpaid = all.filter(i => isUnpaid(i));
+  // everything that still owes money: a part-paid invoice owes the rest, and a card about
+  // money that leaves it out is a card that undercounts the debt
+  const owed = all.filter(i => isStillOwed(i));
   // the same function the rows use, so the card and the list cannot disagree about one date
   // the same set the home screen counts: one function decides what «فاتها ميعادها» means
   const overdue = all.filter(i => isOverdue(i, today()));
@@ -243,13 +257,13 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
         {/* the card reads the same function the rows read, and says which number it is:
             «1 غير مدفوعة» while nothing is late, «1 فات ميعادها» when something is. One
             invoice, one reading, whichever surface you look at. */}
-        <StatCard label={overdue.length ? 'فات ميعادها' : 'غير مدفوعة'}
-          value={overdue.length || unpaid.length}
-          sub={overdue.length ? `من ${unpaid.length} غير مدفوعة` : undefined}
+        <StatCard label={overdue.length ? 'فات ميعادها' : 'لسه متحصلش'}
+          value={overdue.length || owed.length}
+          sub={overdue.length ? `من ${owed.length} لسه متحصلش` : undefined}
           // amber while it is only money owed and needs chasing, red once something is past
           // due: the same two tones the dashboard uses, so one product cannot say «needs
           // chasing» in two colours
-          tone={overdue.length ? 'red' : unpaid.length ? 'amber' : undefined} />
+          tone={overdue.length ? 'red' : owed.length ? 'amber' : undefined} />
       </div>
 
       <div className="toolbar">
@@ -265,6 +279,11 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
           { key: 'overdue', label: `فاتها ميعادها (${overdue.length})` },
         ]} />
         <SearchBox value={q} onChange={setQ} />
+        <Button variant="outline" onClick={saveView}>حفظ العرض</Button>
+        {views.map(v => (
+          <button key={v.name} className={`chip ${v.tab === tab && v.q === q ? 'on' : ''}`}
+            onClick={() => { setTab(v.tab); setQ(v.q); }}>{v.name}</button>
+        ))}
         <Button variant="outline" onClick={() => download(`${kind}s.csv`, toCSV(all.map((i: any) => ({ id: i.no ?? shortId(i.id), date: i.date, partner: partnerName(data, i.partnerId), total: i.total, status: i.status }))))}>CSV</Button>
         <Button variant="outline" disabled={loadingMore} onClick={loadOlder}>{loadingMore ? '…' : 'فواتير أقدم'}</Button>
         <Button onClick={() => setCreating(true)}>+ فاتورة</Button>
@@ -273,16 +292,17 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
       <div className="card">
         <Table cols={narrow
           ? ['الجهة', 'الإجمالي', 'الحالة', '']
-          : ['الرقم', 'الجهة', 'التاريخ', 'الأصناف', 'الإجمالي', 'الحالة', '']}
-          widths={narrow ? ['36%', '25%', '15%', '24%'] : undefined} rows={rows}
+          : ['الرقم', 'الجهة', 'التاريخ', 'الإجمالي', 'الحالة', '']}
+          widths={narrow ? ['40%', '24%', '20%', '16%'] : undefined} rows={rows}
           error={loadFailed ? { msg: loadFailed, onRetry: () => location.reload() } : null}
           empty={q ? `مفيش فاتورة تطابق «${q}». جرّب جزء من اسم العميل أو رقم الفاتورة.` : tab === 'overdue' ? 'مفيش فاتورة فاتها ميعادها — كل المستحق لسه في وقته.' : 'مفيش فواتير في الشركة دي لسه. أول فاتورة بتتضاف من «+ فاتورة».'}
           storageKey="sales"
+          density
           // the total of what is on screen, not of the page: a footer that sums the visible
           // rows and calls it the total is a wrong number with a confident font
           footer={narrow
             ? [<b key="t">الإجمالي</b>, <b key="v" className="mono">{money(rows.reduce((s2, i) => s2 + Number(i.total || 0), 0), CURRENCY)}</b>, '', '']
-            : ['', <b key="t">الإجمالي</b>, '', '', <b key="v" className="mono">{money(rows.reduce((s2, i) => s2 + Number(i.total || 0), 0), CURRENCY)}</b>, '', '']}
+            : ['', <b key="t">الإجمالي</b>, '', <b key="v" className="mono">{money(rows.reduce((s2, i) => s2 + Number(i.total || 0), 0), CURRENCY)}</b>, '', '']}
           noteFor={(i: any) => {
             if (!refusedPrint || refusedPrint.id !== i.id) return null;
             return (
@@ -306,7 +326,6 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
             ]),
             ...(narrow ? [] : [
               <span key="d" className="mono">{fmtDate(i.date)}</span>,
-              <span key="c">{i.items.length}</span>,
             ]),
             <b key="t" className="mono">{money(i.total, CURRENCY)}</b>,
             (() => {
@@ -318,7 +337,11 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
               // marks a problem and nothing else: plain until it is due, amber once it needs
               // chasing, red only after the due date has passed.
               const d = paymentState(i, today());
-              return <Badge key="s" tone={d.tone}>{d.label}</Badge>;
+              // the long label («غير مدفوعة — فات ميعادها») is a sentence and a 78px column
+              // turns it into three lines; on a phone the same state is one word, and the
+              // chip row above is where the full sentence lives
+              const short = d.tone === 'red' ? 'متأخرة' : d.tone === 'amber' ? 'تستحق' : d.label;
+              return <Badge key="s" tone={d.tone}>{narrow ? short : d.label}</Badge>;
             })(),
             // the actions are one list: a row of buttons where there is room, one «⋯»
             // menu on a phone, where a row of five is either clipped or behind a swipe
@@ -327,12 +350,16 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
               {/* Two actions and a menu, at every width. Five buttons per row is most of a
                   1366 laptop's width and reads as a toolbar rather than a row: the two things
                   a person does from this list stay visible, and the rest are one press away. */}
-              {rowActions(i).filter(a => a.primary || a.label === 'طباعة').map(a => (
+              {/* On a phone the row has room for the menu and nothing else: two 34px buttons
+                  plus a menu is 150px of a 390px screen, and the pinned cell then sat on top of
+                  the row's own total — the figure the row exists to show was the one thing the
+                  actions covered. One menu on a phone; the two named actions from 561px up. */}
+              {(narrow ? [] : rowActions(i).filter(a => a.primary || a.label === 'طباعة')).map(a => (
                 <Button key={a.label} size="sm" variant={a.primary ? undefined : 'outline'}
                   disabled={a.disabled} title={a.title} onClick={a.onClick}
                   style={a.muted ? { opacity: 0.45, borderStyle: 'dashed' } : undefined}>{a.label}</Button>
               ))}
-              <RowMenu actions={rowActions(i).filter(a => !a.primary && a.label !== 'طباعة')}
+              <RowMenu actions={narrow ? rowActions(i) : rowActions(i).filter(a => !a.primary && a.label !== 'طباعة')}
                 heading={`${i.no ?? shortId(i.id)} · ${partnerName(data, i.partnerId)}`} />
             </div>,
           ]} />

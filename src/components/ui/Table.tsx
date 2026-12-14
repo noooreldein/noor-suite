@@ -25,12 +25,25 @@ interface Props<T> {
   /** A read that failed. Written, not a spinner and not an empty list: what failed, what to do
    *  about it, a retry, and the raw detail behind a disclosure for whoever is debugging. */
   error?: { msg: string; onRetry?: () => void; detail?: string } | null;
+  /** Compact or comfortable rows, remembered per list. Two densities, not a slider: a person
+   *  either wants to see more rows or wants more air, and a third option is a decision nobody
+   *  makes twice. */
+  density?: boolean;
 }
 
-export function Table<T>({ cols, rows, render, empty, widths, noteFor, footer, storageKey, loading, error }: Props<T>) {
+export function Table<T>({ cols, rows, render, empty, widths, noteFor, footer, storageKey, loading, error, density }: Props<T>) {
   const wrap = useRef<HTMLDivElement>(null);
   const [wide, setWide] = useState(false);
   const [chooser, setChooser] = useState(false);
+  const [compact, setCompact] = useState<boolean>(() => {
+    if (!storageKey) return false;
+    return localStorage.getItem(`ns_density_${storageKey}`) === 'compact';
+  });
+  const toggleDensity = () => setCompact(c => {
+    const next = !c;
+    if (storageKey) localStorage.setItem(`ns_density_${storageKey}`, next ? 'compact' : 'comfortable');
+    return next;
+  });
   // which columns are hidden, remembered per list and per browser
   const [hidden, setHidden] = useState<number[]>(() => {
     if (!storageKey) return [];
@@ -97,6 +110,7 @@ export function Table<T>({ cols, rows, render, empty, widths, noteFor, footer, s
     {storageKey && (
       <div className="tbl-cols">
         <button className="chip" onClick={() => setChooser(o => !o)}>الأعمدة</button>
+        {density && <button className="chip" onClick={toggleDensity}>{compact ? 'صفوف مرتاحة' : 'صفوف مضغوطة'}</button>}
         {chooser && (
           <div className="tbl-cols-panel">
             {cols.map((c, i) => (
@@ -108,7 +122,7 @@ export function Table<T>({ cols, rows, render, empty, widths, noteFor, footer, s
         )}
       </div>
     )}
-    <div className={`tbl-scroll${wide ? ' is-scrollable' : ''}`} ref={wrap}>
+    <div className={`tbl-scroll${wide ? ' is-scrollable' : ''}${compact ? ' is-compact' : ''}`} ref={wrap}>
     <table className={widths ? 'fixed' : undefined}>
       {widths && (
         <colgroup>

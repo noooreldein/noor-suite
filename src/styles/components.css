@@ -230,14 +230,11 @@ label.field { font-size: var(--t-xs); font-weight: 600; color: var(--soft); disp
    Pinned to the inline-start edge of the scroller, the control stays where the thumb
    is even when the row is wide. */
 @media (max-width: 560px) {
-  .tbl-scroll .actions-cell {
-    position: sticky;
-    /* the actions column is the last one, which in a right-to-left table is the left
-       edge — inline-end, not inline-start */
-    inset-inline-end: 0;
-    background: var(--card);
-    box-shadow: var(--shadow-pin);
-  }
+  /* The actions column is no longer pinned over the row. Pinning it meant the money column
+     scrolled underneath a 150px opaque cell, so the total was the one figure you could not
+     read. A phone row now carries one menu button, which fits beside the figures without
+     covering them. */
+  .tbl-scroll .actions-cell { justify-content: flex-end; }
 }
 
 /* Four columns have to fit a 390px phone: the identity of the row, who it is for, what it is
@@ -282,7 +279,11 @@ label.field { font-size: var(--t-xs); font-weight: 600; color: var(--soft); disp
    height everywhere, a header that stays put while the rows scroll under it, and figures
    that sit on their own baseline. */
 .tbl-scroll thead th { position: sticky; top: 0; z-index: 2; background: var(--card); }
-.tbl-scroll tbody tr { height: 36px; }
+.tbl-scroll tbody tr { height: 40px; }
+/* one row height everywhere: the padding is set so the row lands on 40px rather than 54 —
+   a table whose height is decided by its padding is a table that grows when someone changes a
+   line-height somewhere else */
+.tbl-scroll tbody td { padding-top: 4px; padding-bottom: 4px; }
 .tbl-scroll tfoot td { font-weight: 700; border-top: 1px solid var(--line-strong); background: var(--card); }
 .tbl-scroll tbody tr:hover { background: var(--bg); }
 .tbl-scroll tbody tr:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
@@ -340,3 +341,26 @@ label.field { font-size: var(--t-xs); font-weight: 600; color: var(--soft); disp
 .tbl-error { display: grid; gap: 8px; justify-items: start; padding: 22px 18px; }
 .tbl-error-title { font-size: var(--t-md); font-weight: 700; color: var(--ink); }
 .tbl-error-sub { font-size: var(--t-sm); color: var(--soft); max-width: 56ch; line-height: 1.7; }
+
+/* Density is a choice about the same table, not a different table: the columns and the figures
+   stay where they are, only the air changes. */
+.tbl-scroll.is-compact tbody tr { height: 30px; }
+.tbl-scroll.is-compact td, .tbl-scroll.is-compact th { padding-top: 2px; padding-bottom: 2px; }
+.tbl-scroll.is-compact tbody .actions-cell button { padding: 1px 6px; }
+.tbl-scroll.is-compact tbody td { font-size: var(--t-xs); line-height: 1.3; }
+
+/* Row controls are sized to the row, not the row to the controls: a 34px button inside a 40px
+   row forces the row to 54 and every list grows by a third for no information. */
+.tbl-scroll tbody .actions-cell .btn,
+.tbl-scroll tbody .actions-cell button { padding: 2px 8px; font-size: var(--t-xs); line-height: 1.4; }
+
+/* A table may never paint outside its card. The scroller's own width was set by the table's
+   min-content width, so a nine-column list rendered 90px past the card's edge with the number
+   column cut and no scrollbar to reach it: the wrapper was wider than the thing clipping it. */
+.card { min-width: 0; }
+.tbl-scroll { max-width: 100%; }
+
+/* The table runs to the card's edge by design, so its first and last cells carry the edge
+   themselves: a number flush against the card's border reads as clipped even when it is whole. */
+.tbl-scroll th:first-child, .tbl-scroll td:first-child { padding-inline-start: 14px; }
+.tbl-scroll th:last-child, .tbl-scroll td:last-child { padding-inline-end: 14px; }

@@ -27,11 +27,18 @@ export function isOverdue(inv: any, todayIso: string): boolean {
     && !!inv?.dueDate && String(inv.dueDate) < todayIso;
 }
 
-/** Money still owed on a document: not settled and not cancelled. The sales list's chip and
- *  the home screen's count both come from here — «غير مدفوعة» meant two different sets when
- *  each screen wrote its own test. */
-export function isUnpaid(inv: any): boolean {
+/** Money still owed on a document: not settled and not cancelled, which includes a part-paid
+ *  one. This is the money question, and it is not the same set as the «غير مدفوعة» chip: the
+ *  chip is one state of a row, this is everything that still owes money. They were the same
+ *  function once, so the chip said 9 and the card above it said 10 while both used the same
+ *  word — one word, one set, so the card says «لسه متحصلش» and the chip keeps «غير مدفوعة». */
+export function isStillOwed(inv: any): boolean {
   return inv?.status !== 'paid' && inv?.status !== 'cancelled' && inv?.kind !== 'return';
+}
+
+/** The state a row is in, as the chip row names it: exactly unpaid, not part-paid. */
+export function isUnpaid(inv: any): boolean {
+  return inv?.status === 'unpaid' && inv?.kind !== 'return';
 }
 
 /** The states a sales row can be in, in the order the chip row shows them. Every one the data
