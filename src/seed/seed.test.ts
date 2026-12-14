@@ -4,6 +4,7 @@ import { MAIN_BRANCH } from '../lib/branches';
 import { bucketOf, daysLate } from '../lib/receivables';
 import { incomeStatement, DEFAULT_COA } from '../lib/accounting';
 import { today, monthKey } from '../lib/dates';
+import { sellerTaxId, taxInvoiceGate } from '../lib/etax/issuer';
 
 /** The demo is the picture a buyer judges the product by, so its numbers have to be able to be
  *  true at the same time. Every check here is a way they could contradict each other: stock
@@ -170,6 +171,14 @@ describe('the seeded business adds up', () => {
       expect(Math.round((q.subtotal + q.tax_amount) * 100) / 100).toBe(q.total);
       expect(q.tax_rate).toBe(14);
     }
+  });
+
+  // The e-invoice is the thread this product is sold on, and the gate that allows it reads one
+  // field. A demo whose company has no registration number cannot print a tax invoice at all,
+  // so the seed has to carry one or the demo cannot show the feature it is demonstrating.
+  it('the demo company can print a tax invoice', () => {
+    expect(sellerTaxId(d.settings)).toMatch(/^\d{9}$/);
+    expect(taxInvoiceGate(d.settings)).toEqual({ ok: true, reason: '' });
   });
 
   it('the purchase orders are the three states an approver works through', () => {

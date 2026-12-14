@@ -20,6 +20,14 @@ cd "$(dirname "$0")/.."
 FAST=0
 [ "${1:-}" = "--fast" ] && FAST=1
 
+# The tip this run measured. A green with no tip in it is a claim about a tree nobody can name:
+# "check.sh = 9 passed" was true at 10c88a1 and false at the tip, and nothing in the output said
+# which one it meant. The dirty marker matters as much, because a green over uncommitted work is
+# a claim about a tree that is not in the history yet.
+TIP=$(git rev-parse --short HEAD 2>/dev/null || echo 'no-git')
+git diff --quiet 2>/dev/null || TIP="$TIP+dirty"
+echo "check: tip $TIP"
+
 ran=0
 failed=0
 skipped=0
@@ -56,22 +64,44 @@ gate "dash-after-number"    node scripts/dash-after-number.mjs
 gate "dash-selftest"        sh tests/dash-after-number-selftest.sh
 gate "tokens-hash"          node scripts/tokens-hash.mjs
 gate "workflow-filter"      node scripts/workflow-filter-gate.mjs
-# the bundle gate reads a build artefact, not the tree: without one there is nothing to inspect,
-# and saying so is not the same as passing it
-if [ -d dist ]; then
-  gate "bundle-mode"        sh scripts/check-bundle-mode.sh
+# ---- preconditions this script makes itself ---------------------------------
+# Two gates used to depend on how the caller ran the script: bundle-mode read VITE_PUBLIC_DEMO
+# out of the environment, and surface-audit needed a server that someone else had started. So
+# one invocation covered ten gates and a different invocation covered the other ten, and both
+# printed a green. A suite that reports a total it did not test is the defect one layer up from
+# a gate that ran none of its directory, so both preconditions are created here: the build
+# declares its own mode, and the audit gets a server this script starts and shuts down.
+if [ -n "${VITE_SUPABASE_URL:-}" ] && [ -n "${VITE_SUPABASE_ANON_KEY:-}" ]; then
+  echo "  bundle: live build against $VITE_SUPABASE_URL"
 else
-  printf 'SKIP  %-26s %s\n' "bundle-mode" "no dist/ to inspect — build first (VITE_PUBLIC_DEMO=1 npx vite build)"
-  skipped=1
+  export VITE_PUBLIC_DEMO=1
+  echo "  bundle: demo build — VITE_PUBLIC_DEMO=1 set by this script"
 fi
+gate "build"                npx vite build
+gate "bundle-mode"          sh scripts/check-bundle-mode.sh
 
-# the surface audit needs a running app; without one it says so rather than passing
-if [ -n "${SURFACE_AUDIT_BASE:-}" ]; then
-  gate "surface-audit"     node scripts/surface-audit.mjs "$SURFACE_AUDIT_BASE"
+BASE=${SURFACE_AUDIT_BASE:-http://localhost:5199/}
+VITE_PID=""
+if curl -sf -o /dev/null "$BASE" 2>/dev/null; then
+  echo "  surface: using the app already at $BASE"
 else
-  printf 'SKIP  %-26s %s\n' "surface-audit" "no running app — SURFACE_AUDIT_BASE=http://localhost:5199/ sh scripts/check.sh"
-  skipped=1
+  echo "  surface: starting a dev server at $BASE for the audit"
+  npx vite --port 5199 --strictPort > /tmp/check-surface.log 2>&1 &
+  VITE_PID=$!
+  for _i in $(seq 1 40); do sleep 1; curl -sf -o /dev/null "$BASE" 2>/dev/null && break; done
 fi
+# npx runs the server through two more processes (npm exec → sh → node), so killing the wrapper
+# leaves vite holding the port: the next run would find a stranger's server and audit that
+# instead of the build it just made. The pattern is safe to sweep because this branch only runs
+# when the port was free before the script took it.
+cleanup() {
+  [ -n "$VITE_PID" ] || return 0
+  kill "$VITE_PID" 2>/dev/null
+  pkill -f "vite --port 5199" 2>/dev/null
+  wait "$VITE_PID" 2>/dev/null
+}
+trap cleanup EXIT INT TERM
+gate "surface-audit"        node scripts/surface-audit.mjs "$BASE"
 
 echo
 if [ "$FAST" -eq 1 ]; then
@@ -83,12 +113,12 @@ fi
 
 echo
 if [ "$failed" -ne 0 ] || [ "$CANNOT" -ne 0 ]; then
-  echo "check: FAILED — $ran gate(s) run, $failed failed, $CANNOT could not run:$failed_names"
+  echo "check: FAILED at $TIP — $ran gate(s) run, $failed failed, $CANNOT could not run:$failed_names"
   [ "$CANNOT" -ne 0 ] && echo "  a gate that could not run is not a pass: set PGHOST/PGUSER/PGPASSWORD, or start the local stack"
   exit 1
 fi
 if [ "$skipped" -ne 0 ]; then
-  echo "check: all $ran gate(s) passed, $skipped skipped (see the SKIP line)"
+  echo "check: all $ran gate(s) passed at $TIP, $skipped skipped (see the SKIP line)"
 else
-  echo "check: all $ran gate(s) passed"
+  echo "check: all $ran gate(s) passed at $TIP"
 fi

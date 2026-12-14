@@ -10,7 +10,11 @@ export function seed(): db.DBData {
   const d = db.empty();
   const mk = (o: any) => ({ ...o, createdAt: new Date().toISOString() });
 
-  d.settings = { companyName: 'مؤسسة الأفق التجارية', currency: 'ج.م', vatRate: 14, lang: 'ar', theme: 'light' };
+  // The tax registration is part of the demo, not a field left for the visitor to invent: the
+  // settings card is what gates printing a tax invoice, so a demo company without one cannot
+  // show the e-invoice at all, and an empty box on the company tab reads as a broken screen.
+  // Nine digits, made up for the demo (the same shape as a real registration, 123-456-789).
+  d.settings = { companyName: 'مؤسسة الأفق التجارية', taxId: '100200300', currency: 'ج.م', vatRate: 14, lang: 'ar', theme: 'light' };
 
   d.products = [
     { id: 'prd_1', name: 'لابتوب Dell i7', sku: 'LP-001', category: 'إلكترونيات', price: 32000, cost: 27000, stock: 12, minStock: 3, unit: 'جهاز' },
