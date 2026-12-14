@@ -186,8 +186,11 @@ jobs:
           # and says nothing about the data next to it. Same shape the smoke test uses: the
           # signed-in user creates their own membership row.
           RESTORE_ORG="org_restore_$(date +%s)"
+          # With the service key: ns_members' insert policy lets an owner or admin of an org add a
+          # member, and this user is not one yet - that is the whole point of the row. Doing it as
+          # the user failed with an HTTP error from the policy, which is the API doing its job.
           curl -fsS -X POST "http://localhost:8080/rest/v1/ns_members" \
-            -H "apikey: $ANON_KEY" -H "Authorization: Bearer $tok" -H 'content-type: application/json' \
+            -H "apikey: $SERVICE_ROLE_KEY" -H "Authorization: Bearer $SERVICE_ROLE_KEY" -H 'content-type: application/json' \
             -d "{\"id\":\"mem_restore_$RESTORE_ORG\",\"org_id\":\"$RESTORE_ORG\",\"user_id\":\"$uid\",\"role\":\"owner\"}" >/dev/null
           memberships=$(docker compose exec -T db psql -U postgres -d "$POSTGRES_DB" -tAc \
             "select count(*) from ns_members where user_id='$uid'")
