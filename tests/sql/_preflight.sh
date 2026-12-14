@@ -39,3 +39,21 @@ require_suite_schema() {
     exit 2
   fi
 }
+
+# The gates that build their own database do not need one to exist first — they need the
+# dump and the migrations, which is what they build from. Checking the default database
+# instead refused in CI, where the service container's `postgres` is empty: the gate said
+# CANNOT RUN on a runner that could run it perfectly well, and a red workflow on a branch
+# about to become main is the one signal nobody should have to argue with.
+require_suite_dump() {
+  for f in docs/supabase-schema.sql deploy/db/10-supabase-compat.sql; do
+    if [ ! -f "$f" ]; then
+      echo "CANNOT RUN: $f is missing, so there is nothing to build a database from" >&2
+      exit 2
+    fi
+  done
+  if ! grep -q "ns_apply_op" docs/supabase-schema.sql; then
+    echo "CANNOT RUN: docs/supabase-schema.sql has no ns_apply_op, so it is not the suite's dump" >&2
+    exit 2
+  fi
+}

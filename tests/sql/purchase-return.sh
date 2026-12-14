@@ -8,7 +8,7 @@
 # line of ten cannot both succeed.
 set -eu
 . "$(dirname "$0")/_preflight.sh"
-require_suite_schema
+require_suite_dump
 DB=purchase_return
 PSQL="psql -q -v ON_ERROR_STOP=1 -At -d $DB"
 psql -q -c "drop database if exists $DB" -c "create database $DB"

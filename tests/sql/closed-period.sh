@@ -14,7 +14,7 @@
 set -eu
 
 . "$(dirname "$0")/_preflight.sh"
-require_suite_schema
+require_suite_dump
 
 ORG=org_period_test
 DB=period_guard

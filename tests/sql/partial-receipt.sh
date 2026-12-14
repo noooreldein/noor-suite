@@ -11,7 +11,7 @@
 #   5. each receipt is its own row, so two deliveries are two facts.
 set -eu
 . "$(dirname "$0")/_preflight.sh"
-require_suite_schema
+require_suite_dump
 DB=partial_receipt
 PSQL="psql -q -v ON_ERROR_STOP=1 -At -d $DB"
 psql -q -c "drop database if exists $DB" -c "create database $DB"

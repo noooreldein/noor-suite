@@ -14,7 +14,7 @@
 set -eu
 
 . "$(dirname "$0")/_preflight.sh"
-require_suite_schema
+require_suite_dump
 
 DB=payments_guard
 PSQL="psql -q -v ON_ERROR_STOP=1 -At -d $DB"
