@@ -277,7 +277,10 @@ export function seed(): db.DBData {
     bought[prd.id] = (bought[prd.id] ?? 0) + qty;
     // the supplier's price is net; VAT is added on the invoice, not taken out of the price
     const total = grossUp(qty * cost);
-    const paid = rnd() < 0.7;
+    // The two most recent bills are still open, the rest settled: a purchases list where every
+    // supplier has been paid is a shop with no supplier balance at all, which is as wrong as a
+    // list where nothing is. Deterministic, so the demo's counts are the same on every run.
+    const paid = i < LOT_PLAN.length - 2;
     purchaseInvoices.push({
       id: `inv_p${i + 1}`, kind: 'purchase', partnerId: row.supplier ?? pick(suppliers), date: row.date,
       items: [{ productId: prd.id, name: prd.name, qty, price: cost }],
@@ -376,6 +379,27 @@ export function seed(): db.DBData {
     // not a margin any shop has. The cost leaves cash, not inventory: no goods moved.
     { id: 'inv_svc_1', kind: 'sale', partnerId: 'ptn_2', date: addDays(today(), -35), items: [{ productId: null, name: 'تصميم موقع تعريفي', qty: 1, price: 18000 }, { productId: null, name: 'تركيب نظام إدارة وتدريب الفريق', qty: 1, price: 30000 }], total: 48000, status: 'paid', collected: 48000, deliveryCost: 16800 },
     { id: 'inv_svc_2', kind: 'sale', partnerId: 'ptn_4', date: addDays(today(), -4), items: [{ productId: null, name: 'متجر إلكتروني', qty: 1, price: 45000 }, { productId: null, name: 'إدارة صفحات شهرية', qty: 1, price: 6000 }], total: 51000, status: 'paid', collected: 51000, deliveryCost: 17850 },
+    // The same kind of work in the months before: an office reseller that installs networks and
+    // sells hardware has service revenue every month, not only in the two the dashboard opens
+    // on. Without these the four earlier months were hardware alone at 9-12% gross, so the chart
+    // told a story of four losses and a recovery rather than a business having an ordinary year.
+    // Dated by hand, and deliberately uneven, because six months that land on the same figure
+    // look generated.
+    ...([
+      { id: 'inv_svc_3', partnerId: 'ptn_6', back: 5, total: 51300, cost: 15750,
+        items: [{ name: 'تصميم هوية ومتجر إلكتروني', price: 36000 }, { name: 'إدارة صفحات لمدة شهرين', price: 15300 }] },
+      { id: 'inv_svc_4', partnerId: 'ptn_9', back: 4, total: 34200, cost: 10500,
+        items: [{ name: 'تركيب شبكة داخلية 12 نقطة', price: 27000 }, { name: 'تدريب الفريق على النظام', price: 7200 }] },
+      { id: 'inv_svc_5', partnerId: 'ptn_13', back: 3, total: 47880, cost: 14700,
+        items: [{ name: 'نظام إدارة مكتب محاسبة', price: 38000 }, { name: 'ترحيل أرصدة الافتتاح', price: 9880 }] },
+      { id: 'inv_svc_6', partnerId: 'ptn_10', back: 2, total: 41040, cost: 12600,
+        items: [{ name: 'شبكة وربط عيادات', price: 31000 }, { name: 'دعم فني لمدة ثلاثة أشهر', price: 10040 }] },
+    ] as any[]).map(p => ({
+      id: p.id, kind: 'sale', partnerId: p.partnerId,
+      date: `${monthStartOf(p.back)}-18`,
+      items: p.items.map((l: any) => ({ productId: null, name: l.name, qty: 1, price: l.price })),
+      total: p.total, status: 'paid', collected: p.total, deliveryCost: p.cost,
+    })),
   ].map(mk);
   (d.invoices as any[]).forEach((inv: any) => { if (!inv.branchId) inv.branchId = MAIN_BRANCH; });
 

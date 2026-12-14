@@ -83,15 +83,17 @@ export function QuotationsPage() {
                 <td className="mono">{q.reference}</td>
                 <td>{q.owner_name}</td>
                 <td className="mono">{fmtDate((q.created_date || q.createdAt || '').slice(0, 10))}</td>
-                <td className="mono">{Number(q.subtotal || 0).toLocaleString('en-US')}</td>
-                <td className="mono">{Number(q.tax_amount || 0).toLocaleString('en-US')}</td>
-                <td className="mono"><b>{Number(q.total || 0).toLocaleString('en-US')}</b></td>
+                <td className="mono">{Number(q.subtotal || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                <td className="mono">{Number(q.tax_amount || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                <td className="mono"><b>{Number(q.total || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b></td>
                 <td><Badge tone={q.status === 'approved' ? 'green' : q.status === 'rejected' ? 'red' : 'gray'}>{q.status}</Badge></td>
                 <td>
                   {staff && q.status === 'draft' && (
                     <Button size="sm" variant="outline" onClick={() => update('quotations' as any, q.id, { status: 'sent' })}>إرسال</Button>
                   )}
-                  {staff && <Button size="sm" variant="danger" onClick={() => remove('quotations' as any, q.id)}>حذف</Button>}
+                  {/* outline, not a red fill on every row: a destructive action repeated down
+                      the page stops reading as destructive and starts reading as decoration */}
+                  {staff && <Button size="sm" variant="outline" onClick={() => remove('quotations' as any, q.id)}>حذف</Button>}
                 </td>
               </tr>
             ))}
