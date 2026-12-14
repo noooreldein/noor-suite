@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { sha256 } from '../../lib/hash';
 import * as backend from '../../lib/backend';
+import { CLOUD_CONFIGURED } from '../../lib/backend';
 import { Badge } from '../../components/ui/Badge';
 import { useStore } from '../../store/AppStore';
 import { Button } from '../../components/ui/Button';
@@ -49,12 +50,23 @@ export function SettingsPage() {
     backend.loadCounts().then(c => { if (live) setCounts(c); }).catch(() => { if (live) setCounts(null); });
     return () => { live = false; };
   }, []);
+  // A local workspace has no server to count in, and the card used to render «—» in every row
+  // for it - a column of dashes on a screen whose job is to say how much there is. In a local
+  // build the numbers are the data the app is holding, which is the same fact counted where it
+  // lives. A cloud build still asks the database, and keeps «—» when the answer has not arrived.
+  const localCounts: Record<string, number> = {
+    products: data.products.length, partners: data.partners.length,
+    invoices: data.invoices.length, leads: data.leads.length,
+    employees: data.employees.length, tasks: data.tasks.length,
+    branches: data.branches.length, journals: data.journals.length,
+  };
+  const counted = counts ?? (CLOUD_CONFIGURED ? null : localCounts);
   const countRows: [string, number | string][] = [
-    ['المنتجات', counts?.products ?? '—'], ['الجهات', counts?.partners ?? '—'],
-    ['الفواتير', counts?.invoices ?? '—'], ['الفرص', counts?.leads ?? '—'],
-    ['الموظفين', counts?.employees ?? '—'], ['المهام', counts?.tasks ?? '—'],
-    ['الفروع', counts?.branches ?? '—'],
-    ['قيود اليومية', counts?.journals ?? '—'],
+    ['المنتجات', counted?.products ?? '—'], ['الجهات', counted?.partners ?? '—'],
+    ['الفواتير', counted?.invoices ?? '—'], ['الفرص', counted?.leads ?? '—'],
+    ['الموظفين', counted?.employees ?? '—'], ['المهام', counted?.tasks ?? '—'],
+    ['الفروع', counted?.branches ?? '—'],
+    ['قيود اليومية', counted?.journals ?? '—'],
   ];
 
   return (

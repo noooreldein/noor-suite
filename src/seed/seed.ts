@@ -16,6 +16,32 @@ export function seed(): db.DBData {
   // Nine digits, made up for the demo (the same shape as a real registration, 123-456-789).
   d.settings = { companyName: 'مؤسسة الأفق التجارية', taxId: '100200300', currency: 'ج.م', vatRate: 14, lang: 'ar', theme: 'light' };
 
+  // Work orders: the workshop screen was an empty state in the demo, which reads as a screen
+  // that does not work. Three orders in the three live states, none delivered - delivering is
+  // what takes parts out of stock and posts the invoice, so a seeded delivered order would have
+  // to carry its stock moves and journal entries with it to stay true, and the demo already has
+  // 218 invoices to look at.
+  d.workOrders = [
+    { id: 'wo_1', number: 'WO-1041', status: 'in_progress', customerId: 'ptn_1',
+      description: 'صيانة لابتوب Dell i7 — شاشة مكسورة', technician: 'م. كريم فؤاد',
+      dueDate: addDays(today(), 3),
+      parts: [{ productId: 'prd_2', name: 'شاشة Samsung 24 بوصة', qty: 1, price: 4500, cost: 3600 }],
+      labor: [{ desc: 'مصنعية تركيب وتجربة', amount: 300 }],
+      subtotal: 4800, vat: 672, total: 5472 },
+    { id: 'wo_2', number: 'WO-1042', status: 'new', customerId: 'ptn_2',
+      description: 'كيبورد ميكانيكي — أزرار مش بتستجيب', technician: 'م. سارة محمود',
+      dueDate: addDays(today(), 1),
+      parts: [{ productId: 'prd_3', name: 'كيبورد ميكانيكي', qty: 1, price: 850, cost: 600 }],
+      labor: [{ desc: 'تنظيف وفحص', amount: 150 }],
+      subtotal: 1000, vat: 140, total: 1140 },
+    { id: 'wo_3', number: 'WO-1043', status: 'ready', customerId: 'ptn_3',
+      description: 'سماعة رأس Pro — الصوت في ناحية واحدة', technician: 'م. كريم فؤاد',
+      dueDate: today(),
+      parts: [{ productId: 'prd_5', name: 'سماعة رأس Pro', qty: 1, price: 1250, cost: 900 }],
+      labor: [{ desc: 'تغيير كابل', amount: 200 }],
+      subtotal: 1450, vat: 203, total: 1653 },
+  ];
+
   d.products = [
     { id: 'prd_1', name: 'لابتوب Dell i7', sku: 'LP-001', category: 'إلكترونيات', price: 32000, cost: 27000, stock: 12, minStock: 3, unit: 'جهاز' },
     { id: 'prd_2', name: 'شاشة Samsung 24 بوصة', sku: 'MN-024', category: 'إلكترونيات', price: 4500, cost: 3600, stock: 30, minStock: 5, unit: 'جهاز' },
