@@ -47,8 +47,11 @@ export function Topbar({ title, onMenu, menuOpen }: { title: string; onMenu: () 
           </select>
         )}
         {PUBLIC_DEMO && (
-          <span className="badge demo-chip" title="البيانات تجريبية وتبقى على جهازك — لا يُحفظ شيء على خادم">
-            <span className="demo-chip-full">نسخة تجريبية — البيانات محفوظة على جهازك</span>
+          // «وهمية», not «محفوظة»: saved reads as saved until you delete it, and clearing the
+          // browser takes this away. The word has to stop someone typing a real customer's name
+          // into a demo, so it says the data is pretend rather than that it is safe.
+          <span className="badge demo-chip" title="بيانات وهمية على جهازك — لا يُحفظ شيء على خادم">
+            <span className="demo-chip-full">نسخة تجريبية — بيانات وهمية على جهازك</span>
             <span className="demo-chip-short">نسخة تجريبية</span>
           </span>
         )}

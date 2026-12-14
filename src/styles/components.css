@@ -212,6 +212,16 @@ label.field { font-size: var(--t-xs); font-weight: 600; color: var(--soft); disp
   .gs-kbd { display: none; }
   .topbar-date { display: none; }
   .demo-chip { font-size: var(--t-xs); padding: 3px 8px; }
+}
+
+/* The full sentence is 234px wide. With the menu button, the search, the branch and the date
+   beside it, the bar stopped fitting at 701 and the page scrolled sideways by 33px, so the
+   sentence now needs a bar that can hold it: it swaps to the short form below 1100 and the bar
+   is allowed to wrap below 900 instead of pushing the document wider than the screen. */
+@media (max-width: 900px) {
+  .topbar { flex-wrap: wrap; row-gap: 8px; }
+}
+@media (max-width: 1100px) {
   .demo-chip-full { display: none; }
   .demo-chip-short { display: inline; }
 }
