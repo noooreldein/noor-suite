@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { MOTION, easeExpoOut } from '../../lib/motion';
+import { useReducedMotion } from '../../hooks/useReducedMotion';
 
 /** A number that counts up when its data lands.
  *
@@ -17,11 +18,15 @@ export function CountUp({ value, start = true, duration = MOTION.count }: {
   duration?: number;
 }) {
   const target = Number.isFinite(value) ? value : 0;
-  const [shown, setShown] = useState(start ? 0 : target);
+  // a reader who asked for less movement gets the number, not the tween: the stylesheet cannot
+  // stop a counter that runs in JavaScript
+  const reduced = useReducedMotion();
+  const [shown, setShown] = useState(start && !reduced ? 0 : target);
   const frame = useRef<number | null>(null);
 
   useEffect(() => {
     if (!start) { setShown(0); return; }
+    if (reduced) { setShown(target); return; }
     if (typeof requestAnimationFrame === 'undefined') { setShown(target); return; }
     const began = performance.now();
     const tick = (now: number) => {
@@ -31,7 +36,7 @@ export function CountUp({ value, start = true, duration = MOTION.count }: {
     };
     frame.current = requestAnimationFrame(tick);
     return () => { if (frame.current !== null) cancelAnimationFrame(frame.current); };
-  }, [target, start, duration]);
+  }, [target, start, duration, reduced]);
 
   return <>{shown}</>;
 }

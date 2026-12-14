@@ -94,7 +94,11 @@ label.field { font-size: var(--t-xs); font-weight: 600; color: var(--soft); disp
 .searchbox::before { content: '⌕'; position: absolute; inset-inline-start: 10px; top: 50%; transform: translateY(-50%); color: var(--soft); }
 
 .chip { font-size: var(--t-xs); padding: 6px 13px; border-radius: var(--r-pill); border: 1px solid var(--line); background: var(--card); color: var(--soft); }
-.chip.on { background: var(--primary); border-color: var(--primary); color: var(--primary-ink); font-weight: 600; }
+/* The selected filter is a state, not the screen's action: filled petrol here made two filled
+   accents on the sales and purchase lists (the chip and «+ فاتورة»), and a fill that appears
+   twice stops meaning "press this". Soft fill, petrol ink, petrol border: legible as selected,
+   silent beside the button that is the page's one action. */
+.chip.on { background: var(--primary-soft); border-color: var(--primary); color: var(--primary-text); font-weight: 600; }
 
 /* ===== Toasts ===== */
 .toasts { position: fixed; bottom: 22px; inset-inline-start: 22px; display: flex; flex-direction: column; gap: 8px; z-index: 300; }
