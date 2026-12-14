@@ -63,7 +63,7 @@ export function ClientProjectsPage() {
                 <td>
                   {p.status === 'draft' && <Button size="sm" variant="outline" onClick={() => update('projects' as any, p.id, { status: 'submitted', submitted_date: new Date().toISOString() })}>تقديم</Button>}
                   <Button size="sm" variant="outline" onClick={() => setAttachTo(p.id)}></Button>
-                  <Button size="sm" variant="danger" onClick={() => remove('projects' as any, p.id)}>حذف</Button>
+                  <Button size="sm" variant="danger-quiet" onClick={() => remove('projects' as any, p.id)}>حذف</Button>
                 </td>
               </tr>
             ))}

@@ -118,7 +118,7 @@ export function ServicesPage() {
                 <td>
                   <Button size="sm" variant="outline" onClick={() => startEdit(row)}>تعديل</Button>{' '}
                   <Button size="sm" variant="outline" onClick={() => toggle(row)}>{row.active === false ? 'إتاحة' : 'إيقاف'}</Button>{' '}
-                  <Button size="sm" variant="danger" onClick={() => { remove('services' as any, row.id); toast('تم حذف الخدمة'); }}>حذف</Button>
+                  <Button size="sm" variant="danger-quiet" onClick={() => { remove('services' as any, row.id); toast('تم حذف الخدمة'); }}>حذف</Button>
                 </td>
               </tr>
             ))}

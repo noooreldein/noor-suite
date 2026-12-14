@@ -76,7 +76,7 @@ export function BranchesModal({ onClose }: { onClose: () => void }) {
                 <div className="row" style={{ gap: 6 }}>
                   {b.id !== branch && <Button size="sm" variant="outline" onClick={() => setBranch(b.id)}>تعيين كحالي</Button>}
                   <Button size="sm" variant="outline" onClick={() => { setEditing(b.id); setRen(b.name); }}>تعديل</Button>
-                  {b.id !== 'main' && <Button size="sm" variant="danger" onClick={() => del(b.id)}>حذف</Button>}
+                  {b.id !== 'main' && <Button size="sm" variant="danger-quiet" onClick={() => del(b.id)}>حذف</Button>}
                 </div>
               </>
             )}

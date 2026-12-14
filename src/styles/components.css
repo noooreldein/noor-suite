@@ -393,6 +393,10 @@ label.field { font-size: var(--t-xs); font-weight: 600; color: var(--soft); disp
 
 /* The table runs to the card's edge by design, so its first and last cells carry the edge
    themselves: a number flush against the card's border reads as clipped even when it is whole. */
+/* A destructive action inside a row is a quiet control: no fill, the ordinary soft ink, and the
+   red only on hover. The row's loudest element must never be the thing that removes it. */
+.btn-danger-quiet { background: transparent; border-color: transparent; color: var(--soft); }
+.btn-danger-quiet:hover { color: var(--bad-ink); background: var(--bad-fill); border-color: transparent; }
 .tbl-scroll th:first-child, .tbl-scroll td:first-child { padding-inline-start: 14px; }
 .tbl-scroll th:last-child, .tbl-scroll td:last-child { padding-inline-end: 14px; }
 

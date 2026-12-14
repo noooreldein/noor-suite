@@ -83,7 +83,7 @@ export function InventoryPage() {
             <div key="a" className="row">
               <Button size="sm" variant="outline" onClick={() => setAdjusting(p.id)}>إضافة مخزون</Button>
               <Button size="sm" variant="outline" onClick={() => setEditing(p.id)}>تعديل</Button>
-              {canDelete && <Button size="sm" variant="danger" onClick={() => setConfirmId(p.id)}>حذف</Button>}
+              {canDelete && <Button size="sm" variant="danger-quiet" onClick={() => setConfirmId(p.id)}>حذف</Button>}
             </div>,
           ]} />
       </div>

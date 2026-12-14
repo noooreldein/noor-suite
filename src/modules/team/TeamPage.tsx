@@ -8,7 +8,8 @@ import { Table } from '../../components/ui/Table';
 import { Modal } from '../../components/ui/Modal';
 import * as backend from '../../lib/backend';
 import type { Role } from '../../lib/permissions';
-import { ROLE_LABEL, ALL_ROLES, MANAGER_UP } from '../../lib/permissions';
+import { ROLE_LABEL, ALL_ROLES, MANAGER_UP, NAV_ROLES, canAccess } from '../../lib/permissions';
+import { routes } from '../../router/router';
 import { fmtDate } from '../../lib/dates';
 import { seatLimit, canAdd } from '../../lib/license';
 import { LimitBanner } from '../../components/system/LicenseLock';
@@ -71,9 +72,56 @@ export function TeamPage() {
 
   if (!org) {
     return (
+      <>
+      {/* A local workspace has no accounts, so it has no members - but it does have a team and
+          it does have roles, and «who can do what» is the first thing a clinic owner asks. This
+          is the same matrix the sidebar uses, read against the employees the workspace holds. */}
+      <div className="kpis">
+        <div className="kpi"><div className="k-label">أفراد الفريق</div><div className="k-num">{data.employees.length}</div></div>
+        <div className="kpi"><div className="k-label">الأدوار المعرّفة</div><div className="k-num">{ALL_ROLES.length}</div></div>
+        <div className="kpi"><div className="k-label">أقسام محكومة بدور</div>
+          <div className="k-num">{Object.values(NAV_ROLES).filter(r => r !== null).length}</div></div>
+      </div>
+
+      <div className="card" style={{ marginBottom: 16 }}>
+        <div className="card-head"><h3>الفريق</h3></div>
+        <div className="card-body" style={{ padding: 0 }}>
+          <Table widths={['', '160px', '140px', '130px']} cols={['الاسم', 'الوظيفة', 'القسم', 'الهاتف']} rows={data.employees}
+            render={(e: any) => [
+              <b key="n">{e.name}</b>,
+              <span key="r">{e.role}</span>,
+              <span key="d" className="muted">{e.department}</span>,
+              <span key="p" className="mono">{e.phone}</span>,
+            ]} />
+        </div>
+      </div>
+
+      <div className="card" style={{ marginBottom: 16 }}>
+        <div className="card-head"><h3>الأدوار والصلاحيات</h3></div>
+        <div className="card-body" style={{ padding: 0 }}>
+          <Table widths={['130px', '70px', '']} cols={['الدور', 'أقسام', 'اللي بيوصله']} rows={ALL_ROLES}
+            render={(role: Role) => {
+              const open = Object.keys(NAV_ROLES).filter(p => canAccess(role, p));
+              return [
+                <Badge key="r" tone={role === 'owner' ? 'primary' : 'gray'}>{ROLE_LABEL[role]}</Badge>,
+                <span key="c" className="mono">{open.length}</span>,
+                <span key="l" className="muted" style={{ fontSize: 'var(--t-xs)' }}>
+                  {open.map(p => routes.find(r => r.path === p)?.title ?? p).join(' · ')}
+                </span>,
+              ];
+            }} />
+        </div>
+        <div className="card-body" style={{ paddingTop: 0 }}>
+          <p className="muted" style={{ fontSize: 'var(--t-xs)', margin: 0 }}>
+            نفس المصفوفة اللي بتحكم القائمة الجانبية، وفي النسخة السحابية بيفرضها RLS على مستوى الصف مش الواجهة بس.
+            النسخة المحلية مفيهاش حسابات، فالأدوار هنا مرجع للفريق مش قفل على حد.
+          </p>
+        </div>
+      </div>
+
       <div className="card"><div className="card-body">
-        <h3>الشركة والفريق</h3>
-        <p style={{ color: 'var(--soft)', fontSize: 'var(--t-sm)' }}>تتوفر مساحة العمل والفريق والأدوار في الحساب السحابي (دخول / حساب جديد) — وستُرفع بياناتك المحلية تلقائياً عند أول تسجيل دخول.
+        <h3>الشركة والفريق في السحابة</h3>
+        <p style={{ color: 'var(--soft)', fontSize: 'var(--t-sm)' }}>تتوفر مساحة العمل والدعوات في الحساب السحابي (دخول / حساب جديد) — وستُرفع بياناتك المحلية تلقائياً عند أول تسجيل دخول.
         </p>
         {data.settings?.companyName && (
           <p style={{ marginTop: 10 }}>عندك كود دعوة من شركة؟
@@ -84,6 +132,7 @@ export function TeamPage() {
           </p>
         )}
       </div></div>
+      </>
     );
   }
 
@@ -141,7 +190,7 @@ export function TeamPage() {
                   {ALL_ROLES.map(r => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
                 </select>,
                 <span key="a" className="row" style={{ gap: 6 }}>
-                  {m.role !== 'owner' && isOwner && <Button size="sm" variant="danger" onClick={() => kick(m)}>إزالة</Button>}
+                  {m.role !== 'owner' && isOwner && <Button size="sm" variant="danger-quiet" onClick={() => kick(m)}>إزالة</Button>}
                 </span>,
               ];
             }}
@@ -166,7 +215,7 @@ export function TeamPage() {
                 <Badge key="r" tone="primary">{ROLE_LABEL[i.role as Role]}</Badge>,
                 i.used ? <Badge key="s" tone="gray">مستخدم</Badge> : <Badge key="s" tone="green">نشط</Badge>,
                 <span key="e" className="mono" style={{ fontSize: 'var(--t-xs)' }}>{fmtDate(String(i.expires_at).slice(0, 10))}</span>,
-                !i.used && isManagerUp ? <Button key="x" size="sm" variant="danger" onClick={async () => { await backend.deleteInvite(i.id); setInvites(await backend.listInvites()); }}>حذف</Button> : <span key="x" />,
+                !i.used && isManagerUp ? <Button key="x" size="sm" variant="danger-quiet" onClick={async () => { await backend.deleteInvite(i.id); setInvites(await backend.listInvites()); }}>حذف</Button> : <span key="x" />,
               ]}
               empty="لا توجد دعوات — أنشئ كود دعوة وأرسله إلى الموظف" />
           </div>

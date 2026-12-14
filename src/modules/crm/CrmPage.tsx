@@ -100,7 +100,7 @@ export function CrmPage() {
                     <Button size="sm" variant="outline" disabled={STAGES.findIndex(x => x.key === l.stage) === STAGES.length - 1}
                       title="انقل للمرحلة التالية" aria-label="انقل للمرحلة التالية" onClick={() => move(l.id, 1)}>›</Button>
                     <Button size="sm" variant="outline" onClick={() => setEditing(l.id)}>تعديل</Button>
-                    <Button size="sm" variant="danger" onClick={() => setConfirmId(l.id)}>حذف</Button>
+                    <Button size="sm" variant="danger-quiet" onClick={() => setConfirmId(l.id)}>حذف</Button>
                   </div>
                 </div>
               ))}

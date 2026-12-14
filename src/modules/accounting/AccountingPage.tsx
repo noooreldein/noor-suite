@@ -394,7 +394,7 @@ export function AccountingPage() {
                   <b key="b" className="mono">{a.isGroup ? '—' : money(row?.closing ?? 0, CURRENCY)}</b>,
                   a.isGroup ? <span key="x" /> : <span key="x" className="row" style={{ gap: 6 }}>
                     <Button size="sm" variant="outline" onClick={() => setAcctForm(a)}>تعديل</Button>
-                    {canDelete && <Button size="sm" variant="danger" onClick={() => { remove('accounts', a.id); toast('تم حذف الحساب'); }}>حذف</Button>}
+                    {canDelete && <Button size="sm" variant="danger-quiet" onClick={() => { remove('accounts', a.id); toast('تم حذف الحساب'); }}>حذف</Button>}
                   </span>,
                 ];
               }}
@@ -518,7 +518,7 @@ export function AccountingPage() {
                     </td>
                     <td><input type="number" value={l.debit || ''} onChange={e => set({ debit: Number(e.target.value) || 0, credit: 0 })} /></td>
                     <td><input type="number" value={l.credit || ''} onChange={e => set({ credit: Number(e.target.value) || 0, debit: 0 })} /></td>
-                    <td>{form.lines.length > 2 && <Button size="sm" variant="danger" onClick={() => setForm({ ...form, lines: form.lines.filter((_, xi) => xi !== i) })}>حذف</Button>}</td>
+                    <td>{form.lines.length > 2 && <Button size="sm" variant="danger-quiet" onClick={() => setForm({ ...form, lines: form.lines.filter((_, xi) => xi !== i) })}>حذف</Button>}</td>
                   </tr>
                 );
               })}

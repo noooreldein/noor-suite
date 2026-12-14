@@ -146,7 +146,7 @@ export function PayrollPanel() {
               r.cancelledAt ? <Badge key="s" tone="red">ملغي</Badge> : <Badge key="s" tone="green">مصروف </Badge>,
               r.cancelledAt
                 ? <span key="x" className="muted" style={{ fontSize: 'var(--t-xs)' }}>اتلغى — الشهر متاح للتشغيل تاني</span>
-                : <Button key="x" size="sm" variant="danger" onClick={() => setCancelId(r.id)}>إلغاء الشهر</Button>,
+                : <Button key="x" size="sm" variant="danger-quiet" onClick={() => setCancelId(r.id)}>إلغاء الشهر</Button>,
             ]} />
         </div>
       </div>
@@ -186,7 +186,7 @@ export function PayrollPanel() {
                 l.status === 'pending'
                   ? <div key="a" className="row">
                       <Button size="sm" onClick={() => { update('leaves', l.id, { status: 'approved', approvedAt: new Date().toISOString() }); toast('تم اعتماد الإجازة'); }}>موافقة</Button>
-                      <Button size="sm" variant="danger" onClick={() => update('leaves', l.id, { status: 'rejected' })}>رفض</Button>
+                      <Button size="sm" variant="danger-quiet" onClick={() => update('leaves', l.id, { status: 'rejected' })}>رفض</Button>
                     </div>
                   : <span key="a" />,
               ];

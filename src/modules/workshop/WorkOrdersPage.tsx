@@ -97,7 +97,7 @@ export function WorkOrdersPage() {
                 </Button>}
                 {wo.invoiceId && <Button size="sm" variant="outline" onClick={() => toast(`الفاتورة ${wo.invoiceId}`)}>الفاتورة </Button>}
                 {!isClosed(wo) && <Button size="sm" variant="outline" onClick={() => setEditing(wo.id)}>تعديل</Button>}
-                <Button size="sm" variant="danger" onClick={() => setConfirmId(wo.id)}>حذف</Button>
+                <Button size="sm" variant="danger-quiet" onClick={() => setConfirmId(wo.id)}>حذف</Button>
               </div>,
             ];
           }} />
@@ -165,7 +165,7 @@ function WoForm({ id, onClose }: { id: string | null; onClose: () => void }) {
           <input style={{ width: 70 }} type="number" min={1} value={l.qty} onChange={e => setParts(ps => ps.map((x, xi) => xi === i ? { ...x, qty: Number(e.target.value) || 0 } : x))} />
           <input style={{ width: 90 }} type="number" value={l.price} onChange={e => setParts(ps => ps.map((x, xi) => xi === i ? { ...x, price: Number(e.target.value) || 0 } : x))} />
           <span className="mono" style={{ width: 90, textAlign: 'end' }}>{num(l.qty * l.price)}</span>
-          <Button size="sm" variant="danger" onClick={() => setParts(ps => ps.filter((_, xi) => xi !== i))}>حذف</Button>
+          <Button size="sm" variant="danger-quiet" onClick={() => setParts(ps => ps.filter((_, xi) => xi !== i))}>حذف</Button>
         </div>
       ))}
       <Button size="sm" variant="outline" className="mt" onClick={addPart}>+ قطعة</Button>
@@ -175,7 +175,7 @@ function WoForm({ id, onClose }: { id: string | null; onClose: () => void }) {
         <div key={i} className="row" style={{ marginTop: 6 }}>
           <input style={{ flex: 2 }} value={l.desc} onChange={e => setLabor(ls => ls.map((x, xi) => xi === i ? { ...x, desc: e.target.value } : x))} placeholder="وصف العمل" />
           <input style={{ width: 110 }} type="number" value={l.amount} onChange={e => setLabor(ls => ls.map((x, xi) => xi === i ? { ...x, amount: Number(e.target.value) || 0 } : x))} />
-          <Button size="sm" variant="danger" onClick={() => setLabor(ls => ls.filter((_, xi) => xi !== i))}>حذف</Button>
+          <Button size="sm" variant="danger-quiet" onClick={() => setLabor(ls => ls.filter((_, xi) => xi !== i))}>حذف</Button>
         </div>
       ))}
       <Button size="sm" variant="outline" className="mt" onClick={() => setLabor(ls => [...ls, { desc: '', amount: 0 }])}>+ أجرة</Button>

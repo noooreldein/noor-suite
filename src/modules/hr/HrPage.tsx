@@ -65,7 +65,7 @@ export function HrPage() {
                 <span key="h" className="mono" style={{ color: 'var(--soft)' }}>{e.hiredAt}</span>,
                 <div key="a" className="row">
                   <Button size="sm" variant="outline" onClick={() => setEditing(e.id)}>تعديل</Button>
-                  <Button size="sm" variant="danger" onClick={() => setConfirmId(e.id)}>حذف</Button>
+                  <Button size="sm" variant="danger-quiet" onClick={() => setConfirmId(e.id)}>حذف</Button>
                 </div>,
               ]} />
           </div>

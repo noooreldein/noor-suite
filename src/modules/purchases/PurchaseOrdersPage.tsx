@@ -366,7 +366,7 @@ export function PurchaseOrdersPage() {
                       correction is a return or an adjustment that posts its own entry. */}
                   {!locked(po) && <>
                     <Button size="sm" variant="outline" onClick={() => setEditing(po.id)}>تعديل</Button>
-                    <Button size="sm" variant="danger" onClick={() => setConfirmId(po.id)}>حذف</Button>
+                    <Button size="sm" variant="danger-quiet" onClick={() => setConfirmId(po.id)}>حذف</Button>
                   </>}
                   {(po.status === 'received' || po.status === 'partially_received') && (
                     <Button size="sm" variant="outline" disabled={savingId === po.id} onClick={() => setReturning(po)}>مرتجع</Button>
@@ -510,7 +510,7 @@ function POFormModal({ id, onClose }: { id: string | null; onClose: () => void }
                 <td><input type="number" min={1} value={l.qty} style={{ width: 70 }} onChange={e => setLine(i, { qty: Number(e.target.value) || 0 })} /></td>
                 <td><input type="number" value={l.cost} style={{ width: 90 }} onChange={e => setLine(i, { cost: Number(e.target.value) || 0 })} /></td>
                 <td><b>{num(l.qty * l.cost)}</b></td>
-                <td><Button size="sm" variant="danger" onClick={() => setLines(ls => ls.filter((_, x) => x !== i))}>حذف</Button></td>
+                <td><Button size="sm" variant="danger-quiet" onClick={() => setLines(ls => ls.filter((_, x) => x !== i))}>حذف</Button></td>
               </tr>
             ))}
           </tbody>

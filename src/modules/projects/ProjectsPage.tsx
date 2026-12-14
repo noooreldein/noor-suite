@@ -67,7 +67,7 @@ export function ProjectsPage() {
                     <Button size="sm" variant="outline" disabled={STAGES.findIndex(x => x.key === t.stage) === STAGES.length - 1}
                       title="انقل للمرحلة التالية" aria-label="انقل للمرحلة التالية" onClick={() => move(t.id, 1)}>›</Button>
                     <Button size="sm" variant="outline" onClick={() => setEditing(t.id)}>تعديل</Button>
-                    <Button size="sm" variant="danger" onClick={() => setConfirmId(t.id)}>حذف</Button>
+                    <Button size="sm" variant="danger-quiet" onClick={() => setConfirmId(t.id)}>حذف</Button>
                   </div>
                 </div>
               ))}

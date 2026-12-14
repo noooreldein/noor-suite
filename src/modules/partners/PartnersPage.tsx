@@ -45,7 +45,7 @@ export function PartnersPage() {
             <div key="x" className="row">
               <Button size="sm" variant="outline" onClick={() => setProfileId(p.id)}>ملف 360</Button>
               <Button size="sm" variant="outline" onClick={() => setEditing(p.id)}>تعديل</Button>
-              <Button size="sm" variant="danger" onClick={() => setConfirmId(p.id)}>حذف</Button>
+              <Button size="sm" variant="danger-quiet" onClick={() => setConfirmId(p.id)}>حذف</Button>
             </div>,
           ]} />
       </div>
