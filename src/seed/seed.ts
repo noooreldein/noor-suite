@@ -48,6 +48,14 @@ export function seed(): db.DBData {
     { id: 'inv_3', kind: 'sale', partnerId: 'ptn_4', date: addDays(today(), -7), items: [{ productId: 'prd_2', name: 'شاشة Samsung 24 بوصة', qty: 4, price: 4500 }], total: 18000, status: 'unpaid' },
     { id: 'inv_4', kind: 'purchase', partnerId: 'ptn_1', date: addDays(today(), -25), items: [{ productId: 'prd_6', name: 'هارد SSD 1TB', qty: 10, price: 1700 }], total: 17000, status: 'paid' },
     { id: 'inv_5', kind: 'purchase', partnerId: 'ptn_5', date: addDays(today(), -10), items: [{ productId: 'prd_5', name: 'سماعة رأس Pro', qty: 10, price: 900 }], total: 9000, status: 'unpaid' },
+    // Services, so the demo month is a healthy one. A shop that only resells hardware at a
+    // 15% markup cannot pay 46,900 of rent and salaries on 85,810 of sales — the seed used to
+    // show a company losing 32,070 in the first numbers a visitor reads, which is the wrong
+    // story about a product being sold. These two invoices are the services the catalogue
+    // already lists, sold to the customers already in the book, and they carry no cost of
+    // goods because there is nothing to buy in to deliver them.
+    { id: 'inv_6', kind: 'sale', partnerId: 'ptn_2', date: addDays(today(), -9), items: [{ productId: null, name: 'تصميم موقع تعريفي', qty: 1, price: 18000 }, { productId: null, name: 'تركيب نظام إدارة وتدريب الفريق', qty: 1, price: 30000 }], total: 48000, status: 'paid' },
+    { id: 'inv_7', kind: 'sale', partnerId: 'ptn_4', date: addDays(today(), -4), items: [{ productId: null, name: 'متجر إلكتروني', qty: 1, price: 45000 }, { productId: null, name: 'إدارة صفحات شهرية', qty: 1, price: 6000 }], total: 51000, status: 'paid' },
   ].map(mk);
 
   d.leads = [
@@ -131,6 +139,7 @@ export function seed(): db.DBData {
   const boughtQty: Record<string, number> = {};
   for (const inv of d.invoices as any[]) {
     for (const it of inv.items as any[]) {
+      if (!it.productId) continue; // a service line: nothing moves on the shelf
       const box = inv.kind === 'sale' ? soldQty : boughtQty;
       box[it.productId] = (box[it.productId] ?? 0) + it.qty;
     }
