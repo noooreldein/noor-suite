@@ -102,6 +102,10 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 gate "surface-audit"        node scripts/surface-audit.mjs "$BASE"
+# the keyboard walk needs the same running app. It reloads each route so Tab starts at the top of
+# the document, which is why it takes a couple of minutes - the alternative is a green measured
+# from wherever the last click left focus.
+gate "keyboard-audit"       node scripts/keyboard-audit.mjs "$BASE"
 
 echo
 if [ "$FAST" -eq 1 ]; then

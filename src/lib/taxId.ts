@@ -31,6 +31,13 @@ export function taxIdError(raw: string): string {
   return normaliseTaxId(value) ? '' : 'الرقم الضريبي ٩ أرقام — اكتبه بالأرقام فقط، والشرطات مقبولة';
 }
 
+/** What the tax field shows: the raw digits while it has focus, the dashed form when it does
+ *  not. Formatting on every keystroke would fight the typist - the number arrives in one piece,
+ *  and the field settles on the same example the placeholder showed. */
+export function taxIdFieldValue(raw: string, focused: boolean): string {
+  return focused ? String(raw ?? '') : formatTaxId(String(raw ?? ''));
+}
+
 /** Display form: 123-456-789. Used when showing a stored number, never for storing it. */
 export function formatTaxId(value: string): string {
   const n = normaliseTaxId(value);

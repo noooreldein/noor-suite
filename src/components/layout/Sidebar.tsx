@@ -89,8 +89,14 @@ export function Sidebar({ route, onNavigate, open, setOpen }: Props) {
             return (
               <div key={g.label}>
                 <div className="side-group">{g.label}</div>
+                {/* href, not onClick alone: an <a> without one is not in the tab order and does
+                    not answer Enter, so the whole navigation was mouse-only. The hash router
+                    already listens for the hash, and onClick still closes the drawer on a
+                    phone. aria-current says which one you are on, which a class name alone
+                    never told a screen reader. */}
                 {items.map(p => (
-                  <a key={p} className={`side-link ${route === p ? 'active' : ''}`} onClick={() => onNavigate(p)}>
+                  <a key={p} href={`#/${p}`} aria-current={route === p ? 'page' : undefined}
+                    className={`side-link ${route === p ? 'active' : ''}`} onClick={() => onNavigate(p)}>
                     {routes.find(r => r.path === p)!.title}
                     {!moduleAllowed(p) && <span className="side-locked">مقفول</span>}
                   </a>

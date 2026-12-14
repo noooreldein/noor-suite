@@ -11,7 +11,7 @@ import { readSyncLog, clearSyncLog, logSync } from '../../lib/sync';
 import * as db from '../../lib/db';
 import { LicenseCard } from './LicenseCard';
 import { dateTime } from '../../lib/format';
-import { normaliseTaxId, taxIdError } from '../../lib/taxId';
+import { normaliseTaxId, taxIdError, taxIdFieldValue } from '../../lib/taxId';
 
 function CloudStatus() {
   const [email, setEmail] = useState<string | null>(null);
@@ -36,6 +36,7 @@ export function SettingsPage() {
   };
   const clearPw = () => { setSettings({ passwordHash: undefined } as any); toast('تم إلغاء قفل النظام'); };
   const [tab, setTab] = useState('company');
+  const [taxFocused, setTaxFocused] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const [form, setForm] = useState(settings);
 
@@ -78,9 +79,17 @@ export function SettingsPage() {
             {/* the example is a Latin numeral run inside an RTL label: without an isolate the
                 hyphens reorder it and it reads 789-456-123 */}
             <label className="field">الرقم الضريبي للشركة (تسعة أرقام، مثال <span dir="ltr">123-456-789</span>)</label>
-            <input value={(form as any).taxId ?? ''}
+            {/* digits while it is being typed, the dashed form the placeholder shows once focus
+                leaves: a field that reformats under the cursor loses characters people mean to
+                keep, and one that never formats never matches its own example */}
+            <input value={taxIdFieldValue((form as any).taxId ?? '', taxFocused)}
+              onFocus={() => setTaxFocused(true)}
               onChange={e => setForm({ ...form, taxId: e.target.value } as any)}
-              onBlur={e => { const n = normaliseTaxId(e.target.value); if (n) setForm({ ...form, taxId: n } as any); }} />
+              onBlur={e => {
+                setTaxFocused(false);
+                const n = normaliseTaxId(e.target.value);
+                if (n) setForm({ ...form, taxId: n } as any);
+              }} />
             {taxIdError((form as any).taxId ?? '') && (
               <div style={{ color: 'var(--bad-ink)', fontSize: 'var(--t-xs)', marginTop: -4 }}>{taxIdError((form as any).taxId ?? '')}</div>
             )}

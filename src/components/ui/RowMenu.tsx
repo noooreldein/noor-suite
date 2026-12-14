@@ -20,13 +20,24 @@ export function RowMenu({ actions, label = 'إجراءات الصف', heading }:
   const [at, setAt] = useState<{ top: number; left: number } | null>(null);
   const box = useRef<HTMLDivElement | null>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
+  const firstItem = useRef<HTMLButtonElement | null>(null);
+
+  // A menu that opens without taking focus is a menu a keyboard user has to Tab into, and the
+  // items behind the trigger are a scroll away on a long table. Focus moves to the first action,
+  // and every way of closing the menu puts focus back on the button that opened it, so the row
+  // you were on is the row you are on.
+  const close = (refocus = true) => {
+    setOpen(false);
+    if (refocus) trigger.current?.focus();
+  };
+  useEffect(() => { if (open) firstItem.current?.focus(); }, [open]);
 
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => {
       if (box.current && !box.current.contains(e.target as Node)) setOpen(false);
     };
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
     document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey);
     return () => {
@@ -63,9 +74,10 @@ export function RowMenu({ actions, label = 'إجراءات الصف', heading }:
               {heading}
             </div>
           )}
-          {ordered.map(a => (
+          {ordered.map((a, i) => (
             <button key={a.label} role="menuitem" className="btn btn-ghost btn-sm" disabled={a.disabled}
-              title={a.title} onClick={() => { setOpen(false); a.onClick(); }}
+              ref={i === 0 ? firstItem : undefined}
+              title={a.title} onClick={() => { close(); a.onClick(); }}
               style={{ justifyContent: 'flex-start', textAlign: 'start', opacity: a.disabled ? 0.45 : 1 }}>
               {a.label}
             </button>
