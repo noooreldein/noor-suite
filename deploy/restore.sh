@@ -30,7 +30,12 @@ if [ -f "$files" ]; then
   # after a clean start the storage gateway needs a moment: this waits for it
   docker compose run --rm --no-deps -T files-init >/dev/null
   tar -C backups -xf "$files"
-  dir=$(tar -tf "$files" | head -1 | cut -d/ -f1)
+  # The first entry names the directory the archive expands to. Read it without a pipeline:
+  # `tar -tf ... | head -1 | cut -d/ -f1` succeeds even when tar fails, leaving an empty name,
+  # and the sync below would then push /backup itself at the bucket.
+  listing=$(tar -tf "$files") || { echo "restore: cannot read $files" >&2; exit 1; }
+  dir=$(printf '%s\n' "$listing" | head -1 | cut -d/ -f1)
+  [ -n "$dir" ] || { echo "restore: $files names no directory" >&2; exit 1; }
   docker compose run --rm --no-deps -T --user "$(id -u):$(id -g)" -v "$PWD/backups:/backup" --entrypoint aws files-init \
     --endpoint-url http://files:8333 s3 sync "/backup/$dir" s3://noor-files --only-show-errors
   rm -rf "backups/$dir"

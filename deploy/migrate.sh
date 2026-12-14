@@ -23,7 +23,15 @@ psql -v ON_ERROR_STOP=1 -q -f /noor/10-supabase-compat.sql
 # function. So: apply it when the app's tables are absent, skip it when they are,
 # and always run the migrations below, which are idempotent and are how an
 # existing database gets a new column.
-if psql -tAc "select to_regclass('public.ns_settings') is not null" | grep -q t; then
+# Read the answer into a variable first. `psql ... | grep -q t` would report the pipeline's
+# status, which is grep's: a psql that could not connect reads as "the schema is not there",
+# and the next line would then apply a dump to a database that already has one. The probe
+# itself has to be able to fail.
+if ! probe=$(psql -tAc "select to_regclass('public.ns_settings') is not null"); then
+  echo "migrate: could not ask the database whether the schema is there — refusing to guess" >&2
+  exit 1
+fi
+if printf '%s' "$probe" | grep -q t; then
   echo "migrate: the schema is already there — skipping the dump, applying the migrations"
 else
   echo "migrate: Noor Suite schema"

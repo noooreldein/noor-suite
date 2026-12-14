@@ -23,6 +23,9 @@ DIST=${1:-dist}
 fail() { echo "FAIL bundle: $1" >&2; exit 1; }
 
 [ -d "$DIST" ] || fail "$DIST does not exist — nothing was built"
+# The emptiness check below is what catches a missing build; the pipeline itself cannot, since
+# `ls ... | head -1` reports head's status. Kept as a pipeline because it only lists, and the
+# line after it is the guard that fails.
 JS=$(ls "$DIST"/assets/main-*.js 2>/dev/null | head -1)
 [ -n "$JS" ] || fail "$DIST has no assets/main-*.js — nothing was built"
 
