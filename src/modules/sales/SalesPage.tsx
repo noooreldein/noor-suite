@@ -261,6 +261,12 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
           ? ['الجهة', 'الإجمالي', 'الحالة', '']
           : ['الرقم', 'الجهة', 'التاريخ', 'الأصناف', 'الإجمالي', 'الحالة', '']}
           widths={narrow ? ['36%', '25%', '15%', '24%'] : undefined} rows={rows}
+          storageKey="sales"
+          // the total of what is on screen, not of the page: a footer that sums the visible
+          // rows and calls it the total is a wrong number with a confident font
+          footer={narrow
+            ? [<b key="t">الإجمالي</b>, <b key="v" className="mono">{money(rows.reduce((s2, i) => s2 + Number(i.total || 0), 0), CURRENCY)}</b>, '', '']
+            : ['', <b key="t">الإجمالي</b>, '', '', <b key="v" className="mono">{money(rows.reduce((s2, i) => s2 + Number(i.total || 0), 0), CURRENCY)}</b>, '', '']}
           noteFor={(i: any) => {
             if (!refusedPrint || refusedPrint.id !== i.id) return null;
             return (

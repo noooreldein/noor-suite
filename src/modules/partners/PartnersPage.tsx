@@ -34,6 +34,8 @@ export function PartnersPage() {
       </div>
       <div className="card">
         <Table cols={['الاسم', 'النوع', 'الهاتف', 'البريد', 'العنوان', '']} rows={rows}
+          storageKey="partners"
+          footer={['', '', '', '', <b key="c">العدد {rows.length}</b>, '']}
           render={p => [
             <b key="n">{p.name}</b>,
             <Badge key="t" tone={p.type === 'customer' ? 'blue' : 'primary'}>{p.type === 'customer' ? 'عميل' : 'مورد'}</Badge>,

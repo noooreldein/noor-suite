@@ -12,11 +12,29 @@ interface Props<T> {
   /** An optional full-width note rendered under one row — a refusal belongs under the row it
    *  was refused from, not at the foot of a list the person has to scroll back down. */
   noteFor?: (row: T) => React.ReactNode | null;
+  /** A totals row, computed by the caller from the rows it is showing — not from the page.
+   *  A footer that sums only what fits on screen is a wrong number that looks authoritative. */
+  footer?: React.ReactNode[];
+  /** Where to remember which columns this person hid. A list that forgets your columns every
+   *  time you open it is a list you stop arranging. */
+  storageKey?: string;
 }
 
-export function Table<T>({ cols, rows, render, empty, widths, noteFor }: Props<T>) {
+export function Table<T>({ cols, rows, render, empty, widths, noteFor, footer, storageKey }: Props<T>) {
   const wrap = useRef<HTMLDivElement>(null);
   const [wide, setWide] = useState(false);
+  const [chooser, setChooser] = useState(false);
+  // which columns are hidden, remembered per list and per browser
+  const [hidden, setHidden] = useState<number[]>(() => {
+    if (!storageKey) return [];
+    try { return JSON.parse(localStorage.getItem(`ns_cols_${storageKey}`) ?? '[]'); } catch { return []; }
+  });
+  const toggleCol = (i: number) => setHidden(h => {
+    const next = h.includes(i) ? h.filter(x => x !== i) : [...h, i];
+    if (storageKey) localStorage.setItem(`ns_cols_${storageKey}`, JSON.stringify(next));
+    return next;
+  });
+  const shown = cols.map((c, i) => ({ c, i })).filter(x => !hidden.includes(x.i));
   // only claim the table scrolls when it actually does: a short table on a phone
   // must not carry a hint about columns that are all already visible
   useEffect(() => {
@@ -36,7 +54,21 @@ export function Table<T>({ cols, rows, render, empty, widths, noteFor }: Props<T
     <>
     {/* above the table, not below it: the cut column is at eye level, and a hint
         under a tall table is only found by someone already scrolling */}
-    {wide && <div className="tbl-hint">اسحب الجدول جانبيًا لرؤية بقية الأعمدة ←</div>}
+    {wide && <div className="tbl-hint">اسحب الجدول جانبيًا لرؤية بقية الأعمدة</div>}
+    {storageKey && (
+      <div className="tbl-cols">
+        <button className="chip" onClick={() => setChooser(o => !o)}>الأعمدة</button>
+        {chooser && (
+          <div className="tbl-cols-panel">
+            {cols.map((c, i) => (
+              <label key={c}>
+                <input type="checkbox" checked={!hidden.includes(i)} onChange={() => toggleCol(i)} /> {c}
+              </label>
+            ))}
+          </div>
+        )}
+      </div>
+    )}
     <div className={`tbl-scroll${wide ? ' is-scrollable' : ''}`} ref={wrap}>
     <table className={widths ? 'fixed' : undefined}>
       {widths && (
@@ -44,14 +76,14 @@ export function Table<T>({ cols, rows, render, empty, widths, noteFor }: Props<T
           {widths.map((w, i) => <col key={i} style={w ? { width: w } : undefined} />)}
         </colgroup>
       )}
-      <thead><tr>{cols.map(c => <th key={c}>{c}</th>)}</tr></thead>
+      <thead><tr>{shown.map(({ c }) => <th key={c}>{c}</th>)}</tr></thead>
       <tbody>
         {rows.map((r, i) => {
           const note = noteFor?.(r);
           return (
             <React.Fragment key={(r as any).id ?? i}>
               <tr>
-                {render(r, i).map((cell, ci) => {
+                {render(r, i).filter((_, ci) => !hidden.includes(ci)).map((cell, ci) => {
                   // a cell can ask for a class of its own: the actions cell is pinned to the
                   // scroll edge on a phone, and pinning has to be on the cell, not on a div
                   // inside it — sticky on a flex child in a table cell does nothing
@@ -64,6 +96,9 @@ export function Table<T>({ cols, rows, render, empty, widths, noteFor }: Props<T
           );
         })}
       </tbody>
+      {footer && (
+        <tfoot><tr>{footer.filter((_, ci) => !hidden.includes(ci)).map((cell, ci) => <td key={ci}>{cell}</td>)}</tr></tfoot>
+      )}
     </table>
     </div>
     </>

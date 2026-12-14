@@ -277,3 +277,20 @@ label.field { font-size: var(--t-xs); font-weight: 600; color: var(--soft); disp
 /* A module outside the plan says so in a word. It used to be a padlock emoji, which renders
    as a different picture on every platform and reads as decoration rather than a limit. */
 .side-locked { margin-inline-start: auto; font-size: var(--t-xs); opacity: .7; }
+
+/* The table is the product's main surface, so it is designed rather than defaulted: one row
+   height everywhere, a header that stays put while the rows scroll under it, and figures
+   that sit on their own baseline. */
+.tbl-scroll thead th { position: sticky; top: 0; z-index: 2; background: var(--card); }
+.tbl-scroll tbody tr { height: 36px; }
+.tbl-scroll tfoot td { font-weight: 700; border-top: 1px solid var(--line-strong); background: var(--card); }
+.tbl-scroll tbody tr:hover { background: var(--bg); }
+.tbl-scroll tbody tr:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.tbl-cols { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 6px; }
+/* The chooser is a row of chips rather than a floating panel: the card clips its overflow, so
+   a panel dropped under the button was cut off by the card's own edge, and the last columns
+   could not be reached at all. Inline costs one row and cannot be clipped. */
+.tbl-cols-panel { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.tbl-cols-panel label { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+  border: 1px solid var(--line); border-radius: var(--r-pill); padding: 3px 9px; font-size: var(--t-xs); cursor: pointer; }
+.tbl-cols-panel input { width: auto; margin: 0; }
