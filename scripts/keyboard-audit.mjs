@@ -96,29 +96,37 @@ const snapshot = () => page.evaluate((sel) => {
   return window.__kb.dom.map((d) => d.label);
 }, FOCUSABLE);
 
-/** Who has focus now, where it sits in the DOM order, and whether a ring is painted. */
+/** Who has focus now, where it sits in the document, and whether a ring is painted.
+ *
+ *  Order is measured by document position, not by membership of a snapshot list. Two reasons,
+ *  both learned by this gate failing on the team screen:
+ *
+ *   - Chrome puts a scrollable region in the tab order by itself, and such an element reports
+ *     `tabIndex === -1`. The team screen's permission matrix is a wide table inside a scrolling
+ *     wrapper, so Tab landed on it, a ring was painted, and the audit called it "not in the
+ *     route" because the list it compared against was built from `tabIndex >= 0`. The control
+ *     was reachable and visible; the measurement was wrong.
+ *   - React replaces nodes when a route re-renders, so identity against a snapshot is fragile
+ *     for the same reason.
+ *
+ *  So the walk records the document index of whatever takes focus, and "in order" means that
+ *  index never goes backwards. Whether an element was *reached* is still answered by identity
+ *  against the snapshot, and an element outside the snapshot is ring-checked against itself:
+ *  it is focused now, so any outline it paints is its ring.
+ */
 const focused = () => page.evaluate((sel) => {
   const el = document.activeElement;
   if (!el || el === document.body || !window.__kb) return { done: true };
-  // The list is re-derived here rather than reused from the snapshot: React replaces the
-  // sidebar's nodes when the route changes, so an indexOf against the snapshot's element
-  // objects reports every re-rendered control as "not in the route". The baseline ring values
-  // are still the snapshot's, by position.
-  const visible = (x) => {
-    if (x.disabled) return false;
-    if (x.getAttribute('aria-hidden') === 'true') return false;
-    const cs = getComputedStyle(x);
-    if (cs.visibility === 'hidden' || cs.display === 'none') return false;
-    return x.getClientRects().length > 0;
-  };
-  const fresh = [...document.querySelectorAll(sel)].filter((x) => visible(x) && x.tabIndex >= 0);
-  const i = fresh.indexOf(el);
+  const all = [...document.querySelectorAll('*')];
+  const docIndex = all.indexOf(el);
   const cur = window.__kb.ringOf(el);
   const curParent = el.parentElement ? window.__kb.ringOf(el.parentElement) : '';
+  const i = window.__kb.list.indexOf(el);
   const base = i >= 0 ? window.__kb.dom[i] : null;
-  // a ring is a painted change, on the element or on the wrapper a field draws it on
-  const ring = !!base && (cur !== base.self || curParent !== base.parent);
-  return { i, of: fresh.length, label: window.__kb.labelOf(el), ring, tag: el.tagName };
+  const cs = getComputedStyle(el);
+  const painted = cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0;
+  const ring = base ? (cur !== base.self || curParent !== base.parent) : painted;
+  return { i, docIndex, of: all.length, label: window.__kb.labelOf(el), ring, tag: el.tagName };
 }, FOCUSABLE);
 
 const auditRoute = async (route) => {
@@ -151,15 +159,21 @@ const auditRoute = async (route) => {
     await page.keyboard.press('Tab');
     const st = await focused();
     if (st.done) break;
-    if (st.i < 0) { outOfOrder.push({ at: walked.length + 1, label: st.label + ' (not in the route snapshot)' }); continue; }
-    if (st.i < last) outOfOrder.push({ at: walked.length + 1, label: st.label });
-    last = st.i;
+    if (st.docIndex < last) outOfOrder.push({ at: walked.length + 1, label: st.label });
+    last = st.docIndex;
     walked.push({ ...st, at: walked.length + 1 });
-    if (walked.length >= domOrder.length) break;
+    // the loop ends when every snapshot control has been reached - not when the walk is as long
+    // as the snapshot. A scrollable table that Chrome focuses is walked but is not in the
+    // snapshot, so counting total steps left the last control on the team screen unreached.
+    const reached = walked.filter((w) => w.i >= 0).length;
+    if (reached >= domOrder.length) break;
     if (walked.length >= MAX_TABS) { capped = true; break; }
   }
 
   const unseen = domOrder.map((d, i) => ({ i, label: d })).filter((d) => !walked.some((w) => w.i === d.i));
+  // controls the snapshot's `tabIndex >= 0` test cannot see, but Tab reaches - reported, and
+  // ring-checked, rather than failed as an order violation
+  const extra = walked.filter((w) => w.i < 0).map((w) => ({ at: w.at, label: w.label }));
   const noRing = walked.filter((w) => !w.ring).map((w) => ({ at: w.at, label: w.label }));
 
   // Where does Enter on a link actually go? The first few, so the check stays cheap.
@@ -187,7 +201,7 @@ const auditRoute = async (route) => {
     console.log(`  dom : ${domOrder.map((d, i) => `${i + 1}. ${d}`).join(' | ')}`);
     console.log(`  walk: ${walked.map((w) => `${w.at}:${w.i + 1}${w.ring ? '' : '!'} ${w.label}`).join(' | ')}`);
   }
-  return { domOrder, walked, unseen, noRing, outOfOrder, goes, capped };
+  return { domOrder, walked, unseen, extra, noRing, outOfOrder, goes, capped };
 };
 
 /** The two things a Tab walk cannot see: an overlay that opens and the focus it leaves behind. */
@@ -262,6 +276,7 @@ for (const route of routes) {
   // is red on every table route for as long as the design is what it is, which teaches nobody
   // anything.
   if (r.outOfOrder.length) bad.push(`order: tab #${r.outOfOrder[0].at} ${r.outOfOrder[0].label}`);
+  if (r.extra.length) console.log(`   note: ${r.extra.length} focusable(s) outside the tabIndex snapshot, reached and ring-checked: ${r.extra.map((e) => e.label).join(', ')}`);
   if (r.noRing.length) bad.push(`no ring: tab #${r.noRing[0].at} ${r.noRing[0].label}`);
   for (const g of r.goes) {
     if (g.landed !== g.expected) bad.push(`Enter on «${g.from}» went to ${g.landed}, not ${g.expected}`);
