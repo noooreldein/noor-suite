@@ -64,7 +64,18 @@ const sampleRoute = (route) => page.evaluate(async (route) => {
     });
     // the stagger lives on the reveal's CHILDREN, not on the container: sampling the container
     // reported one delay for every route, which is a measurement of nothing
-    const delays = Array.from(document.querySelectorAll('.reveal > *')).filter(visible)
+    // Follow the ladder the stylesheet draws: down through up to two single-child wrappers to
+    // the first level that holds more than one element, which is the level that gets the delays.
+    const staggered = [];
+    for (const head of document.querySelectorAll('.reveal')) {
+      let node = head;
+      for (let depth = 0; depth < 2; depth++) {
+        if (node.children.length !== 1 || node.children[0].children.length === 0) break;
+        node = node.children[0];
+      }
+      staggered.push(...node.children);
+    }
+    const delays = staggered.filter(visible)
       .map(el => getComputedStyle(el).transitionDelay)
       .filter(d => d && d !== '0s');
     const head = document.querySelector('.reveal');
@@ -72,7 +83,7 @@ const sampleRoute = (route) => page.evaluate(async (route) => {
     const dur = cs ? Math.max(parseFloat(cs.transitionDuration) || 0, parseFloat(cs.animationDuration) || 0) : 0;
     // a screen with nothing on it - a role lock, an empty state - has nothing to stagger, and
     // failing it would be a gate that cries wolf on every permission-gated route
-    const children = head ? head.children.length : 0;
+    const children = staggered.length;
     return { transforms, delays, dur, children };
   };
   location.hash = '/' + route;

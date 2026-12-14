@@ -406,7 +406,64 @@ label.field { font-size: var(--t-xs); font-weight: 600; color: var(--soft); disp
 .reveal[data-shown="1"] { opacity: 1; transform: none; }
 .reveal > * { opacity: 0; transform: translateY(var(--m-rise-from));
   transition: opacity var(--m-fade) var(--ease-out-hard), transform var(--m-rise) var(--ease-out-hard);
-  transition-delay: calc(var(--m-lead) + var(--i, 0) * var(--m-step)); }
+  transition-delay: var(--m-lead); }
+/* The stagger is positional, not a per-element variable. It used to read --i, which Reveal set by
+   cloning each child with a style prop - and a page component that does not forward `style` to
+   its own DOM node never receives it, so every child landed on the same delay and the stagger
+   silently did not exist. nth-child needs nothing from the children. */
+.reveal > *:nth-child(2) { transition-delay: calc(var(--m-lead) + 1 * var(--m-step)); }
+.reveal > *:nth-child(3) { transition-delay: calc(var(--m-lead) + 2 * var(--m-step)); }
+.reveal > *:nth-child(4) { transition-delay: calc(var(--m-lead) + 3 * var(--m-step)); }
+.reveal > *:nth-child(5) { transition-delay: calc(var(--m-lead) + 4 * var(--m-step)); }
+.reveal > *:nth-child(6) { transition-delay: calc(var(--m-lead) + 5 * var(--m-step)); }
+.reveal > *:nth-child(7) { transition-delay: calc(var(--m-lead) + 6 * var(--m-step)); }
+.reveal > *:nth-child(8) { transition-delay: calc(var(--m-lead) + 7 * var(--m-step)); }
+.reveal > *:nth-child(9) { transition-delay: calc(var(--m-lead) + 8 * var(--m-step)); }
+.reveal > *:nth-child(10) { transition-delay: calc(var(--m-lead) + 9 * var(--m-step)); }
+.reveal > *:nth-child(11) { transition-delay: calc(var(--m-lead) + 10 * var(--m-step)); }
+.reveal > *:nth-child(n+12) { transition-delay: calc(var(--m-lead) + 11 * var(--m-step)); }
+
+/* Three screens (team, etax, pos) render one wrapper element and keep their rows a level or two
+   down, so a ladder that only reached the reveal's own children reached a single card. When a
+   child is an only child with children of its own, the ladder descends through it and that
+   wrapper stops animating, because a fade inside a fade reads as a slow screen rather than a
+   stagger. Two levels is the ceiling: a page that nests its rows inside three single-child
+   wrappers gets no stagger, and the motion audit's stagger column reads 1 for it rather than
+   the summary claiming otherwise. :has(> *) keeps the descent off a single child with nothing
+   inside it; a browser without :has falls back to the wrapper animating on its own, which is
+   what it did before these rules. */
+.reveal > *:only-child:has(> *) { opacity: 1; transform: none; transition: none; }
+.reveal > *:only-child:has(> *) > * { opacity: 0; transform: translateY(var(--m-rise-from));
+  transition: opacity var(--m-fade) var(--ease-out-hard), transform var(--m-rise) var(--ease-out-hard);
+  transition-delay: var(--m-lead); }
+.reveal > *:only-child:has(> *) > *:nth-child(2) { transition-delay: calc(var(--m-lead) + 1 * var(--m-step)); }
+.reveal > *:only-child:has(> *) > *:nth-child(3) { transition-delay: calc(var(--m-lead) + 2 * var(--m-step)); }
+.reveal > *:only-child:has(> *) > *:nth-child(4) { transition-delay: calc(var(--m-lead) + 3 * var(--m-step)); }
+.reveal > *:only-child:has(> *) > *:nth-child(5) { transition-delay: calc(var(--m-lead) + 4 * var(--m-step)); }
+.reveal > *:only-child:has(> *) > *:nth-child(6) { transition-delay: calc(var(--m-lead) + 5 * var(--m-step)); }
+.reveal > *:only-child:has(> *) > *:nth-child(7) { transition-delay: calc(var(--m-lead) + 6 * var(--m-step)); }
+.reveal > *:only-child:has(> *) > *:nth-child(8) { transition-delay: calc(var(--m-lead) + 7 * var(--m-step)); }
+.reveal > *:only-child:has(> *) > *:nth-child(9) { transition-delay: calc(var(--m-lead) + 8 * var(--m-step)); }
+.reveal > *:only-child:has(> *) > *:nth-child(10) { transition-delay: calc(var(--m-lead) + 9 * var(--m-step)); }
+.reveal > *:only-child:has(> *) > *:nth-child(11) { transition-delay: calc(var(--m-lead) + 10 * var(--m-step)); }
+.reveal > *:only-child:has(> *) > *:nth-child(n+12) { transition-delay: calc(var(--m-lead) + 11 * var(--m-step)); }
+.reveal > *:only-child:has(> *) > *:only-child:has(> *) { opacity: 1; transform: none; transition: none; }
+.reveal > *:only-child:has(> *) > *:only-child:has(> *) > * { opacity: 0; transform: translateY(var(--m-rise-from));
+  transition: opacity var(--m-fade) var(--ease-out-hard), transform var(--m-rise) var(--ease-out-hard);
+  transition-delay: var(--m-lead); }
+.reveal > *:only-child:has(> *) > *:only-child:has(> *) > *:nth-child(2) { transition-delay: calc(var(--m-lead) + 1 * var(--m-step)); }
+.reveal > *:only-child:has(> *) > *:only-child:has(> *) > *:nth-child(3) { transition-delay: calc(var(--m-lead) + 2 * var(--m-step)); }
+.reveal > *:only-child:has(> *) > *:only-child:has(> *) > *:nth-child(4) { transition-delay: calc(var(--m-lead) + 3 * var(--m-step)); }
+.reveal > *:only-child:has(> *) > *:only-child:has(> *) > *:nth-child(5) { transition-delay: calc(var(--m-lead) + 4 * var(--m-step)); }
+.reveal > *:only-child:has(> *) > *:only-child:has(> *) > *:nth-child(6) { transition-delay: calc(var(--m-lead) + 5 * var(--m-step)); }
+.reveal > *:only-child:has(> *) > *:only-child:has(> *) > *:nth-child(7) { transition-delay: calc(var(--m-lead) + 6 * var(--m-step)); }
+.reveal > *:only-child:has(> *) > *:only-child:has(> *) > *:nth-child(8) { transition-delay: calc(var(--m-lead) + 7 * var(--m-step)); }
+.reveal > *:only-child:has(> *) > *:only-child:has(> *) > *:nth-child(9) { transition-delay: calc(var(--m-lead) + 8 * var(--m-step)); }
+.reveal > *:only-child:has(> *) > *:only-child:has(> *) > *:nth-child(10) { transition-delay: calc(var(--m-lead) + 9 * var(--m-step)); }
+.reveal > *:only-child:has(> *) > *:only-child:has(> *) > *:nth-child(11) { transition-delay: calc(var(--m-lead) + 10 * var(--m-step)); }
+.reveal > *:only-child:has(> *) > *:only-child:has(> *) > *:nth-child(n+12) { transition-delay: calc(var(--m-lead) + 11 * var(--m-step)); }
+.reveal[data-shown="1"] > *:only-child:has(> *) > *,
+.reveal[data-shown="1"] > *:only-child:has(> *) > *:only-child:has(> *) > * { opacity: 1; transform: none; }
 .reveal[data-shown="1"] > * { opacity: 1; transform: none; }
 
 /* A sparkline draws left to right. pathLength=1 in the component makes the dash exactly one
@@ -415,7 +472,9 @@ label.field { font-size: var(--t-xs); font-weight: 600; color: var(--soft); disp
 .spark-line[data-drawn="1"] { stroke-dashoffset: 0; transition: stroke-dashoffset var(--m-draw) var(--ease-draw); }
 
 @media (prefers-reduced-motion: reduce) {
-  .reveal, .reveal > *, .spark-line { transition: none; opacity: 1; transform: none; stroke-dashoffset: 0; }
+  .reveal, .reveal > *, .reveal > *:only-child:has(> *) > *,
+  .reveal > *:only-child:has(> *) > *:only-child:has(> *) > *,
+  .spark-line { transition: none; opacity: 1; transform: none; stroke-dashoffset: 0; }
   .nav-pill-edge { transition: none; }
 }
 

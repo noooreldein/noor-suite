@@ -30,6 +30,18 @@ export function Reveal({ children, when = true, className = '' }: {
     if (!when) { setEntered(false); return; }
     const el = ref.current;
     if (!el) return;
+    // The step is measured from the children that actually rendered, not from Children.toArray
+    // of what was passed in: at the router the only child is the page component, so counting the
+    // props gave a step of 0 and every child of every page landed on the same delay.
+    // Walk down through single-child wrappers to the first level that has more than one child.
+    // Two descents, the same ceiling the stylesheet's ladder has, so the step and the ladder
+    // always describe the same set of elements.
+    let node: Element = el;
+    for (let depth = 0; depth < 2; depth++) {
+      if (node.children.length !== 1 || node.children[0].children.length === 0) break;
+      node = node.children[0];
+    }
+    el.style.setProperty('--m-step', `${staggerStep(node.children.length)}ms`);
     if (typeof IntersectionObserver === 'undefined') { setEntered(true); return; }
     const io = new IntersectionObserver(([entry]) => {
       if (entry.isIntersecting) { setEntered(true); io.disconnect(); }
