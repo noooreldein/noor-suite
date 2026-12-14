@@ -177,21 +177,40 @@ label.field { font-size: var(--t-xs); font-weight: 600; color: var(--soft); disp
    under the title, and the hint is hidden because a touch screen has no Ctrl. */
 .topbar h1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .topbar-actions { margin-inline-start: auto; display: flex; gap: 10px; align-items: center; flex-wrap: nowrap; }
+/* the overflow control only exists below the phone breakpoint */
+.topbar-more { display: none; position: relative; }
+.topbar-more summary { list-style: none; cursor: pointer; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center;
+  border: 1px solid var(--line); border-radius: var(--r-2); background: var(--card); font-size: var(--t-lg); line-height: 1; }
+.topbar-more summary::-webkit-details-marker { display: none; }
+.topbar-more-panel { position: absolute; inset-inline-end: 0; top: 52px; z-index: 50; min-width: 240px; display: flex; flex-direction: column; gap: 8px;
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--r-3); padding: 12px; box-shadow: var(--shadow-float); }
+.topbar-more-panel .topbar-branch { width: 100%; }
+.topbar-more-date { color: var(--soft); font-size: var(--t-xs); }
 .topbar-branch { width: auto; padding: 6px 10px; }
 /* Amber is the product's word for «needs attention». A demo is not a problem, and on a public
    link the first thing a visitor reads should not look like a warning about their own data. */
 .demo-chip { background: var(--bg); color: var(--soft); border: 1px solid var(--line); white-space: nowrap; }
 .demo-chip-short { display: none; }
 @media (max-width: 700px) {
-  .topbar { flex-wrap: wrap; row-gap: 8px; padding: 10px 0 8px; }
+  .topbar { flex-wrap: wrap; row-gap: 8px; }
   .topbar h1 { font-size: var(--t-md); flex: 1 1 auto; }
-  .topbar-actions { width: 100%; margin-inline-start: 0; gap: 8px; }
   .gs-trigger { flex: 1 1 auto; justify-content: center; padding: 7px 10px; font-size: var(--t-xs); }
   .gs-kbd { display: none; }
   .topbar-date { display: none; }
   .demo-chip { font-size: var(--t-xs); padding: 3px 8px; }
   .demo-chip-full { display: none; }
   .demo-chip-short { display: inline; }
+}
+@media (max-width: 560px) {
+  /* one row: menu, title, bell, overflow. The controls that were stacked in two more rows
+     live in the overflow panel instead of pushing the data down the screen. */
+  .topbar { flex-wrap: nowrap; row-gap: 0; padding: 10px 0 8px; gap: 8px; }
+  .topbar h1 { font-size: var(--t-md); flex: 1 1 auto; }
+  .topbar-actions { margin-inline-start: auto; gap: 8px; }
+  .topbar-actions .gs-trigger, .topbar-actions .topbar-branch, .topbar-actions .topbar-date { display: none; }
+  .topbar-more-panel .btn { justify-content: center; }
+  .topbar-more { display: block; }
+  .topbar-menu { height: 44px; }
 }
 
 /* A table wider than the card scrolls, and the thumb stays visible so the cut
