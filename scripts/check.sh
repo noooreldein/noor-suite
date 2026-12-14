@@ -64,6 +64,11 @@ gate "dash-after-number"    node scripts/dash-after-number.mjs
 gate "dash-selftest"        sh tests/dash-after-number-selftest.sh
 gate "tokens-hash"          node scripts/tokens-hash.mjs
 gate "workflow-filter"      node scripts/workflow-filter-gate.mjs
+# A gate that runs only on the machine it was written on is the third way a check can be fiction,
+# after testing the wrong thing and being run by nobody: three browser gates imported puppeteer-core
+# and it was in neither package.json nor the lockfile, so they ran here and could not run in CI.
+gate "imports-declared"     node scripts/imports-declared.mjs
+gate "imports-selftest"     sh tests/imports-declared-selftest.sh
 # ---- preconditions this script makes itself ---------------------------------
 # Two gates used to depend on how the caller ran the script: bundle-mode read VITE_PUBLIC_DEMO
 # out of the environment, and surface-audit needed a server that someone else had started. So
