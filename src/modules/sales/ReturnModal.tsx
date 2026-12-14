@@ -51,7 +51,7 @@ export function ReturnModal({ invoiceId, onClose }: { invoiceId: string; onClose
       const p = data.products.find((x: any) => x.id === l.productId);
       const back = lineBaseQty({ qty: l.q, factor: l.factor });
       if (p) update('products', l.productId, stockAfter(p, inv.branchId || MAIN_BRANCH, back));
-      add('stockMoves', { type: 'return', productId: l.productId, name: l.name, delta: back, ref: retId });
+      add('stockMoves', { type: 'return', productId: l.productId, name: l.name, delta: back, ref: retId, branch: inv.branchId || MAIN_BRANCH });
     });
     add('journals', { date: today(), note: 'مرتجع مبيعات', ref: retId, source: 'return', lines: jl });
     });

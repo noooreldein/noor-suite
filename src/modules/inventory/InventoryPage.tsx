@@ -13,6 +13,7 @@ import { ProductFormModal } from './ProductFormModal';
 import { StockAdjustModal } from './StockAdjustModal';
 import { today } from '../../lib/dates';
 import { bstock, totalStock, branchName } from '../../lib/branches';
+import { stockFromMoves, stockValueFromMoves, lowStockFromMoves, branchStockFromMoves } from '../../lib/stock';
 import { BranchesModal } from './BranchesModal';
 import { TransferModal } from './TransferModal';
 import { useOrg } from '../../org/Org';
@@ -41,12 +42,15 @@ export function InventoryPage() {
 
   const rows = useMemo(() => data.products.filter(p =>
     (p.name.includes(q) || p.sku.toLowerCase().includes(q.toLowerCase()) || p.category.includes(q)) &&
-    (!lowOnly || p.stock <= p.minStock)
-  ), [data.products, q, lowOnly]);
+    // the reorder filter reads the shelf the movements describe, not the patched field
+    (!lowOnly || stockFromMoves(p, data.stockMoves).qty <= p.minStock)
+  ), [data.products, data.stockMoves, q, lowOnly]);
 
-  const stockValue = data.products.reduce((s, p) => s + p.stock * p.cost, 0);
+  // the value of what is on the shelf, from the movements, so a sale that wrote its movement and
+  // failed to patch the product still leaves this figure right
+  const stockValue = stockValueFromMoves(data.products, data.stockMoves);
   const moves = useMemo(() => [...data.stockMoves].sort((a: any, b: any) => (a.createdAt < b.createdAt ? 1 : -1)).slice(0, 300), [data.stockMoves]);
-  const low = data.products.filter(p => p.stock <= p.minStock);
+  const low = lowStockFromMoves(data.products, data.stockMoves);
 
   return (
     <>
@@ -74,7 +78,12 @@ export function InventoryPage() {
             <Badge key="c" tone="primary">{p.category}</Badge>,
             <span key="p" className="mono">{money(p.price, CURRENCY)}</span>,
             <span key="ct" className="mono" style={{ color: 'var(--soft)' }}>{money(p.cost, CURRENCY)}</span>,
-            (() => { const bs = bstock(p, branch); const tot = totalStock(p);
+            (() => {
+              // the row's shelf figure and its total come from the movements, so a movement
+              // recorded without the product patch still shows here
+              const bs = data.stockMoves.some((m: any) => m.productId === p.id)
+                ? branchStockFromMoves(p, data.stockMoves, branch) : bstock(p, branch);
+              const tot = stockFromMoves(p, data.stockMoves).qty;
               return (<span key="st" className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
                 {bs === 0 ? <Badge tone="red">نفد</Badge> : bs <= p.minStock ? <Badge tone="amber">{bs}</Badge> : <Badge tone="gray">{bs} {p.unit}</Badge>}
                 {data.branches.length > 1 && tot !== bs && <span style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>إجمالي {tot}</span>}

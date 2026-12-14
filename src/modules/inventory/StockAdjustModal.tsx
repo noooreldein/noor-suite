@@ -16,7 +16,7 @@ export function StockAdjustModal({ id, onClose }: { id: string; onClose: () => v
     if (jl.length && cashBlocked(jl)) return;
     const done = runOperation(() => {
       update('products', id, stockAfter(p, branch, qty));
-    add('stockMoves', { type: 'adjust', productId: id, name: p.name, delta: qty, ref: id });
+    add('stockMoves', { type: 'adjust', productId: id, name: p.name, delta: qty, ref: id, branch });
     if (jl.length) add('journals', { date: today(), note: `تسوية مخزون — ${p.name}`, ref: id, source: 'adjust', lines: jl });
     // the low-stock notice belongs to the same operation: if the server refuses
     // the adjustment, no notice goes out claiming the shelf is low

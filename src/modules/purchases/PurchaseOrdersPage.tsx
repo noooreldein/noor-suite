@@ -174,7 +174,7 @@ export function PurchaseOrdersPage() {
       const prod = data.products.find((p: any) => p.id === it.productId);
       const into = toBaseQty(l.qty, Number(it.factor) || 1);
       if (prod) update('products', it.productId, stockAfter(prod, branch, into));
-      add('stockMoves', { type: 'purchase', productId: it.productId, name: it.name, delta: into, ref: rcvId });
+      add('stockMoves', { type: 'purchase', productId: it.productId, name: it.name, delta: into, ref: rcvId, branch });
     });
     add('journals', { date: today(), note: `استلام أمر شراء #${po.number}`, ref: rcvId, source: 'purchase', lines: jl });
     // the line carries what arrived; the order's status follows from the lines
@@ -241,7 +241,7 @@ export function PurchaseOrdersPage() {
         const prod = data.products.find((x: any) => x.id === it.productId);
         const out = toBaseQty(l.qty, Number(it.factor) || 1);
         if (prod) update('products', it.productId, stockAfter(prod, branch, -out));
-        add('stockMoves', { type: 'return', productId: it.productId, name: it.name, delta: -out, ref: retId });
+        add('stockMoves', { type: 'return', productId: it.productId, name: it.name, delta: -out, ref: retId, branch });
       });
       add('journals', { date: today(), note: `مرتجع مشتريات — أمر #${po.number}`, ref: retId, source: 'return', lines: jl });
       const items = po.items.map((it: any, i: number) => {

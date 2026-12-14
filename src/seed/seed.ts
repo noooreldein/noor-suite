@@ -297,6 +297,22 @@ export function seed(): db.DBData {
     { id: 'mv_4', type: 'adjustment', productId: 'prd_6', name: 'هارد SSD 1TB', delta: -1, branch: BRANCH, ref: 'جرد دوري', date: addDays(today(), -1) },
   ].map(mk);
 
+  // ---- the count the shop opened with ----------------------------------------------------
+  // The shelf figure is derived from the movements now (src/lib/stock.ts), so every unit on the
+  // shelf has to have a movement behind it or the sum starts at zero and the shelf looks empty.
+  // The opening count is that first movement: for each product it is whatever makes the
+  // movements add up to the figure this seed has always shown, so the demo reads the same as
+  // before and the arithmetic behind it is complete rather than unexplained.
+  const movedSoFar: Record<string, number> = {};
+  (d.stockMoves as any[]).forEach((m: any) => { movedSoFar[m.productId] = (movedSoFar[m.productId] ?? 0) + (Number(m.delta) || 0); });
+  (d.products as any[]).forEach((p: any, i: number) => {
+    const opening = Math.round(((Number(p.stock) || 0) - (movedSoFar[p.id] ?? 0)) * 100) / 100;
+    (d.stockMoves as any[]).push(mk({
+      id: `mv_open_${i + 1}`, type: 'opening', productId: p.id, name: p.name,
+      delta: opening, branch: MAIN_BRANCH, ref: 'رصيد افتتاحي', date: addDays(today(), -30),
+    }));
+  });
+
   // ---- what the shop bought -------------------------------------------------------------
   // Sized from the month it belongs to, because a month that sold 350,000 of goods and bought
   // 129,000 of stock is a month whose shelves refilled themselves. The first lot is the

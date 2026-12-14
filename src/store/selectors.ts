@@ -1,6 +1,7 @@
 /** Business selectors — derived metrics from the DB (Odoo-style "computed fields"). */
 import { DBData } from '../lib/db';
 import { today, daysAgo } from '../lib/dates';
+import { stockValueFromMoves, lowStockFromMoves } from '../lib/stock';
 
 export const salesOf = (d: DBData) => d.invoices.filter(i => i.kind === 'sale');
 export const purchasesOf = (d: DBData) => d.invoices.filter(i => i.kind === 'purchase');
@@ -21,11 +22,12 @@ export function grossProfit(d: DBData): number {
 }
 
 export function inventoryValue(d: DBData): number {
-  return d.products.reduce((s, p) => s + p.stock * p.cost, 0);
+  // from the movements, the same figure the inventory screen shows
+  return stockValueFromMoves(d.products, d.stockMoves);
 }
 
 export function lowStock(d: DBData) {
-  return d.products.filter(p => p.stock <= p.minStock);
+  return lowStockFromMoves(d.products, d.stockMoves);
 }
 
 export function overdueInvoices(d: DBData) {
