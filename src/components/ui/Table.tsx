@@ -143,13 +143,17 @@ export function Table<T>({ cols, rows, render, empty, widths, noteFor, footer, s
           const note = noteFor?.(r);
           return (
             <React.Fragment key={(r as any).id ?? i}>
-              <tr>
+              <tr className="trow">
                 {render(r, i).filter((_, ci) => !hidden.includes(ci)).map((cell, ci) => {
                   // a cell can ask for a class of its own: the actions cell is pinned to the
                   // scroll edge on a phone, and pinning has to be on the cell, not on a div
                   // inside it — sticky on a flex child in a table cell does nothing
                   const own = React.isValidElement(cell) ? (cell.props as any)?.className : undefined;
-                  return <td key={ci} className={typeof own === 'string' ? own : undefined}>{cell}</td>;
+                  // The column's own heading travels with the cell, so that below 560px the row
+                  // can become a card with label/value pairs without the screen re-declaring its
+                  // fields a second time. One list, two layouts, one definition of what a row is.
+                  const visible = shown[ci]?.c ?? cols[ci];
+                  return <td key={ci} data-label={visible} className={typeof own === 'string' ? own : undefined}>{cell}</td>;
                 })}
               </tr>
               {note ? <tr className="row-note"><td colSpan={cols.length}>{note}</td></tr> : null}
