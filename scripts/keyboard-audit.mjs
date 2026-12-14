@@ -294,8 +294,11 @@ if (problems.length) {
   for (const p of problems) console.error(`  ${p}`);
   process.exit(1);
 }
-console.log(`\nkeyboard-audit: ${rows} routes, every focusable reached in page order, every one shows a ring, and Enter goes where the link says`);
+// the cap note comes before the summary: the summary is the last line of this output because it
+// is the line a gate prints, and a gate that reports "inventory: 94 tab stops" as its result
+// says nothing about whether the route passed
 if (cappedRoutes.length) {
-  console.log(`tab stops past the ${MAX_TABS} cap, so the tail of these routes was not walked:`);
+  console.log(`\ntab stops past the ${MAX_TABS} cap, so the tail of these routes was not walked:`);
   for (const c of cappedRoutes) console.log(`  ${c}`);
 }
+console.log(`\nkeyboard-audit: ${rows} routes, every focusable reached in page order, every one shows a ring, and Enter goes where the link says`);
