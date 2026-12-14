@@ -42,7 +42,11 @@ describe('the demo company keeps books that could be true', () => {
     expect(nos.every(Boolean)).toBe(true);
     expect(new Set(nos).size).toBe(nos.length);
     for (const inv of invoices) {
-      expect(inv.no).toMatch(inv.kind === 'sale' ? /^INV-\d{4}-\d{6}$/ : /^PUR-\d{4}-\d{6}$/);
+      // each document kind has its own series, and a return is a document with its own
+      const pattern = inv.kind === 'sale' ? /^INV-\d{4}-\d{6}$/
+        : inv.kind === 'return' ? /^RET-\d{4}-\d{6}$/
+        : /^PUR-\d{4}-\d{6}$/;
+      expect(inv.no).toMatch(pattern);
       expect(inv.no).toContain(String(inv.date).slice(0, 4));
     }
   });
@@ -56,15 +60,18 @@ describe('the demo company keeps books that could be true', () => {
     const inp = tb.rows.find(r => r.code === '1106');
     const sales = (books.invoices as any[]).filter(i => i.kind === 'sale' && i.status !== 'cancelled');
     const purchases = (books.invoices as any[]).filter(i => i.kind === 'purchase' && i.status !== 'cancelled');
+    // a return reverses both sides of the document it returns, so it comes off the same
+    // accounts the sale put them on: output VAT down, revenue down, stock back
+    const returns = (books.invoices as any[]).filter(i => i.kind === 'return');
     const sum = (rows: any[], k: string) => Math.round(rows.reduce((a, r) => a + (Number(r[k]) || 0), 0) * 100) / 100;
     // output VAT is what the sales documents charged, to the piastre
-    expect(Math.round(((out?.credit ?? 0) - (out?.debit ?? 0)) * 100) / 100).toBeCloseTo(sum(sales, 'vat'), 2);
+    expect(Math.round(((out?.credit ?? 0) - (out?.debit ?? 0)) * 100) / 100).toBeCloseTo(sum(sales, 'vat') - sum(returns, 'vat'), 2);
     // input VAT is what the purchase documents charged
     expect(Math.round(((inp?.debit ?? 0) - (inp?.credit ?? 0)) * 100) / 100).toBeCloseTo(sum(purchases, 'vat'), 2);
     // and revenue is the net, not the gross: the two differ by exactly the VAT charged
     const revenue = Math.round(((tb.rows.find(r => r.code === '4101')?.credit ?? 0)
       - (tb.rows.find(r => r.code === '4101')?.debit ?? 0)) * 100) / 100;
-    expect(revenue).toBeCloseTo(sum(sales, 'subtotal'), 2);
+    expect(revenue).toBeCloseTo(sum(sales, 'subtotal') - sum(returns, 'subtotal'), 2);
     expect(revenue).toBeLessThan(sum(sales, 'total'));
   });
 
