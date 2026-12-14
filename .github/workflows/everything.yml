@@ -1,0 +1,63 @@
+name: Everything
+
+# Fourteen gates ran where a person remembered to run them. check.sh existed, and no workflow
+# called it, so the suite that this whole tree is measured by was optional: a push could break
+# the keyboard walk, the affordance audit or the SQL sweep and the build stayed green. A gate
+# nobody runs is a comment with a shebang.
+#
+# No paths: filter, deliberately. The suite measures the whole tree - a token change moves a
+# layout, a seed change moves a table - and a paths list is a second inventory that drifts away
+# from what the steps actually read. This is the one workflow that runs on every push.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: everything-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: check.sh
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      # The browser audits launch a real Chrome, and check.sh's own copy of them does the same.
+      # The runner ships one; resolve it once so a renamed binary fails here with its version
+      # printed instead of inside an audit with a stack trace.
+      - name: The Chrome the audits get
+        run: |
+          CHROME=$(command -v google-chrome || command -v google-chrome-stable || echo /opt/google/chrome/chrome)
+          echo "CHROME=$CHROME" >> "$GITHUB_ENV"
+          "$CHROME" --version
+      # The gates that inspect a whole schema need a database built from the dump first; the rest
+      # build their own and ignore PGDATABASE. A missing database is a refusal, not a green, so
+      # this step failing is the correct outcome when the dump cannot be loaded.
+      - name: A database for the SQL gates
+        run: echo "PGDATABASE=$(sh tests/sql/_build.sh gate_db)" >> "$GITHUB_ENV"
+      - name: Every gate, in one command
+        run: sh scripts/check.sh
