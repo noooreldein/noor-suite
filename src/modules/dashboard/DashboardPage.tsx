@@ -15,9 +15,13 @@ import { useRoute } from '../../router/router';
 import { useStore } from '../../store/AppStore';
 import { today } from '../../lib/dates';
 import { isOverdue } from '../../lib/invoiceState';
-import { money, CURRENCY } from '../../lib/format';
+import { money, num, CURRENCY } from '../../lib/format';
 import { Reveal } from '../../components/ui/Reveal';
 import { CountUp } from '../../components/ui/CountUp';
+import { BarChart } from '../../components/charts/BarChart';
+import { StatCard } from '../../components/ui/StatCard';
+import { incomeStatement, DEFAULT_COA } from '../../lib/accounting';
+import { lastMonths, monthKey, monthName } from '../../lib/dates';
 
 export function DashboardPage() {
   const { data } = useStore();
@@ -41,6 +45,28 @@ export function DashboardPage() {
 
   const overdueTotal = overdue.reduce((t: number, i: any) => t + Number(i.total || 0), 0);
   const dueTodayTotal = dueToday.reduce((t: number, i: any) => t + Number(i.total || 0), 0);
+  // The month the KPI row is about, and the six months behind the chart. Both read the same
+  // invoices the reports page reads, so the dashboard and the reports cannot disagree about a
+  // month's sales: if they did, the buyer's second click would contradict the first screen.
+  const thisMonth = monthKey(today());
+  const monthSales = (data.invoices ?? []).filter((i: any) => i.kind === 'sale' && monthKey(String(i.date)) === thisMonth);
+  const monthPurchases = (data.invoices ?? []).filter((i: any) => i.kind === 'purchase' && monthKey(String(i.date)) === thisMonth);
+  const salesTotal = monthSales.reduce((s: number, i: any) => s + Number(i.total || 0), 0);
+  const purchaseTotal = monthPurchases.reduce((s: number, i: any) => s + Number(i.total || 0), 0);
+  const pl = useMemo(
+    () => incomeStatement(DEFAULT_COA, (data.journals ?? []) as any, `${thisMonth}-01`, today()),
+    [data.journals, thisMonth]);
+  const outstanding = (data.invoices ?? [])
+    .filter((i: any) => i.kind === 'sale' && i.status !== 'paid' && i.status !== 'cancelled')
+    .reduce((s: number, i: any) => s + Math.max(0, Number(i.total || 0) - Number(i.collected || 0)), 0);
+  const openTasks = (data.tasks ?? []).filter((t: any) => t.stage !== 'done' && t.status !== 'done');
+  const monthlySales = useMemo(() => lastMonths(6).map(k => ({
+    label: monthName(k),
+    value: (data.invoices ?? [])
+      .filter((i: any) => i.kind === 'sale' && monthKey(String(i.date)) === k)
+      .reduce((s: number, i: any) => s + Number(i.total || 0), 0),
+  })), [data.invoices]);
+
   const oldestDays = overdue.reduce((d: number, i: any) => {
     const days = Math.floor((Date.parse(today()) - Date.parse(String(i.dueDate))) / 86400000);
     return Math.max(d, days);
@@ -60,6 +86,7 @@ export function DashboardPage() {
   );
 
   return (
+    <div className="dash">
     <div className="card work-today">
       <div className="card-head"><h3>أعمل إيه دلوقتي</h3></div>
       {/* The entrance waits for the rows: `when` is true only once the workspace has data,
@@ -96,6 +123,59 @@ export function DashboardPage() {
       <div className="card-foot">
         <button className="link-btn" onClick={() => navigate('reports')}>الأرقام كلها — المبيعات والمصروفات وصافي الربح — في التقارير</button>
       </div>
+    </div>
+
+    {/* Under the queue: the month in four numbers, the six months behind it, what is being
+        worked on, and what is running out. Same invoices and same ledger the reports page
+        reads, so no figure here can disagree with the screen it opens. */}
+    <Reveal when={!isEmpty} className="dash-kpis">
+      <StatCard label="مبيعات الشهر" value={money(salesTotal, null)} sub={`${monthSales.length} فاتورة`} tone="green" />
+      <StatCard label="مشتريات الشهر" value={money(purchaseTotal, null)} sub={`${monthPurchases.length} فاتورة`} />
+      <StatCard label="صافي ربح الشهر" value={money(pl.net, null)}
+        sub={pl.net < 0 ? 'خسارة الشهر ده' : 'من القيود، بعد المصروفات'} tone={pl.net < 0 ? 'red' : 'primary'} />
+      <StatCard label="مستحق على العملاء" value={money(outstanding, null)} sub="لم يُحصَّل بعد" tone="amber" />
+    </Reveal>
+
+    <div className="dash-two">
+      <div className="card">
+        <div className="card-head"><h3>المبيعات آخر ٦ شهور</h3></div>
+        <div className="card-body">
+          <BarChart data={monthlySales} height={190} />
+        </div>
+      </div>
+      <div className="card">
+        <div className="card-head"><h3>أصناف تحت حد الطلب</h3></div>
+        <div className="card-body">
+          {lowStock.length === 0
+            ? <p className="muted">المخزون فوق الحدود.</p>
+            : lowStock.slice(0, 5).map((p: any) => (
+                <button key={p.id} className="work-row" onClick={() => { sessionStorage.setItem('ns_inv_low', '1'); navigate('inventory'); }}>
+                  <span className="work-what">
+                    <b>{p.name}</b>
+                    <span className="work-sub">المتاح {num(p.stock)} · حد الطلب {num(p.minStock)}</span>
+                  </span>
+                  <span className="work-num mono">{num(p.stock)}</span>
+                </button>
+              ))}
+        </div>
+      </div>
+      <div className="card">
+        <div className="card-head"><h3>شغل مفتوح</h3></div>
+        <div className="card-body">
+          {openTasks.length === 0
+            ? <p className="muted">مفيش مهام مفتوحة.</p>
+            : openTasks.slice(0, 5).map((t: any) => (
+                <button key={t.id} className="work-row" onClick={() => navigate('projects')}>
+                  <span className="work-what">
+                    <b>{t.title}</b>
+                    <span className="work-sub">{t.assignee || 'بدون مسؤول'}{t.due ? ` · مستحقة ${t.due}` : ''}</span>
+                  </span>
+                </button>
+              ))}
+        </div>
+      </div>
+    </div>
+
     </div>
   );
 }

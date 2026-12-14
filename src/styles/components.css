@@ -323,6 +323,10 @@ label.field { font-size: var(--t-xs); font-weight: 600; color: var(--soft); disp
 /* The home screen's work list: one row per thing to do, the count and the amount at the end of
    it. Rows, not cards: a card per task turns a to-do list into a poster. */
 .work-today { margin-bottom: 16px; }
+/* The queue is the first thing on the screen and the rest of the dashboard has to fit under it
+   in one frame at 1440x900, so its rows are tighter than a list row elsewhere. */
+.work-today .work-row { padding: 8px 2px; }
+.work-today .card-foot { padding-top: 8px; }
 .work-row { display: flex; align-items: center; gap: 12px; width: 100%; text-align: start;
   background: none; border: 0; border-top: 1px solid var(--line); padding: 11px 2px; cursor: pointer; }
 .work-row:first-child, .reveal > .work-row:first-child { border-top: 0; }
@@ -398,4 +402,14 @@ label.field { font-size: var(--t-xs); font-weight: 600; color: var(--soft); disp
 @media (prefers-reduced-motion: reduce) {
   .reveal, .reveal > *, .spark-line { transition: none; opacity: 1; transform: none; stroke-dashoffset: 0; }
   .nav-pill-edge { transition: none; }
+}
+
+/* The dashboard's body under the queue: four numbers, then the trend beside the work, then
+   what is running out. Two columns at a desk width and one at phone width, because four KPI
+   cards stacked at 390 is a scroll rather than a screen. */
+.dash-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+.dash-two { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr); gap: 12px; margin-bottom: 16px; }
+@media (max-width: 900px) {
+  .dash-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dash-two { grid-template-columns: minmax(0, 1fr); }
 }
