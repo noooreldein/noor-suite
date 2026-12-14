@@ -49,11 +49,14 @@ services:
       GOTRUE_JWT_AUD: authenticated
       GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
       GOTRUE_JWT_ADMIN_ROLES: service_role
-      GOTRUE_DISABLE_SIGNUP: "false"
+      # Closed by default: anyone who can reach /auth/v1/signup could otherwise create an
+      # account on a clinic's own server. The first owner is created once by
+      # deploy/first-owner.sh, and everyone after them joins by invite.
+      GOTRUE_DISABLE_SIGNUP: "${DISABLE_SIGNUP:-true}"
       GOTRUE_EXTERNAL_EMAIL_ENABLED: "true"
-      # a clinic has no mail server on day one: accounts are created instantly.
-      # Switch this off and set GOTRUE_SMTP_* to require email confirmation.
-      GOTRUE_MAILER_AUTOCONFIRM: "true"
+      # Off by default: an account that exists is an account whose address was proved. A
+      # clinic with no mail server yet sets SMTP settings and turns this on deliberately.
+      GOTRUE_MAILER_AUTOCONFIRM: "${AUTOCONFIRM_EMAIL:-false}"
       GOTRUE_SMTP_ADMIN_EMAIL: ${ADMIN_EMAIL}
       GOTRUE_LOG_LEVEL: info
 
