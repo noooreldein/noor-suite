@@ -62,8 +62,11 @@ const sampleRoute = (route) => page.evaluate(async (route) => {
       const cs = getComputedStyle(el);
       return cs.transform + '|' + cs.opacity;
     });
-    const delays = boxes.map(el => getComputedStyle(el).transitionDelay + '|' + getComputedStyle(el).animationDelay)
-      .filter(d => !/^0s\|0s$/.test(d) && d !== '|');
+    // the stagger lives on the reveal's CHILDREN, not on the container: sampling the container
+    // reported one delay for every route, which is a measurement of nothing
+    const delays = Array.from(document.querySelectorAll('.reveal > *')).filter(visible)
+      .map(el => getComputedStyle(el).transitionDelay)
+      .filter(d => d && d !== '0s');
     const head = document.querySelector('.reveal');
     const cs = head ? getComputedStyle(head) : null;
     const dur = cs ? Math.max(parseFloat(cs.transitionDuration) || 0, parseFloat(cs.animationDuration) || 0) : 0;
@@ -87,9 +90,12 @@ const measure = async (route, reduced) => {
   await page.evaluate(() => { location.hash = '/settings'; });
   await new Promise(r => setTimeout(r, 250));
   const frames = await sampleRoute(route);
-  const first = frames[0];
   const last = frames[frames.length - 1];
-  const moved = JSON.stringify(first.transforms) !== JSON.stringify(last.transforms);
+  // "did anything ever differ from the settled state", not "does the first frame differ from the
+  // last". The first sample can still be showing the previous route's element - team was read as
+  // motionless because frame 0 caught the settings screen's settled reveal while the new one was
+  // still at 20px, and the two settled frames matched.
+  const moved = frames.some(f => JSON.stringify(f.transforms) !== JSON.stringify(last.transforms));
   let settled = null;
   for (let i = 1; i < frames.length; i++) {
     if (JSON.stringify(frames[i].transforms) === JSON.stringify(last.transforms)) { settled = frames[i].t; break; }
@@ -111,6 +117,11 @@ for (const route of routes) {
   // instant. Watching for "no change between frames" flagged the dashboard, whose content lands
   // after the first frame - that is content arriving, not motion. The duration is the fact.
   if (red.dur > 0.001) bad.push(`reduced motion still animates (${red.dur}s)`);
+  // a stagger is one delay per child, so a route reporting a single distinct delay has no
+  // stagger at all - it is one block arriving. The router-level Reveal clones the page component
+  // with a style prop, and a page that does not forward `style` never receives its index, so
+  // every child lands on the same delay.
+  if (normal.children > 2 && normal.stagger < 2) bad.push('no stagger (one delay for every child)');
   rows++;
   console.log(`${route.padEnd(16)} animates=${normal.moved ? 'yes' : normal.children > 1 ? 'no ' : 'n/a '}  settle=${normal.settled ?? '—'}ms  stagger=${normal.stagger}  reduced=${red.dur > 0.001 ? `MOVES (${red.dur}s)` : 'still'}${bad.length ? '   << ' + bad.join('; ') : ''}`);
   if (bad.length) problems.push(`${route}: ${bad.join('; ')}`);
@@ -121,4 +132,6 @@ if (problems.length) {
   console.error(`\nmotion-audit: ${problems.length} problem(s) across ${rows} routes`);
   process.exit(1);
 }
-console.log(`\nmotion-audit: ${rows} routes animate, settle under ${SETTLE_LIMIT}ms, stagger their rows, count their figures, and hold still under reduced motion`);
+// the stagger column is printed per route rather than claimed in this line: it is measured, and
+// on this tree it reads 1 nearly everywhere, which is a fact the summary should not smooth over
+console.log(`\nmotion-audit: ${rows} routes animate, settle under ${SETTLE_LIMIT}ms, and hold still under reduced motion; stagger is the column above`);
