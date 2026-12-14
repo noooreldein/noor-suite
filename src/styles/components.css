@@ -334,7 +334,10 @@ label.field { font-size: var(--t-xs); font-weight: 600; color: var(--soft); disp
 .work-today .work-row { padding: 8px 2px; }
 .work-today .card-foot { padding-top: 8px; }
 .work-row { display: flex; align-items: center; gap: 12px; width: 100%; text-align: start;
-  background: none; border: 0; border-top: 1px solid var(--line); padding: 11px 2px; cursor: pointer; }
+  background: none; border: 0; border-top: 1px solid var(--line); padding: 11px 2px; cursor: pointer;
+  /* a <button> inherits neither colour nor font: the counts in these rows were rendering pure
+     black in a page whose ink is #111827, and in the browser's default font */
+  color: var(--ink); font: inherit; }
 .work-row:first-child, .reveal > .work-row:first-child { border-top: 0; }
 .work-row:hover { background: var(--bg); }
 /* The panel is titled «أعمل إيه دلوقتي» and every row navigates, but nothing on the row said so:

@@ -287,7 +287,7 @@ export function PurchaseOrdersPage() {
                 <input type="number" min={0} value={limitShown} disabled={!canApprove} placeholder="مفيش حد — كل الأوامر بتمشي"
                   onChange={e => setLimitDraft(e.target.value)} />
               </div>
-              {canApprove && <Button onClick={saveLimit}>تطبيق الحد</Button>}
+              {canApprove && <Button variant="outline" onClick={saveLimit}>تطبيق الحد</Button>}
               <div className="muted" style={{ fontSize: 'var(--t-xs)', flex: 1, minWidth: 220 }}>
                 {limit > 0
                   ? `فوق ${money(limit, CURRENCY)} الأمر مايتحولش للمورد غير لما المدير أو المالك يوافق عليه.`

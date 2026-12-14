@@ -179,7 +179,9 @@ export function EtaxPage() {
                 money(inv.total, CURRENCY),
                 rec ? <Badge tone={STATUS_TONE[rec.status]}>{STATUS_LABEL[rec.status]}</Badge> : <Badge tone="gray">مش مصدرة إلكتروني</Badge>,
                 <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-                  {!rec && <Button size="sm" onClick={() => setIssueFor(inv.id)}>إصدار إلكتروني</Button>}
+                  {/* outline: a filled button on every row is the accent repeated once per invoice, the
+                      same defect as thirty filled buttons on an invoice table */}
+                  {!rec && <Button size="sm" variant="outline" onClick={() => setIssueFor(inv.id)}>إصدار إلكتروني</Button>}
                   {rec && <Button size="sm" variant="outline" onClick={() => setDetailFor(inv.id)}>تفاصيل</Button>}
                   {rec && <Button size="sm" variant="outline" onClick={() => printRecord(rec)}>طباعة</Button>}
                   {rec && <Button size="sm" variant="outline" onClick={() => pdfRecord(rec)}>PDF</Button>}

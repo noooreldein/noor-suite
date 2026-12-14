@@ -168,7 +168,7 @@ export function PosPage() {
           <input style={{ flex: 1 }} value={q} placeholder="ابحث بالاسم أو الكود..." onChange={e => setQ(e.target.value)} />
           <button className="btn" onClick={zReport} title="تقرير إغلاق اليوم"> إغلاق اليوم</button>
         </div>
-        <div style={{ margin: '10px 0', fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>مبيعات اليوم: <b style={{ color: 'var(--primary)' }}>{money(todayTotal, CURRENCY)}</b> ({todaySales.length} فاتورة)
+        <div style={{ margin: '10px 0', fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>مبيعات اليوم: <b>{money(todayTotal, CURRENCY)}</b> ({todaySales.length} فاتورة)
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 12, marginTop: 6 }}>
           {products.map(p => (
@@ -179,7 +179,7 @@ export function PosPage() {
                 {(() => { const bs = bstock(p, branch); return bs === 0 ? <Badge tone="red">نفد في الفرع</Badge> : bs <= p.minStock ? <Badge tone="amber">{bs}</Badge> : <Badge tone="gray">{bs}</Badge>; })()}
               </div>
               <div style={{ fontWeight: 600, fontSize: 'var(--t-xs)', marginTop: 8 }}>{p.name}</div>
-              <div className="mono" style={{ fontSize: 'var(--t-xs)', color: 'var(--primary)' }}>{money(p.price, CURRENCY)}</div>
+              <div className="mono" style={{ fontSize: 'var(--t-xs)' }}>{money(p.price, CURRENCY)}</div>
             </button>
           ))}
           {!products.length && <div className="empty" style={{ gridColumn: '1/-1' }}>لا توجد نتائج</div>}
@@ -205,7 +205,7 @@ export function PosPage() {
             <tr><td>نقدية بداية الوردية</td><td><b>{money(activeShift.openingCash, CURRENCY)}</b></td></tr>
             <tr><td>عدد الفواتير</td><td><b>{shiftSales.length}</b></td></tr>
             <tr><td>إجمالي المبيعات</td><td><b>{money(shiftTotal, CURRENCY)}</b></td></tr>
-            <tr><td><b>النقدية المتوقعة بالدرج</b></td><td><b style={{ color: 'var(--primary)' }}>{money((activeShift.openingCash ?? 0) + shiftCash, CURRENCY)}</b></td></tr>
+            <tr><td><b>النقدية المتوقعة بالدرج</b></td><td><b>{money((activeShift.openingCash ?? 0) + shiftCash, CURRENCY)}</b></td></tr>
           </table>
           <label className="field">النقدية المعدودة فعلياً</label>
           <input type="number" min={0} value={countedCash} onChange={e => setCountedCash(Number(e.target.value) || 0)} />

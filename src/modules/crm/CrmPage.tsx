@@ -93,7 +93,7 @@ export function CrmPage() {
                   <div style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>{l.company ?? '—'}</div>
                   {/* the currency goes first, the way the card reads right to left: with the
                       number first the narrow card pushed «ج.م» past its edge and cut it */}
-                  <div className="mono" style={{ fontSize: 'var(--t-xs)', color: 'var(--primary)', margin: '4px 0' }}>{money(l.value, CURRENCY)}</div>
+                  <div className="mono" style={{ fontSize: 'var(--t-xs)', margin: '4px 0' }}>{money(l.value, CURRENCY)}</div>
                   <div className="row" style={{ gap: 4 }}>
                     <Button size="sm" variant="outline" disabled={STAGES.findIndex(x => x.key === l.stage) === 0}
                       title="انقل للمرحلة السابقة" aria-label="انقل للمرحلة السابقة" onClick={() => move(l.id, -1)}>‹</Button>

@@ -65,6 +65,14 @@ else
   skipped=1
 fi
 
+# the surface audit needs a running app; without one it says so rather than passing
+if [ -n "${SURFACE_AUDIT_BASE:-}" ]; then
+  gate "surface-audit"     node scripts/surface-audit.mjs "$SURFACE_AUDIT_BASE"
+else
+  printf 'SKIP  %-26s %s\n' "surface-audit" "no running app — SURFACE_AUDIT_BASE=http://localhost:5199/ sh scripts/check.sh"
+  skipped=1
+fi
+
 echo
 if [ "$FAST" -eq 1 ]; then
   echo "== sql gates: skipped (--fast)"
