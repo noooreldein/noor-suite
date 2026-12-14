@@ -3,7 +3,8 @@ import * as db from '../lib/db';
 import { addDays, today } from '../lib/dates';
 import { CODES, openingLines, purchaseLines, saleLines } from '../lib/accounting';
 import { backfillNumbers } from '../lib/invoiceNumber';
-import { fromGross, saleVatLines, purchaseVatLines } from '../lib/vat';
+import { fromGross, saleVatLines, purchaseVatLines, returnVatLines } from '../lib/vat';
+import { MAIN_BRANCH } from '../lib/branches';
 
 export function seed(): db.DBData {
   const d = db.empty();
@@ -122,11 +123,136 @@ export function seed(): db.DBData {
       paidAmount: status === 'partial' ? Math.round(total * 0.4) : 0,
     });
   }
+  // ---- the trading day in progress ------------------------------------------
+  // A demo that opens on an empty POS teaches the visitor that the product needs setting up
+  // before it does anything. This is a shop that has been open since nine: a shift with the
+  // float in the drawer, seven sales rung today across cash, card and credit, and one refund.
+  // Every figure here is a document, so the drawer, the shift close, the ledger and the stock
+  // all read the same rows.
+  const shiftId = 'shf_today';
+  const posSales: any[] = [];
+  const POS_PLAN = [
+    { method: 'cash', prd: 'prd_3', qty: 2 },
+    { method: 'card', prd: 'prd_7', qty: 4 },
+    { method: 'cash', prd: 'prd_14', qty: 1 },
+    { method: 'credit', prd: 'prd_2', qty: 1 },
+    { method: 'cash', prd: 'prd_17', qty: 3 },
+    { method: 'card', prd: 'prd_18', qty: 2 },
+    { method: 'cash', prd: 'prd_5', qty: 1 },
+  ];
+  POS_PLAN.forEach((row, i) => {
+    const prd = catalogue.find((p: any) => p.id === row.prd);
+    if (!prd || (avail[prd.id] ?? 0) < row.qty) return;
+    avail[prd.id] -= row.qty;
+    const total = row.qty * (priceOf.get(prd.id) ?? 0);
+    posSales.push({
+      id: `inv_pos_${i + 1}`, kind: 'sale', partnerId: pick(customers),
+      date: today(), dueDate: addDays(today(), 14), items: [{ productId: prd.id, name: prd.name, qty: row.qty, price: priceOf.get(prd.id) }],
+      total, status: row.method === 'credit' ? 'unpaid' : 'paid',
+      paidAmount: 0, paymentMethod: row.method, shiftId,
+    });
+  });
+  // One refund, against the first cash sale, out of the same drawer: a return is its own
+  // document, it puts the goods back on the shelf and it takes the money back out.
+  const refunded = posSales[0];
+  const refundLine = refunded ? (refunded.items as any[])[0] : null;
+  const refundDoc = refunded && refundLine ? {
+    id: 'inv_pos_ret_1', kind: 'return', partnerId: refunded.partnerId, date: today(),
+    originalId: refunded.id, items: [{ ...refundLine, qty: 1 }],
+    total: (priceOf.get(refundLine.productId) ?? 0), status: 'paid', paidAmount: 0,
+    paymentMethod: 'cash', shiftId,
+  } : null;
+  if (refundDoc && refundLine) avail[refundLine.productId] = (avail[refundLine.productId] ?? 0) + 1;
+
+  d.shifts = [{
+    id: shiftId, openedAt: `${today()}T09:00:00.000Z`, openingCash: 500, closedAt: null,
+  }].map(mk);
+
+  // A second branch holding the same catalogue at different quantities, so the transfer
+  // dialog has somewhere to move stock to and the inventory screen has a real total to show.
+  // branchStock is the source of truth per location and product.stock stays the total.
+  const BRANCH = 'br_talkha';
+  d.branches = [{ id: BRANCH, name: 'فرع طلخا' }].map(mk);
+  (d.products as any[]).forEach((p: any, i: number) => {
+    const at = i % 3 === 0 ? Math.min(Number(p.stock) || 0, 3) : 0;
+    p.branchStock = { [MAIN_BRANCH]: (Number(p.stock) || 0) - at, [BRANCH]: at };
+  });
+  // Four movements this week, the shape the movement log shows: two transfers to the branch
+  // and the sales that took stock back out of it.
+  d.stockMoves = [
+    { id: 'mv_1', type: 'transfer', productId: 'prd_2', name: 'شاشة Samsung 24 بوصة', delta: -3, branch: BRANCH, ref: 'تحويل', date: addDays(today(), -5) },
+    { id: 'mv_2', type: 'transfer', productId: 'prd_6', name: 'هارد SSD 1TB', delta: -2, branch: BRANCH, ref: 'تحويل', date: addDays(today(), -4) },
+    { id: 'mv_3', type: 'sale', productId: 'prd_2', name: 'شاشة Samsung 24 بوصة', delta: -1, branch: BRANCH, ref: 'inv_p1', date: addDays(today(), -2) },
+    { id: 'mv_4', type: 'sale', productId: 'prd_6', name: 'هارد SSD 1TB', delta: -1, branch: BRANCH, ref: 'inv_p2', date: addDays(today(), -1) },
+  ].map(mk);
+
+  // Three purchase orders in the three states that matter to an approver: one still a draft,
+  // one above the manager's limit waiting for a decision, one received — and the received one
+  // is a purchase invoice that already wrote its stock movement and its journal.
+  const receivedInvoice = purchaseInvoices[0];
+  d.purchaseOrders = [
+    {
+      id: 'po_draft', orderNo: 'PO-2026-001', supplierId: 'ptn_1', status: 'draft',
+      orderedOn: addDays(today(), -1), expectedOn: addDays(today(), 6),
+      items: [{ productId: 'prd_3', name: 'كيبورد ميكانيكي', qty: 10, cost: costOf.get('prd_3') }],
+      total: 10 * (costOf.get('prd_3') ?? 0),
+    },
+    {
+      id: 'po_pending', orderNo: 'PO-2026-002', supplierId: 'ptn_5', status: 'pending_approval',
+      orderedOn: addDays(today(), -2), expectedOn: addDays(today(), 5),
+      items: [{ productId: 'prd_1', name: 'لابتوب Dell i7', qty: 6, cost: costOf.get('prd_1') }],
+      total: 6 * (costOf.get('prd_1') ?? 0),
+    },
+    {
+      id: 'po_received', orderNo: 'PO-2026-003', supplierId: 'ptn_15', status: 'received',
+      orderedOn: addDays(today(), -8), expectedOn: addDays(today(), -3), receivedAt: addDays(today(), -3),
+      items: [{ productId: 'prd_9', name: 'طابعة ليزر Canon LBP', qty: 4, cost: costOf.get('prd_9') }],
+      total: 4 * (costOf.get('prd_9') ?? 0),
+      invoiceId: receivedInvoice ? receivedInvoice.id : null,
+    },
+  ].map(mk);
+
+  // Three quotations in the three states a salesperson works through, each with the VAT the
+  // document itself carries.
+  const quote = (id: string, customer: string, status: string, lines: { name: string; qty: number; price: number }[], daysAgo: number) => {
+    const subtotal = lines.reduce((t, l) => t + l.qty * l.price, 0);
+    const tax = Math.round(subtotal * (vatRate / 100) * 100) / 100;
+    return mk({
+      id, owner_name: customer, reference: `QT-2026-${id.slice(-1)}`, items: lines,
+      subtotal, tax_rate: vatRate, tax_amount: tax, total: Math.round((subtotal + tax) * 100) / 100,
+      currency: d.settings.currency, status, revision: 1, created_date: addDays(today(), -daysAgo),
+    });
+  };
+  d.quotations = [
+    quote('qtn_1', 'مدرسة النور الدولية', 'draft', [
+      { name: 'لابتوب Dell i7', qty: 8, price: 32000 },
+      { name: 'شاشة Samsung 24 بوصة', qty: 8, price: 4500 },
+    ], 2),
+    quote('qtn_2', 'شركة الأمل للمقاولات', 'sent', [
+      { name: 'طابعة ليزر Canon LBP', qty: 3, price: 6800 },
+      { name: 'حبر طابعة HP 12A', qty: 6, price: 950 },
+      { name: 'كبل HDMI 2م', qty: 10, price: 180 },
+    ], 6),
+    quote('qtn_3', 'مركز الرحمة الطبي', 'approved', [
+      { name: 'جهاز عرض Epson X49', qty: 1, price: 14500 },
+      { name: 'تركيب نظام إدارة وتدريب الفريق', qty: 1, price: 30000 },
+    ], 11),
+  ];
+
   d.invoices = [
-    ...saleInvoices, ...purchaseInvoices,
+    ...saleInvoices, ...purchaseInvoices, ...posSales, ...(refundDoc ? [refundDoc] : []),
     { id: 'inv_svc_1', kind: 'sale', partnerId: 'ptn_2', date: addDays(today(), -9), items: [{ productId: null, name: 'تصميم موقع تعريفي', qty: 1, price: 18000 }, { productId: null, name: 'تركيب نظام إدارة وتدريب الفريق', qty: 1, price: 30000 }], total: 48000, status: 'paid' },
     { id: 'inv_svc_2', kind: 'sale', partnerId: 'ptn_4', date: addDays(today(), -4), items: [{ productId: null, name: 'متجر إلكتروني', qty: 1, price: 45000 }, { productId: null, name: 'إدارة صفحات شهرية', qty: 1, price: 6000 }], total: 51000, status: 'paid' },
   ].map(mk);
+  (d.invoices as any[]).forEach((inv: any) => { if (!inv.branchId) inv.branchId = MAIN_BRANCH; });
+
+  // One open invoice in each aging bucket, so the report shows the report working rather than
+  // nine rows in the first two columns. Two of the open invoices are pushed back far enough to
+  // land in the 61-90 and the over-90 columns; their dates move with their due dates, because
+  // an invoice due 105 days ago that was issued last week is not a document anyone printed.
+  const openSales = (d.invoices as any[]).filter(i => i.kind === 'sale' && i.status !== 'paid' && i.status !== 'cancelled');
+  if (openSales[0]) { openSales[0].dueDate = addDays(today(), -75); openSales[0].date = addDays(today(), -89); }
+  if (openSales[1]) { openSales[1].dueDate = addDays(today(), -105); openSales[1].date = addDays(today(), -119); }
 
   d.leads = [
     { id: 'ld_1', name: 'م. مصطفى كامل', company: 'شركة الأفق', phone: '01011122233', stage: 'new', value: 15000 },
@@ -210,8 +336,9 @@ export function seed(): db.DBData {
     if (inv.status === 'cancelled') continue; // it never left the building
     for (const it of inv.items as any[]) {
       if (!it.productId) continue; // a service line: nothing moves on the shelf
-      const box = inv.kind === 'sale' ? soldQty : boughtQty;
-      box[it.productId] = (box[it.productId] ?? 0) + it.qty;
+      if (inv.kind === 'sale') soldQty[it.productId] = (soldQty[it.productId] ?? 0) + it.qty;
+      else if (inv.kind === 'return') soldQty[it.productId] = (soldQty[it.productId] ?? 0) - it.qty;
+      else boughtQty[it.productId] = (boughtQty[it.productId] ?? 0) + it.qty;
     }
   }
   // stock as it stood before these invoices: what is on the shelf now, minus what
@@ -231,8 +358,12 @@ export function seed(): db.DBData {
     const vat = Number(inv.vat) || 0;
     // a part-paid invoice collects what it collected and leaves the rest on the customer's
     // account; the old seed had only paid and unpaid, so every invoice was all or nothing
-    const collected = inv.status === 'paid' ? total : Number(inv.paidAmount) || 0;
-    const cogs = inv.kind === 'sale'
+    // a return takes money back out of the drawer, so its collection is negative and the
+    // drawer's own total is the sales minus the refunds, not a number the screen guesses
+    const collected = inv.kind === 'return'
+      ? -total
+      : inv.status === 'paid' ? total : Number(inv.paidAmount) || 0;
+    const cogs = inv.kind === 'sale' || inv.kind === 'return'
       ? (inv.items as any[]).reduce((sum, it) => sum + (costOf.get(it.productId) ?? 0) * it.qty, 0)
       : 0;
     const partner = (d.partners as any[]).find(p => p.id === inv.partnerId)?.name ?? '';
@@ -243,10 +374,25 @@ export function seed(): db.DBData {
       source: inv.kind,
       note: `${inv.kind === 'sale' ? 'فاتورة مبيعات' : 'فاتورة مشتريات'} — ${partner}`,
       lines: inv.kind === 'sale'
-        ? saleVatLines({ net, vat, collected, method: 'cash', cogs })
-        : purchaseVatLines({ net, vat, paid: collected }),
+        ? saleVatLines({ net, vat, collected, method: inv.paymentMethod ?? 'cash', cogs })
+        : inv.kind === 'return'
+          ? returnVatLines({ net, vat, cashRefunded: true, cogs })
+          : purchaseVatLines({ net, vat, paid: collected }),
     };
   });
+
+  // The rent, the payroll and the utilities were listed in d.ledger and never posted, so the
+  // income statement did not know about them: a frame showing 139,890 of sales and 86,882 of
+  // profit left about 49,000 of cost with nothing behind it. They are journals now, dated in
+  // the month they belong to, so sales minus cost minus expenses is the profit on the screen.
+  const expenseJournals = [
+    { id: 'jrn_rent', date: addDays(today(), -20), code: '5202', amount: 8000, note: 'إيجار المعرض' },
+    { id: 'jrn_sal', date: addDays(today(), -15), code: '5201', amount: 36500, note: 'رواتب الشهر الماضي' },
+    { id: 'jrn_util', date: addDays(today(), -10), code: '5203', amount: 2400, note: 'كهرباء وإنترنت' },
+  ].map(e => ({
+    id: e.id, date: e.date, source: 'expense', note: e.note,
+    lines: [{ code: e.code, debit: e.amount, credit: 0 }, { code: CODES.CASH, debit: 0, credit: e.amount }],
+  }));
 
   d.journals = [
     {
@@ -255,6 +401,7 @@ export function seed(): db.DBData {
       lines: openingLines([{ code: CODES.CASH, amount: OPENING_CASH }, { code: CODES.INVENTORY, amount: openingStock }]),
     },
     ...invoiceJournals,
+    ...expenseJournals,
   ];
 
   d.meta.seededAt = new Date().toISOString();

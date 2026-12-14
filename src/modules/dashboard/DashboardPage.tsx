@@ -60,6 +60,9 @@ export function DashboardPage() {
     .filter((i: any) => i.kind === 'sale' && i.status !== 'paid' && i.status !== 'cancelled')
     .reduce((s: number, i: any) => s + Math.max(0, Number(i.total || 0) - Number(i.collected || 0)), 0);
   const openTasks = (data.tasks ?? []).filter((t: any) => t.stage !== 'done' && t.status !== 'done');
+  const cogsRow = pl.expenses.find((r: any) => r.code === '5101');
+  const cogs = cogsRow ? cogsRow.amount : 0;
+  const expenses = Math.round((pl.totalExp - cogs) * 100) / 100;
   const monthlySales = useMemo(() => lastMonths(6).map(k => ({
     label: monthName(k),
     value: (data.invoices ?? [])
@@ -129,11 +132,12 @@ export function DashboardPage() {
         worked on, and what is running out. Same invoices and same ledger the reports page
         reads, so no figure here can disagree with the screen it opens. */}
     <Reveal when={!isEmpty} className="dash-kpis">
-      <StatCard label="مبيعات الشهر" value={money(salesTotal, null)} sub={`${monthSales.length} فاتورة`} tone="green" />
-      <StatCard label="مشتريات الشهر" value={money(purchaseTotal, null)} sub={`${monthPurchases.length} فاتورة`} />
-      <StatCard label="صافي ربح الشهر" value={money(pl.net, null)}
-        sub={pl.net < 0 ? 'خسارة الشهر ده' : 'من القيود، بعد المصروفات'} tone={pl.net < 0 ? 'red' : 'primary'} />
-      <StatCard label="مستحق على العملاء" value={money(outstanding, null)} sub="لم يُحصَّل بعد" tone="amber" />
+      <StatCard label="مبيعات الشهر" value={money(pl.totalRev, null)} sub={`${monthSales.length} فاتورة، صافي بدون ض.ق.م`} tone="green" />
+      <StatCard label="تكلفة المبيعات" value={money(cogs, null)} sub="بضاعة خرجت من المخزن" />
+      <StatCard label="مصروفات الشهر" value={money(expenses, null)} sub="إيجار ورواتب ومرافق" />
+      <StatCard label="صافي الربح" value={money(pl.net, null)}
+        sub={pl.net < 0 ? 'خسارة الشهر ده' : 'بعد التكلفة والمصروفات'} tone={pl.net < 0 ? 'red' : 'primary'} />
+      <StatCard label="مستحق على العملاء" value={money(outstanding, null)} sub="رصيد تراكمي، مش مبيعات الشهر" tone="amber" />
     </Reveal>
 
     <div className="dash-two">

@@ -407,7 +407,7 @@ label.field { font-size: var(--t-xs); font-weight: 600; color: var(--soft); disp
 /* The dashboard's body under the queue: four numbers, then the trend beside the work, then
    what is running out. Two columns at a desk width and one at phone width, because four KPI
    cards stacked at 390 is a scroll rather than a screen. */
-.dash-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+.dash-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
 .dash-two { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr); gap: 12px; margin-bottom: 16px; }
 @media (max-width: 900px) {
   .dash-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
