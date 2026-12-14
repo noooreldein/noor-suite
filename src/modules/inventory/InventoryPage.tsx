@@ -26,7 +26,11 @@ export function InventoryPage() {
   const { org } = useOrg();
   const canDelete = canDo((org?.role ?? null) as Role | null, MANAGER_UP);
   const [q, setQ] = useState('');
-  const [lowOnly, setLowOnly] = useState(false);
+  const [lowOnly, setLowOnly] = useState(() => {
+    const want = sessionStorage.getItem('ns_inv_low') === '1';
+    sessionStorage.removeItem('ns_inv_low');
+    return want;
+  });
   const [editing, setEditing] = useState<string | null>(null);
   const [adjusting, setAdjusting] = useState<string | null>(null);
   const [confirmId, setConfirmId] = useState<string | null>(null);

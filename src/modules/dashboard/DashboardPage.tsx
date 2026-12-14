@@ -4,6 +4,8 @@ import * as backend from '../../lib/backend';
 import { useRoute } from '../../router/router';
 import { useStore } from '../../store/AppStore';
 import { StatCard } from '../../components/ui/StatCard';
+import { today } from '../../lib/dates';
+import { isOverdue } from '../../lib/invoiceState';
 import { BarChart } from '../../components/charts/BarChart';
 import { DonutChart } from '../../components/charts/DonutChart';
 import { Badge } from '../../components/ui/Badge';
@@ -70,6 +72,16 @@ export function DashboardPage() {
   }, [data.products]);
 
   const lowStock = data.products.filter(p => p.stock <= p.minStock);
+  // the same set the sales list calls «فاتها ميعادها», from the same function
+  const overdueList = (data.invoices ?? []).filter((i: any) => isOverdue(i, today()));
+  const overdueTotal = overdueList.reduce((t: number, i: any) => t + Number(i.total || 0), 0);
+  const oldestOverdueDays = overdueList.reduce((d: number, i: any) => {
+    const days = Math.floor((Date.parse(today()) - Date.parse(String(i.dueDate))) / 86400000);
+    return Math.max(d, days);
+  }, 0);
+  const dueToday = (data.invoices ?? []).filter((i: any) =>
+    i.kind === 'sale' && i.status === 'unpaid' && String(i.dueDate) === today());
+  const dueTodayTotal = dueToday.reduce((t: number, i: any) => t + Number(i.total || 0), 0);
   const openTasks = data.tasks.filter(t => t.stage !== 'done');
   const overdue: any[] = useMemo(() => {
     if (figs && Array.isArray(figs.overdue)) {
@@ -101,6 +113,40 @@ export function DashboardPage() {
       {/* The row reads in one order at every width, right to left: what came in, what went
           out in purchase invoices, what the books say is left, and what is still owed. The
           grid keeps DOM order at 390 (two per row), so both layouts read the same way. */}
+      {/* What is in front of this person today, before any figure: the invoices that are past
+          their date, the ones due today, and the items under their reorder point. Each line is
+          the count and the action, and it opens the list filtered to exactly the set it
+          counted — a number a person cannot act on is a poster, not a home screen. */}
+      <div className="card work-today">
+        <div className="card-head"><h3>أعمل إيه دلوقتي</h3></div>
+        <div className="card-body">
+          <button className="work-row" onClick={() => { sessionStorage.setItem('ns_sales_tab', 'overdue'); navigate('sales'); }}>
+            <span className="work-what">
+              <b>فواتير فاتها ميعادها</b>
+              <span className="work-sub">{overdueList.length ? `أقدمها متأخرة ${oldestOverdueDays} يوم` : 'مفيش فاتورة متأخرة'}</span>
+            </span>
+            <span className="work-num mono">{overdueList.length}</span>
+            <span className="work-amount mono">{money(overdueTotal, CURRENCY)}</span>
+          </button>
+          <button className="work-row" onClick={() => { sessionStorage.setItem('ns_sales_tab', 'unpaid'); navigate('sales'); }}>
+            <span className="work-what">
+              <b>فواتير مستحقة النهاردة</b>
+              <span className="work-sub">{dueToday.length ? 'سلّمها قبل قفل اليوم' : 'مفيش مستحق النهاردة'}</span>
+            </span>
+            <span className="work-num mono">{dueToday.length}</span>
+            <span className="work-amount mono">{money(dueTodayTotal, CURRENCY)}</span>
+          </button>
+          <button className="work-row" onClick={() => { sessionStorage.setItem('ns_inv_low', '1'); navigate('inventory'); }}>
+            <span className="work-what">
+              <b>أصناف تحت حد الطلب</b>
+              <span className="work-sub">{lowStock.length ? lowStock.slice(0, 2).map((p: any) => p.name).join(' · ') : 'المخزون فوق الحدود'}</span>
+            </span>
+            <span className="work-num mono">{lowStock.length}</span>
+            <span className="work-amount" />
+          </button>
+        </div>
+      </div>
+
       <div className="kpis">
         <StatCard label="إيرادات المبيعات" value={money(revenue, null)} sub="فواتير البيع" tone="primary" unit={CURRENCY} />
         {/* invoice purchases, not the ledger's expenses: named so it is not read as total spend.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { paymentState } from './SalesPage';
+import { paymentState } from '../../lib/invoiceState';
 
 describe('an unpaid invoice is not a problem until it is due', () => {
   const today = '2026-12-14';

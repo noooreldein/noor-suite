@@ -306,3 +306,27 @@ label.field { font-size: var(--t-xs); font-weight: 600; color: var(--soft); disp
     scroll-behavior: auto !important;
   }
 }
+
+/* The home screen's work list: one row per thing to do, the count and the amount at the end of
+   it. Rows, not cards: a card per task turns a to-do list into a poster. */
+.work-today { margin-bottom: 16px; }
+.work-row { display: flex; align-items: center; gap: 12px; width: 100%; text-align: start;
+  background: none; border: 0; border-top: 1px solid var(--line); padding: 11px 2px; cursor: pointer; }
+.work-row:first-child { border-top: 0; }
+.work-row:hover { background: var(--bg); }
+.work-what { display: flex; flex-direction: column; gap: 2px; flex: 1; }
+.work-sub { font-size: var(--t-xs); color: var(--soft); }
+.work-num { font-size: var(--t-md); font-weight: 700; min-width: 34px; text-align: end; }
+.work-amount { font-size: var(--t-xs); color: var(--soft); min-width: 110px; text-align: end; }
+
+/* A written empty state: what is not there, and the action that would put something there. */
+.empty-state { display: grid; gap: 8px; justify-items: start; padding: 28px 20px; color: var(--soft); }
+.empty-title { font-size: var(--t-md); font-weight: 700; color: var(--ink); }
+.empty-msg { font-size: var(--t-sm); max-width: 52ch; line-height: 1.7; }
+
+/* Loading is rows in the table's own shape, not a spinner: the page keeps its structure, so
+   nothing jumps when the data lands, and the number of rows suggests how much is coming. */
+.skeleton-row td { padding: 10px 8px; }
+.skeleton-cell { display: block; height: 10px; border-radius: var(--r-1); background: var(--line);
+  animation: skeleton-pulse var(--dur-2) var(--ease) infinite alternate; }
+@keyframes skeleton-pulse { from { opacity: .55; } to { opacity: 1; } }

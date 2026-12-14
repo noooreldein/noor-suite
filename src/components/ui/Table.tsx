@@ -18,9 +18,13 @@ interface Props<T> {
   /** Where to remember which columns this person hid. A list that forgets your columns every
    *  time you open it is a list you stop arranging. */
   storageKey?: string;
+  /** While a list is being read, the table shows rows in its own shape rather than a spinner:
+   *  a spinner replaces the page's structure with a circle, so the page jumps when the rows
+   *  arrive, and nobody can tell how much is coming. */
+  loading?: boolean;
 }
 
-export function Table<T>({ cols, rows, render, empty, widths, noteFor, footer, storageKey }: Props<T>) {
+export function Table<T>({ cols, rows, render, empty, widths, noteFor, footer, storageKey, loading }: Props<T>) {
   const wrap = useRef<HTMLDivElement>(null);
   const [wide, setWide] = useState(false);
   const [chooser, setChooser] = useState(false);
@@ -47,6 +51,23 @@ export function Table<T>({ cols, rows, render, empty, widths, noteFor, footer, s
     window.addEventListener('resize', check);
     return () => { ro?.disconnect(); window.removeEventListener('resize', check); };
   }, [rows.length]);
+  if (loading && !rows.length) {
+    return (
+      <div className="tbl-scroll">
+        <table className={widths ? 'fixed' : undefined}>
+          {widths && <colgroup>{widths.map((w, i) => <col key={i} style={w ? { width: w } : undefined} />)}</colgroup>}
+          <thead><tr>{cols.map(c => <th key={c}>{c}</th>)}</tr></thead>
+          <tbody>
+            {Array.from({ length: 6 }).map((_, r) => (
+              <tr key={r} className="skeleton-row">
+                {cols.map((c, i) => <td key={i}><span className="skeleton-cell" /></td>)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    );
+  }
   if (!rows.length) return <EmptyState msg={empty} />;
   return (
     // on a phone a wide table is wider than the card: the wrapper scrolls and the

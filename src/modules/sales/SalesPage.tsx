@@ -1,5 +1,6 @@
 /** Sales & Purchases invoices list (shared, kind-driven). */
 import { useEffect, useMemo, useState } from 'react';
+import { paymentState, isOverdue } from '../../lib/invoiceState';
 import { useStore } from '../../store/AppStore';
 import { fromGross } from '../../lib/vat';
 import { Button } from '../../components/ui/Button';
@@ -33,16 +34,6 @@ import { taxInvoiceGate } from '../../lib/etax/issuer';
  *  Plain until the invoice is due, amber once it is worth chasing, red only when the due date
  *  has passed — otherwise every fresh invoice arrives in the problem colour and the colour
  *  stops meaning anything. */
-export function paymentState(inv: any, todayIso: string): { label: string; tone: 'gray' | 'amber' | 'red' } {
-  if (inv?.status === 'paid') return { label: 'مدفوعة', tone: 'gray' };
-  const label = inv?.status === 'partial' ? 'جزئي' : 'غير مدفوعة';
-  const due = String(inv?.dueDate ?? '');
-  if (!due) return { label, tone: 'gray' };
-  if (due < todayIso) return { label: `${label} — فات ميعادها`, tone: 'red' };
-  const days = Math.round((Date.parse(due) - Date.parse(todayIso)) / 86400000);
-  if (days <= 3) return { label: `${label} — تستحق ${fmtDate(due)}`, tone: 'amber' };
-  return { label, tone: 'gray' };
-}
 
 function figuresOf(inv: any, rate: number): { net: number; vat: number; total: number; legacy: boolean } {
   const total = Number(inv.total) || 0;
@@ -55,7 +46,13 @@ function figuresOf(inv: any, rate: number): { net: number; vat: number; total: n
 
 export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
   const { data, update, add, toast, appendMany } = useStore();
-  const [tab, setTab] = useState('all');
+  // A list can be opened at a filter: the home screen's «فاتها ميعادها» number has to land on
+  // exactly the set it counted, or the number and the list disagree the moment someone clicks.
+  const [tab, setTab] = useState(() => {
+    const want = sessionStorage.getItem('ns_sales_tab') ?? 'all';
+    sessionStorage.removeItem('ns_sales_tab');
+    return want;
+  });
   const [q, setQ] = useState('');
   const [creating, setCreating] = useState(false);
   const [retId, setRetId] = useState<string | null>(null);
@@ -91,14 +88,15 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
     appendMany('invoices', page);
   };
   const rows = useMemo(() => all.filter(i =>
-    (tab === 'all' || i.status === tab) &&
+    (tab === 'all' ? true : tab === 'overdue' ? isOverdue(i, today()) : i.status === tab) &&
     (q === '' || partnerName(data, i.partnerId).includes(q) || i.id.includes(q))
   ), [all, tab, q, data]);
 
   const sum = all.reduce((s, i) => s + i.total, 0);
   const unpaid = all.filter(i => i.status === 'unpaid');
   // the same function the rows use, so the card and the list cannot disagree about one date
-  const overdue = unpaid.filter(i => paymentState(i, today()).tone === 'red');
+  // the same set the home screen counts: one function decides what «فاتها ميعادها» means
+  const overdue = all.filter(i => isOverdue(i, today()));
 
   const taxGate = taxInvoiceGate(data.settings as any);
 
@@ -249,6 +247,7 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
           { key: 'all', label: `الكل (${all.length})` },
           { key: 'paid', label: `مدفوعة (${all.filter(i => i.status === 'paid').length})` },
           { key: 'unpaid', label: `غير مدفوعة (${unpaid.length})` },
+          { key: 'overdue', label: `فاتها ميعادها (${overdue.length})` },
         ]} />
         <SearchBox value={q} onChange={setQ} />
         <Button variant="outline" onClick={() => download(`${kind}s.csv`, toCSV(all.map((i: any) => ({ id: i.no ?? shortId(i.id), date: i.date, partner: partnerName(data, i.partnerId), total: i.total, status: i.status }))))}>CSV</Button>
@@ -261,6 +260,7 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
           ? ['الجهة', 'الإجمالي', 'الحالة', '']
           : ['الرقم', 'الجهة', 'التاريخ', 'الأصناف', 'الإجمالي', 'الحالة', '']}
           widths={narrow ? ['36%', '25%', '15%', '24%'] : undefined} rows={rows}
+          empty={q ? `مفيش فاتورة تطابق «${q}». جرّب جزء من اسم العميل أو رقم الفاتورة.` : tab === 'overdue' ? 'مفيش فاتورة فاتها ميعادها — كل المستحق لسه في وقته.' : 'مفيش فواتير في الشركة دي لسه. أول فاتورة بتتضاف من «+ فاتورة».'}
           storageKey="sales"
           // the total of what is on screen, not of the page: a footer that sums the visible
           // rows and calls it the total is a wrong number with a confident font
