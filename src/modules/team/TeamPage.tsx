@@ -71,7 +71,7 @@ export function TeamPage() {
     return (
       <div className="card"><div className="card-body">
         <h3>الشركة والفريق</h3>
-        <p style={{ color: 'var(--soft)', fontSize: 13.5 }}>
+        <p style={{ color: 'var(--soft)', fontSize: 'var(--t-sm)' }}>
           تتوفر مساحة العمل والفريق والأدوار في الحساب السحابي (دخول / حساب جديد) — وستُرفع بياناتك المحلية تلقائياً عند أول تسجيل دخول.
         </p>
         {data.settings?.companyName && (
@@ -92,7 +92,7 @@ export function TeamPage() {
       <div className="kpis">
         <div className="kpi">
           <div className="k-label">مساحة العمل</div>
-          <div className="k-num" style={{ fontSize: 18 }}>{org.name}</div>
+          <div className="k-num" style={{ fontSize: 'var(--t-lg)' }}>{org.name}</div>
           <div className="k-sub">دورك: <Badge tone="primary">{ROLE_LABEL[org.role as Role]}</Badge></div>
         </div>
         <div className="kpi">
@@ -133,7 +133,7 @@ export function TeamPage() {
                 <span key="u">
                   <b>{m.user_id.slice(0, 8)}</b>
                   {m.role === org.role && m.user_id === (org as any).ownerId ? <span /> : null}
-                  <span className="muted" style={{ fontSize: 11 }}> {m.role === 'owner' ? 'مالك مساحة العمل' : ''}</span>
+                  <span className="muted" style={{ fontSize: 'var(--t-xs)' }}> {m.role === 'owner' ? 'مالك مساحة العمل' : ''}</span>
                 </span>,
                 <select key="r" value={m.role} disabled={!isOwner}
                   onChange={e => changeRole(m, e.target.value as Role)}
@@ -165,7 +165,7 @@ export function TeamPage() {
                 <b key="c" className="mono">{i.code}</b>,
                 <Badge key="r" tone="primary">{ROLE_LABEL[i.role as Role]}</Badge>,
                 i.used ? <Badge key="s" tone="gray">مستخدم</Badge> : <Badge key="s" tone="green">نشط</Badge>,
-                <span key="e" className="mono" style={{ fontSize: 12 }}>{fmtDate(String(i.expires_at).slice(0, 10))}</span>,
+                <span key="e" className="mono" style={{ fontSize: 'var(--t-xs)' }}>{fmtDate(String(i.expires_at).slice(0, 10))}</span>,
                 !i.used && isManagerUp ? <Button key="x" size="sm" variant="danger" onClick={async () => { await backend.deleteInvite(i.id); setInvites(await backend.listInvites()); }}>حذف</Button> : <span key="x" />,
               ]}
               empty="لا توجد دعوات — أنشئ كود دعوة وأرسله إلى الموظف" />
@@ -175,7 +175,7 @@ export function TeamPage() {
 
       <div className="card" style={{ marginTop: 16 }}><div className="card-body">
         <b>انضمام لمساحة عمل تانية</b>
-        <p style={{ color: 'var(--soft)', fontSize: 13 }}>لو استلمت كود دعوة من شركة، اكتبه هنا:</p>
+        <p style={{ color: 'var(--soft)', fontSize: 'var(--t-xs)' }}>لو استلمت كود دعوة من شركة، اكتبه هنا:</p>
         <div className="row">
           <input style={{ width: 200 }} value={joinCode} placeholder="كود الدعوة" onChange={e => setJoinCode(e.target.value.toUpperCase())} />
           <Button onClick={joinByCode}>انضمام</Button>
@@ -184,9 +184,9 @@ export function TeamPage() {
 
       {newCode && (
         <Modal title="تم إنشاء الدعوة" onClose={() => setNewCode(null)} width={440}>
-          <p style={{ fontSize: 13.5, color: 'var(--soft)' }}>ابعت الكود ده للموظف — بعد ما يعمل حساب (أو من حسابه الحالي) يفتح صفحة «الفريق» ويكتبه في «انضمام».</p>
+          <p style={{ fontSize: 'var(--t-sm)', color: 'var(--soft)' }}>ابعت الكود ده للموظف — بعد ما يعمل حساب (أو من حسابه الحالي) يفتح صفحة «الفريق» ويكتبه في «انضمام».</p>
           <div className="kpi" style={{ textAlign: 'center', padding: 20 }}>
-            <b className="mono" style={{ fontSize: 26, letterSpacing: 4 }}>{newCode}</b>
+            <b className="mono" style={{ fontSize: 'var(--t-xl)', letterSpacing: 4 }}>{newCode}</b>
           </div>
           <div className="row" style={{ justifyContent: 'center', gap: 8 }}>
             <Button variant="outline" onClick={() => { navigator.clipboard?.writeText(newCode); toast('تم نسخ الكود'); }}>نسخ</Button>

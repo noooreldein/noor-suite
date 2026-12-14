@@ -6,10 +6,12 @@ import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { Modal } from '../../components/ui/Modal';
 import { Table } from '../../components/ui/Table';
-import { num } from '../../lib/format';
+import { DateField } from '../../components/ui/DateField';
+import { money, num, CURRENCY } from '../../lib/format';
 import { today } from '../../lib/dates';
 import { bstock, stockAfter } from '../../lib/branches';
 import { saleLines } from '../../lib/accounting';
+import { dueDateFor } from '../../lib/receivables';
 import {
   woTotals, woStockOut, woCogs, woInvoiceItems, canDeliver, isClosed,
   nextStatus, WO_STATUS_LABEL, WO_STATUS_TONE, type WoStatus,
@@ -43,9 +45,10 @@ export function WorkOrdersPage() {
     const jl = saleLines(t.total, t.total, 'cash', cogs);
     if (cashBlocked(jl)) return;
     const invId = `inv_${Date.now().toString(36)}`;
-    runOperation(() => {
+    const done = runOperation(() => {
       add('invoices', {
         id: invId, kind: 'sale', partnerId: wo.customerId, date: today(), status: 'paid',
+        dueDate: dueDateFor(today(), Number(data.partners.find((p: any) => p.id === wo.customerId)?.paymentTerms ?? 14)),
         items: woInvoiceItems(wo.parts ?? [], wo.labor ?? []),
         total: t.total, vat: t.vat, subtotal: t.subtotal, workOrderId: wo.id,
         note: `أمر تشغيل #${wo.number}`, branchId: branch,
@@ -59,7 +62,7 @@ export function WorkOrdersPage() {
       add('journals', { date: today(), note: `أمر تشغيل #${wo.number}`, ref: invId, source: 'sale', lines: jl });
       update('workOrders', wo.id, { status: 'delivered', invoiceId: invId, deliveredAt: new Date().toISOString(), total: t.total, vat: t.vat, subtotal: t.subtotal });
     });
-    toast(`تم التسليم وإصدار الفاتورة #${wo.number} بمبلغ ${num(t.total)} ${cur} ✓`);
+    done.then(r => { if (r.status === 'applied') toast(`تم التسليم وإصدار الفاتورة #${wo.number} بمبلغ ${money(t.total, CURRENCY)} ✓`); });
   };
 
   return (
@@ -78,10 +81,10 @@ export function WorkOrdersPage() {
             return [
               <b key="n" className="mono">#{wo.number}</b>,
               data.partners.find((p: any) => p.id === wo.customerId)?.name ?? '—',
-              <span key="d" style={{ fontSize: 12.5 }}>{wo.description}</span>,
+              <span key="d" style={{ fontSize: 'var(--t-xs)' }}>{wo.description}</span>,
               wo.technician || '—',
               <span key="e" className="mono">{wo.dueDate}</span>,
-              <b key="t" className="mono">{num(total)}</b>,
+              <b key="t" className="mono">{money(total, CURRENCY)}</b>,
               <Badge key="s" tone={WO_STATUS_TONE[(wo.status as WoStatus)] ?? 'gray'}>{WO_STATUS_LABEL[(wo.status as WoStatus)] ?? wo.status}</Badge>,
               <div key="x" className="row">
                 {!isClosed(wo) && <Button size="sm" onClick={() => advance(wo)}>
@@ -141,7 +144,7 @@ function WoForm({ id, onClose }: { id: string | null; onClose: () => void }) {
           </select>
         </div>
         <div><label className="field">الفني المسؤول</label><input value={technician} onChange={e => setTechnician(e.target.value)} /></div>
-        <div><label className="field">تاريخ التسليم</label><input type="date" value={dueDate} onChange={e => setDueDate(e.target.value)} /></div>
+        <div><label className="field">تاريخ التسليم</label><DateField value={dueDate} onChange={setDueDate} /></div>
         <div><label className="field">الوصف</label><input value={description} onChange={e => setDescription(e.target.value)} placeholder="مثال: صيانة جهاز أشعة" /></div>
       </div>
 
@@ -173,8 +176,8 @@ function WoForm({ id, onClose }: { id: string | null; onClose: () => void }) {
       <Button size="sm" variant="outline" className="mt" onClick={() => setLabor(ls => [...ls, { desc: '', amount: 0 }])}>+ أجرة</Button>
 
       <div className="row" style={{ justifyContent: 'space-between', marginTop: 14, fontWeight: 700 }}>
-        <span>قطع {num(t.partsTotal)} + أجور {num(t.laborTotal)}</span>
-        <span className="mono">ضريبة {num(t.vat)} — الإجمالي {num(t.total)}</span>
+        <span>قطع {money(t.partsTotal, CURRENCY)} + أجور {money(t.laborTotal, CURRENCY)}</span>
+        <span className="mono">ضريبة {money(t.vat, CURRENCY)} — الإجمالي {money(t.total, CURRENCY)}</span>
       </div>
 
       <div className="modal-actions">

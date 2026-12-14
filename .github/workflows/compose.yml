@@ -11,13 +11,17 @@ on:
       - 'deploy/**'
       - 'docs/supabase-schema.sql'
       - 'tests/e2e/compose-smoke.sh'
+      - 'tests/e2e/compose-files.sh'
+      - 'tests/e2e/compose-screens.mjs'
       - '.github/workflows/compose.yml'
 
 permissions:
   contents: read
 
 concurrency:
-  group: compose-smoke
+  # per branch: two branches pushing at once used to cancel each other's runs,
+  # so a branch could never get a full result while another was active
+  group: compose-smoke-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -53,6 +57,160 @@ jobs:
 
       - name: One transaction through the API, asserted in the database
         run: sh tests/e2e/compose-smoke.sh http://localhost:8080
+
+      - name: The screens a customer opens first
+        # A database that migrates and an app that renders nothing is the failure
+        # this workflow exists to catch, so this opens the app on the fresh stack:
+        # sign up, set the company up with the demo seed, then check that the chart
+        # of accounts, the trial balance, the branches panel, the staff list and the
+        # payroll panel all have something in them.
+        run: |
+          set -eu
+          # install it next to the script: NODE_PATH does not apply to ESM imports
+          npm i --no-save --silent puppeteer-core@23
+          node tests/e2e/compose-screens.mjs http://localhost:8080
+
+      - name: One company cannot touch another's rows
+        # Every table that carries an org_id, read and written from the wrong
+        # company: a leak here ends the product, so it is checked on every run.
+        run: |
+          set -eu
+          # the test reads the anon key from here, and reaches the database the
+          # only way it exists on this runner: inside the compose network
+          set -a; . deploy/.env; set +a
+          SUPABASE_ANON_KEY=$(grep '^ANON_KEY=' deploy/.env | cut -d= -f2-) \
+          PSQL_CMD="docker compose -f deploy/docker-compose.yml exec -T db psql -U postgres -d $POSTGRES_DB -qtA" \
+            node tests/e2e/cross-company.mjs http://localhost:8080
+
+      - name: Who can see what, by role
+        # One user per role in the same company, then the API is asked directly:
+        # a cashier must not read payroll, a warehouse user must not read the sales
+        # book. Creating the users here keeps the test honest on a fresh install.
+        run: |
+          set -eu
+          set -a; . deploy/.env; set +a
+          ANON=$(grep '^ANON_KEY=' deploy/.env | cut -d= -f2-)
+          # the company under test is the owner's company, the one the screens
+          # step signed in to: "the first membership" can be a different company
+          # on a fresh install, and then the seeded rows are invisible to the
+          # owner and the matrix reports the owner as reaching less than it should
+          owner=$(head -1 /tmp/screens-user.txt)
+          ORG=$(docker compose -f deploy/docker-compose.yml exec -T db psql -U postgres -d "$POSTGRES_DB" -tAc \
+            "select m.org_id from ns_members m join auth.users u on u.id=m.user_id where u.email='$owner' limit 1")
+          if [ -z "$ORG" ]; then echo "could not resolve the owner's company from $owner"; exit 1; fi
+          echo "measuring roles in company $ORG (owner $owner)"
+          for r in cashier warehouse sales; do
+            curl -s -X POST "http://localhost:8080/auth/v1/signup" -H "apikey: $ANON" \
+              -H 'content-type: application/json' \
+              -d "{\"email\":\"role_$r@noor.test\",\"password\":\"RoleTest12345!\"}" >/dev/null
+            uid=$(docker compose -f deploy/docker-compose.yml exec -T db psql -U postgres -d "$POSTGRES_DB" -tAc \
+              "select id from auth.users where email='role_$r@noor.test'")
+            docker compose -f deploy/docker-compose.yml exec -T db psql -U postgres -d "$POSTGRES_DB" -q -c \
+              "insert into ns_members (id, org_id, user_id, role) values ('mem_${r}_ci', '$ORG', '$uid', '$r') on conflict (id) do update set role='$r'"
+          done
+          # the matrix seeds one row per table in this company, measures the
+          # roles against real rows, and removes them again
+          ROLE_DOMAIN=noor.test ROLE_ORG=$ORG SUPABASE_ANON_KEY=$ANON \
+          PSQL_CMD="docker compose -f deploy/docker-compose.yml exec -T db psql -U postgres -d $POSTGRES_DB -qtA" \
+            node tests/e2e/role-matrix.mjs http://localhost:8080
+
+      - name: The file door — upload, read back, and the refusals
+        working-directory: deploy
+        run: |
+          set -eu
+          # the storage gateway takes a while to accept S3 on a cold runner; the
+          # bucket init waits for it, so wait for the bucket init
+          docker compose run --rm --no-deps -T files-init
+          # and wait until the door itself reports healthy
+          if ! docker compose up -d --wait files-api; then
+            echo "== the door never became healthy; here is everything about it"
+            docker compose logs --no-color --tail=200 files-api || true
+            docker compose ps -a || true
+            docker inspect --format '{{json .State}}' "$(docker compose ps -aq files-api)" || true
+            exit 1
+          fi
+          cd .. && sh tests/e2e/compose-files.sh http://localhost:8080
+
+      - name: Dump -> wipe -> restore brings back a real uploaded file
+        working-directory: deploy
+        timeout-minutes: 15
+        run: |
+          set -eu
+          set -a; . ./.env; set +a
+
+          echo "== the storage gateway is ready and the bucket exists"
+          docker compose run --rm --no-deps -T files-init
+
+          echo "== the file uploaded through the door (see the previous step)"
+          read FILE_ID FILE_TOKEN FILE_ORG < /tmp/files-ctx.txt
+          before=$(sha256sum /tmp/files-small.bin | cut -d' ' -f1)
+          echo "before: $before ($FILE_ID)"
+
+          echo "== a transaction, so the database has something to lose"
+          ( cd .. && sh tests/e2e/compose-smoke.sh http://localhost:8080 >/dev/null )
+          rows_before=$(docker compose exec -T db psql -U postgres -d "$POSTGRES_DB" -tAc "select count(*) from ns_journals")
+          echo "journals before: $rows_before"
+
+          echo "== backup (database + files)"
+          ./backup.sh
+          dump=$(ls -1t backups/*.dump | head -1)
+          files="${dump%.dump}-files.tar"
+          [ -s "$files" ] || { echo "no files archive next to $dump" >&2; exit 1; }
+          tar -tf "$files" | grep -q "$FILE_ID" || { echo "the file is not in the archive" >&2; exit 1; }
+
+          echo "== wipe: containers and volumes gone"
+          docker compose down -v --remove-orphans
+          docker volume ls | grep -c noor-suite && { echo "a volume survived the wipe" >&2; exit 1; } || true
+
+          echo "== start clean, then restore"
+          ./start.sh
+          # a fresh volume has no bucket: the door answers 502 until it exists, which
+          # is why the download below used to fail after a restore
+          docker compose run --rm --no-deps -T files-init
+          ./restore.sh "$dump"
+
+          echo "== the file and the transaction are back"
+          # restore.sh brings the API back up and returns before it is listening, so
+          # wait for the door to answer instead of racing it
+          code=000
+          for i in $(seq 1 60); do
+            code=$(curl -s -o /tmp/back.bin -w '%{http_code}' "http://localhost:8080/files/$FILE_ID" \
+              -H "Authorization: Bearer $FILE_TOKEN" || true)
+            [ "$code" = "200" ] && break
+            sleep 2
+          done
+          echo "download answered $code"
+          if [ "$code" != "200" ]; then
+            # say why, in the door's own words, instead of leaving a bare 502
+            echo "== the door's answer"; cat /tmp/back.bin; echo
+            echo "== what the bucket holds"
+            docker compose run --rm --no-deps -T --entrypoint aws files-init \
+              --endpoint-url http://files:8333 s3 ls "s3://noor-files/$FILE_ID/" || true
+            echo "== the row, straight from REST (the door's own lookup)"
+            curl -s -o /tmp/row.json -w 'status %{http_code}\n' \
+              "http://localhost:8080/rest/v1/ns_files?id=eq.$FILE_ID&select=id,org_id,key" \
+              -H "Authorization: Bearer $FILE_TOKEN" || true
+            head -c 400 /tmp/row.json; echo
+            echo "== the door's log"; docker compose logs --no-color --tail=40 files-api || true
+            echo "== the gateway's log"; docker compose logs --no-color --tail=20 files || true
+            echo "the restored file could not be downloaded" >&2
+            exit 1
+          fi
+          after=$(sha256sum /tmp/back.bin | cut -d' ' -f1)
+          echo "after:  $after"
+          [ "$before" = "$after" ] || { echo "the restored file differs from the uploaded one" >&2; exit 1; }
+          rows_after=$(docker compose exec -T db psql -U postgres -d "$POSTGRES_DB" -tAc "select count(*) from ns_journals")
+          echo "journals after: $rows_after"
+          [ "$rows_after" -ge "$rows_before" ] || { echo "the database lost rows in the restore" >&2; exit 1; }
+          echo "RESTORE PROOF OK: file $before, journals $rows_before -> $rows_after"
+
+      - name: The screens' screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: compose-screens
+          path: /tmp/compose-*.png
+          if-no-files-found: warn
 
       - name: Container logs (only when something failed)
         if: failure()

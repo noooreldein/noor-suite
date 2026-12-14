@@ -28,6 +28,16 @@ export interface DBData {
   leaves: any[];
   activity: any[];
   workOrders: any[];
+  quotations: any[];
+  projects: any[];
+  files: any[];
+  reminders: any[];
+  payments: any[];
+  /** The analysis engine: one row per specialist per project, and the reports. */
+  analysisRuns: any[];
+  blueprints: any[];
+  /** The service catalogue: what this company sells, by key, unit and price. */
+  services: any[];
   settings: any;
   meta: { version: number; seededAt?: string; legacyMigrated?: boolean };
 }
@@ -67,12 +77,20 @@ export function empty(): DBData {
     attendance: [], tasks: [], ledger: [], purchaseOrders: [], notifications: [], stockMoves: [], shifts: [], branches: [],
     accounts: DEFAULT_COA.map(a => ({ ...a, createdAt: new Date().toISOString() })),
     journals: [],
+    payments: [],
     companySettings: [],
     payrollRuns: [],
     advances: [],
     leaves: [],
     activity: [],
     workOrders: [],
+    quotations: [],
+    projects: [],
+    files: [],
+    reminders: [],
+    analysisRuns: [],
+    blueprints: [],
+    services: [],
     settings: null,
     meta: { version: 2 },
   };

@@ -11,7 +11,7 @@ import { Badge } from '../../components/ui/Badge';
 import { Table } from '../../components/ui/Table';
 import { Tabs } from '../../components/ui/Tabs';
 import { Modal } from '../../components/ui/Modal';
-import { num } from '../../lib/format';
+import { money, num, dateTime, CURRENCY } from '../../lib/format';
 import { fmtDate } from '../../lib/dates';
 import { printHTML } from '../../lib/print';
 import {
@@ -20,6 +20,7 @@ import {
   validateIssuer, verifyIntegrity, UNIT_TYPES, ENVIRONMENTS,
 } from '../../lib/etax';
 import type { EtaxIssuer, EtaxLineInput, EtaxRecord, EtaxSettings } from '../../lib/etax';
+import { taxInvoiceGate } from '../../lib/etax/issuer';
 
 const DEFAULT_SETTINGS: EtaxSettings = { environment: 'preprod', serialPrefix: 'MAD', liveSubmissionEnabled: false, registered: {} };
 
@@ -44,10 +45,13 @@ export function EtaxPage() {
   const checklist = registrationChecklist(cfg);
   const ready = checklist.filter(c => c.done).length;
 
+  // what the next invoice will carry, read from the company's own series
   const nextSerial = useMemo(() => {
+    const next = sales.find((i: any) => !i.etax && i.no);
+    if (next) return next.no as string;
     const used = issued.map((i: any) => i.etax.serial as string);
     return allocate(cfg.serialPrefix || 'MAD', used, new Date());
-  }, [issued, cfg.serialPrefix]);
+  }, [issued, sales, cfg.serialPrefix]);
 
   const lastHash = useMemo(() => {
     const sorted = [...issued].sort((a: any, b: any) => (a.etax.issuedAt ?? '').localeCompare(b.etax.issuedAt ?? ''));
@@ -58,7 +62,11 @@ export function EtaxPage() {
     if (!issuer?.id) { toast('سجّل بيانات الممول الأول من تاب «التجهيز»', 'err'); return; }
     const inv = data.invoices.find((i: any) => i.id === invoiceId);
     const issuedAt = new Date();
-    const serial = allocate(cfg.serialPrefix || 'MAD', issued.map((i: any) => i.etax.serial), issuedAt);
+    // One number, not two: the e-invoice's internal id is the invoice's own
+    // issued number. ETA wants one unbroken series per taxpayer, and two numbers
+    // on one document is the thing an auditor picks at. MAD- stays a display
+    // alias for invoices that predate the series (they have no number).
+    const serial = (inv as any)?.no || allocate(cfg.serialPrefix || 'MAD', issued.map((i: any) => i.etax.serial), issuedAt);
     const doc = buildDocument({
       issuer, receiver: { type: receiver.type, id: receiver.id, name: receiver.name },
       lines, internalId: serial, issuedAt,
@@ -109,11 +117,17 @@ export function EtaxPage() {
     } catch (e: any) { toast(e.message, 'err'); }
   };
 
+  // An e-invoice is a tax document: without the seller's registration it does not print at
+  // all, in either form, and the reason is the same sentence in both places.
   const printRecord = (record: EtaxRecord) => {
+    const gate = taxInvoiceGate(cfg as any);
+    if (!gate.ok) return toast(gate.reason, 'err');
     printHTML(`فاتورة ${record.serial}`, invoiceBodyHtml(record, { settings: cfg }), INVOICE_STYLES);
   };
 
   const pdfRecord = (record: EtaxRecord) => {
+    const gate = taxInvoiceGate(cfg as any);
+    if (!gate.ok) return toast(gate.reason, 'err');
     const w = window.open('', '_blank');
     if (!w) return toast('اسمح بالنوافذ المنبثقة للـPDF', 'err');
     w.document.write(invoicePageHtml(record, { settings: cfg }));
@@ -131,7 +145,7 @@ export function EtaxPage() {
       <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 12 }}>
         <div>
           <h2 style={{ margin: 0 }}>الفاتورة الإلكترونية</h2>
-          <div className="muted" style={{ fontSize: 12.5 }}>
+          <div className="muted" style={{ fontSize: 'var(--t-xs)' }}>
             منظومة مصلحة الضرائب المصرية · {ENVIRONMENTS[cfg.environment].label} · الترقيم التسلسلي شغال، والإرسال مقفول
           </div>
         </div>
@@ -146,9 +160,9 @@ export function EtaxPage() {
       {tab === 'docs' && (
         <>
           <div className="card" style={{ padding: 12, marginBottom: 12, display: 'flex', gap: 18, flexWrap: 'wrap' }}>
-            <div><div className="muted" style={{ fontSize: 11 }}>الرقم التسلسلي القادم</div><div className="mono" style={{ fontWeight: 700 }}>{nextSerial}</div></div>
-            <div><div className="muted" style={{ fontSize: 11 }}>آخر بصمة في السلسلة</div><div className="mono" style={{ fontSize: 11 }}>{lastHash ? `${lastHash.slice(0, 18)}…` : '— أول فاتورة'}</div></div>
-            <div><div className="muted" style={{ fontSize: 11 }}>الإرسال للمصلحة</div><div style={{ fontWeight: 700, color: '#b45309' }}>مقفول 🔒</div></div>
+            <div><div className="muted" style={{ fontSize: 'var(--t-xs)' }}>الرقم التسلسلي القادم</div><div className="mono" style={{ fontWeight: 700 }}>{nextSerial}</div></div>
+            <div><div className="muted" style={{ fontSize: 'var(--t-xs)' }}>آخر بصمة في السلسلة</div><div className="mono" style={{ fontSize: 'var(--t-xs)' }}>{lastHash ? `${lastHash.slice(0, 18)}…` : '— أول فاتورة'}</div></div>
+            <div><div className="muted" style={{ fontSize: 'var(--t-xs)' }}>الإرسال للمصلحة</div><div style={{ fontWeight: 700, color: 'var(--warn-ink)' }}>مقفول 🔒</div></div>
           </div>
 
           <Table
@@ -160,10 +174,10 @@ export function EtaxPage() {
               const rec: EtaxRecord | undefined = inv.etax;
               const partner = data.partners.find((p: any) => p.id === inv.partnerId);
               return [
-                rec ? <span className="mono" style={{ fontSize: 12 }}>{rec.serial}</span> : <span className="muted">—</span>,
+                rec ? <span className="mono" style={{ fontSize: 'var(--t-xs)' }}>{rec.serial}</span> : <span className="muted">—</span>,
                 partner?.name ?? '—',
                 fmtDate(inv.date),
-                num(inv.total),
+                money(inv.total, CURRENCY),
                 rec ? <Badge tone={STATUS_TONE[rec.status]}>{STATUS_LABEL[rec.status]}</Badge> : <Badge tone="gray">مش مصدرة إلكتروني</Badge>,
                 <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
                   {!rec && <Button size="sm" onClick={() => setIssueFor(inv.id)}>إصدار إلكتروني</Button>}
@@ -224,7 +238,7 @@ function SetupTab({ cfg, patchCfg, checklist, onIssuer }: {
   const setAddr = (patch: Partial<EtaxIssuer['address']>) => onIssuer({ ...issuer, address: { ...issuer.address, ...patch } });
   const field = (label: string, node: React.ReactNode) => (
     <label style={{ display: 'block', marginBottom: 8 }}>
-      <div className="muted" style={{ fontSize: 11, marginBottom: 3 }}>{label}</div>
+      <div className="muted" style={{ fontSize: 'var(--t-xs)', marginBottom: 3 }}>{label}</div>
       {node}
     </label>
   );
@@ -255,12 +269,12 @@ function SetupTab({ cfg, patchCfg, checklist, onIssuer }: {
             </select>
           ))}
         </div>
-        <div className="card" style={{ padding: 10, background: '#fffbeb', border: '1px solid #fde68a' }}>
-          <div style={{ fontWeight: 700, fontSize: 12.5 }}>🔒 الإرسال الحقيقي مقفول</div>
-          <div className="muted" style={{ fontSize: 11.5 }}>
+        <div className="card" style={{ padding: 10, background: 'var(--warn-fill)', border: '1px solid var(--warn)' }}>
+          <div style={{ fontWeight: 700, fontSize: 'var(--t-xs)' }}>🔒 الإرسال الحقيقي مقفول</div>
+          <div className="muted" style={{ fontSize: 'var(--t-xs)' }}>
             المفتاح بيدور لما يبقى في شهادة ختم إلكتروني (E-Seal) ونظام ERP متسجل على المنظومة.
           </div>
-          <label className="row" style={{ gap: 6, marginTop: 6, fontSize: 12 }}>
+          <label className="row" style={{ gap: 6, marginTop: 6, fontSize: 'var(--t-xs)' }}>
             <input type="checkbox" checked={cfg.liveSubmissionEnabled} disabled onChange={() => {}} />
             تفعيل التقديم للمصلحة (معطّل لحد ما التسجيل يخلص)
           </label>
@@ -269,7 +283,7 @@ function SetupTab({ cfg, patchCfg, checklist, onIssuer }: {
 
       <div className="card" style={{ padding: 14 }}>
         <h4 style={{ marginTop: 0 }}>قائمة التسجيل الرسمي</h4>
-        <div className="muted" style={{ fontSize: 11.5, marginBottom: 8 }}>الخطوات اللي محتاجة المصلحة أو جهة خارجية — علّم عليها لما تخلص.</div>
+        <div className="muted" style={{ fontSize: 'var(--t-xs)', marginBottom: 8 }}>الخطوات اللي محتاجة المصلحة أو جهة خارجية — علّم عليها لما تخلص.</div>
         {checklist.map(c => (
           <label key={c.key} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', padding: '7px 0', borderBottom: '1px solid var(--line)' }}>
             <input
@@ -279,12 +293,12 @@ function SetupTab({ cfg, patchCfg, checklist, onIssuer }: {
               style={{ marginTop: 3 }}
             />
             <span>
-              <span style={{ fontSize: 12.5, fontWeight: 600 }}>{c.label}</span>
-              <div className="muted" style={{ fontSize: 11 }}>{c.why}</div>
+              <span style={{ fontSize: 'var(--t-xs)', fontWeight: 600 }}>{c.label}</span>
+              <div className="muted" style={{ fontSize: 'var(--t-xs)' }}>{c.why}</div>
             </span>
           </label>
         ))}
-        <div className="muted" style={{ fontSize: 11, marginTop: 8 }}>
+        <div className="muted" style={{ fontSize: 'var(--t-xs)', marginTop: 8 }}>
           عناوين المنظومة: {ENVIRONMENTS[cfg.environment].api} · الهوية {ENVIRONMENTS[cfg.environment].identity}
         </div>
       </div>
@@ -318,16 +332,16 @@ function IssueModal({ invoice, partners, products, serial, onClose, onIssue }: {
   return (
     <Modal title={`إصدار فاتورة إلكترونية — ${serial}`} onClose={onClose} width={820}>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8, marginBottom: 10 }}>
-        <label><div className="muted" style={{ fontSize: 11 }}>نوع المستلم</div>
+        <label><div className="muted" style={{ fontSize: 'var(--t-xs)' }}>نوع المستلم</div>
           <select value={receiverType} onChange={e => setReceiverType(e.target.value as 'B' | 'P')}>
             <option value="B">شركة (B2B)</option>
             <option value="P">فرد (B2C)</option>
           </select>
         </label>
-        <label><div className="muted" style={{ fontSize: 11 }}>رقم التسجيل الضريبي للعميل</div>
+        <label><div className="muted" style={{ fontSize: 'var(--t-xs)' }}>رقم التسجيل الضريبي للعميل</div>
           <input className="mono" value={receiverId} onChange={e => setReceiverId(e.target.value)} placeholder="مطلوب للشركات" />
         </label>
-        <label><div className="muted" style={{ fontSize: 11 }}>اسم العميل</div>
+        <label><div className="muted" style={{ fontSize: 'var(--t-xs)' }}>اسم العميل</div>
           <input value={receiverName} onChange={e => setReceiverName(e.target.value)} />
         </label>
       </div>
@@ -362,12 +376,12 @@ function IssueModal({ invoice, partners, products, serial, onClose, onIssue }: {
         </tbody>
       </table>
 
-      <div className="muted" style={{ fontSize: 11, marginTop: 6 }}>
+      <div className="muted" style={{ fontSize: 'var(--t-xs)', marginTop: 6 }}>
         كود الصنف لازم يكون كود EGS مسجل على المنظومة أو باركود GS1 — الـSKU هنا مجرد بداية تتعدل.
       </div>
 
       <div className="row" style={{ justifyContent: 'space-between', marginTop: 12 }}>
-        <div className="muted" style={{ fontSize: 12 }}>الإجمالي بعد الضريبة: <b className="mono">{num(total)}</b></div>
+        <div className="muted" style={{ fontSize: 'var(--t-xs)' }}>الإجمالي بعد الضريبة: <b className="mono">{money(total, CURRENCY)}</b></div>
         <div className="row" style={{ gap: 8 }}>
           <Button variant="outline" onClick={onClose}>إلغاء</Button>
           <Button onClick={() => onIssue(invoice.id, { type: receiverType, id: receiverId, name: receiverName }, lines)}>
@@ -384,21 +398,21 @@ function DetailModal({ record, onClose }: { record: EtaxRecord; onClose: () => v
     <Modal title={`فاتورة ${record.serial}`} onClose={onClose} width={760}>
       <div className="row" style={{ gap: 10, marginBottom: 10 }}>
         <Badge tone={STATUS_TONE[record.status]}>{STATUS_LABEL[record.status]}</Badge>
-        <span className="muted mono" style={{ fontSize: 11 }}>{record.contentHash}</span>
+        <span className="muted mono" style={{ fontSize: 'var(--t-xs)' }}>{record.contentHash}</span>
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
         <div>
           <h4 style={{ margin: '4px 0' }}>سجل الحالة</h4>
-          <ol style={{ paddingInlineStart: 18, fontSize: 12.5 }}>
+          <ol style={{ paddingInlineStart: 18, fontSize: 'var(--t-xs)' }}>
             {record.events.map((e, i) => (
               <li key={i} style={{ marginBottom: 4 }}>
                 <b>{e.note}</b>
-                <div className="muted" style={{ fontSize: 11 }}>{new Date(e.at).toLocaleString('ar-EG')}</div>
+                <div className="muted" style={{ fontSize: 'var(--t-xs)' }}>{dateTime(e.at)}</div>
               </li>
             ))}
           </ol>
           {record.rejection && (
-            <div className="card" style={{ padding: 8, background: '#fef2f2', border: '1px solid #fecaca', fontSize: 12 }}>
+            <div className="card" style={{ padding: 8, background: 'var(--bad-fill)', border: '1px solid var(--bad)', fontSize: 'var(--t-xs)' }}>
               رفض المصلحة: <b>{record.rejection.code}</b> — {record.rejection.message}
             </div>
           )}
@@ -406,13 +420,13 @@ function DetailModal({ record, onClose }: { record: EtaxRecord; onClose: () => v
         <div>
           <h4 style={{ margin: '4px 0' }}>QR</h4>
           <div dangerouslySetInnerHTML={{ __html: qrForRecord(record) }} />
-          <div className="muted" style={{ fontSize: 11, marginTop: 6 }}>
+          <div className="muted" style={{ fontSize: 'var(--t-xs)', marginTop: 6 }}>
             UUID من المصلحة: <span className="mono">{record.uuid ?? 'لسه — يتعين بعد التقديم'}</span>
           </div>
         </div>
       </div>
       <h4 style={{ marginBottom: 4 }}>المستند كما سيُرسل</h4>
-      <pre className="mono" style={{ fontSize: 10.5, maxHeight: 220, overflow: 'auto', background: '#0f172a', color: '#e2e8f0', padding: 10, borderRadius: 8 }}>
+      <pre className="mono" style={{ fontSize: 'var(--t-xs)', maxHeight: 220, overflow: 'auto', background: 'var(--surface-inverse)', color: 'var(--ink-inverse)', padding: 10, borderRadius: 'var(--r-2)' }}>
 {JSON.stringify(record.document, null, 2)}
       </pre>
     </Modal>
@@ -425,11 +439,11 @@ function RejectModal({ onClose, onSave }: { onClose: () => void; onSave: (code: 
   return (
     <Modal title="تسجيل رفض المصلحة" onClose={onClose} width={480}>
       <label style={{ display: 'block', marginBottom: 8 }}>
-        <div className="muted" style={{ fontSize: 11 }}>كود الرفض من المصلحة</div>
+        <div className="muted" style={{ fontSize: 'var(--t-xs)' }}>كود الرفض من المصلحة</div>
         <input className="mono" value={code} onChange={e => setCode(e.target.value)} />
       </label>
       <label style={{ display: 'block', marginBottom: 12 }}>
-        <div className="muted" style={{ fontSize: 11 }}>رسالة الرفض</div>
+        <div className="muted" style={{ fontSize: 'var(--t-xs)' }}>رسالة الرفض</div>
         <input value={msg} onChange={e => setMsg(e.target.value)} placeholder="نص الرسالة كما وصلت" />
       </label>
       <div className="row" style={{ justifyContent: 'flex-end', gap: 8 }}>

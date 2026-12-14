@@ -71,7 +71,7 @@ export function BranchesModal({ onClose }: { onClose: () => void }) {
                   <b>{b.name}</b>
                   {b.id === 'main' && <Badge tone="primary">رئيسي</Badge>}
                   {b.id === branch && <Badge tone="green">الحالي</Badge>}
-                  <span style={{ fontSize: 11.5, color: 'var(--soft)' }}>{branchTotal(b.id)} وحدة</span>
+                  <span style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>{branchTotal(b.id)} وحدة</span>
                 </div>
                 <div className="row" style={{ gap: 6 }}>
                   {b.id !== branch && <Button size="sm" variant="outline" onClick={() => setBranch(b.id)}>تعيين كحالي</Button>}
@@ -83,7 +83,7 @@ export function BranchesModal({ onClose }: { onClose: () => void }) {
           </div>
         ))}
       </div>
-      <p style={{ marginTop: 12, fontSize: 12, color: 'var(--soft)' }}>
+      <p style={{ marginTop: 12, fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>
         الفرع الحالي هو مكان العمل الافتراضي للبيع والاستلام والتسويات — بدّله من الشريط العلوي أو من هنا.
       </p>
     </Modal>

@@ -10,11 +10,13 @@ import { download } from '../../lib/csv';
 import { readSyncLog, clearSyncLog, logSync } from '../../lib/sync';
 import * as db from '../../lib/db';
 import { LicenseCard } from './LicenseCard';
+import { dateTime } from '../../lib/format';
+import { normaliseTaxId, taxIdError } from '../../lib/taxId';
 
 function CloudStatus() {
   const [email, setEmail] = useState<string | null>(null);
   useEffect(() => { backend.getUser().then(u => setEmail(u?.email ?? null)); }, []);
-  if (!email) return <span style={{ fontSize: 12.5, color: 'var(--soft)' }}>بيانات محلية على الجهاز فقط — سجّل الدخول من شاشة البداية للمزامنة السحابية</span>;
+  if (!email) return <span style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>بيانات محلية على الجهاز فقط — سجّل الدخول من شاشة البداية للمزامنة السحابية</span>;
   return (
     <>
       <Badge tone="green">متصل: {email}</Badge>
@@ -37,11 +39,21 @@ export function SettingsPage() {
   const fileRef = useRef<HTMLInputElement>(null);
   const [form, setForm] = useState(settings);
 
-  const counts = [
-    ['المنتجات', data.products.length], ['الجهات', data.partners.length],
-    ['الفواتير', data.invoices.length], ['الفرص', data.leads.length],
-    ['الموظفين', data.employees.length], ['المهام', data.tasks.length],
-    ['قيود اليومية', data.ledger.length],
+  // Every number on this card is counted in the database. Counting a loaded
+  // page showed 400 invoices for a company with 5,950, and a card where one
+  // number is a page cap makes the other five worthless.
+  const [counts, setCounts] = useState<Record<string, number> | null>(null);
+  useEffect(() => {
+    let live = true;
+    backend.loadCounts().then(c => { if (live) setCounts(c); }).catch(() => { if (live) setCounts(null); });
+    return () => { live = false; };
+  }, []);
+  const countRows: [string, number | string][] = [
+    ['المنتجات', counts?.products ?? '—'], ['الجهات', counts?.partners ?? '—'],
+    ['الفواتير', counts?.invoices ?? '—'], ['الفرص', counts?.leads ?? '—'],
+    ['الموظفين', counts?.employees ?? '—'], ['المهام', counts?.tasks ?? '—'],
+    ['الفروع', counts?.branches ?? '—'],
+    ['قيود اليومية', counts?.journals ?? '—'],
   ];
 
   return (
@@ -60,6 +72,28 @@ export function SettingsPage() {
           <div className="card-body">
             <label className="field">اسم الشركة</label>
             <input value={form.companyName} onChange={e => setForm({ ...form, companyName: e.target.value })} />
+            {/* The printed invoice names this number, and says so when it is missing. A
+                sentence that sends a person to a field the product does not have is the
+                defect, so the field is here before the sentence points at it. */}
+            {/* the example is a Latin numeral run inside an RTL label: without an isolate the
+                hyphens reorder it and it reads 789-456-123 */}
+            <label className="field">الرقم الضريبي للشركة (تسعة أرقام، مثال <span dir="ltr">123-456-789</span>)</label>
+            <input value={(form as any).taxId ?? ''}
+              onChange={e => setForm({ ...form, taxId: e.target.value } as any)}
+              onBlur={e => { const n = normaliseTaxId(e.target.value); if (n) setForm({ ...form, taxId: n } as any); }} />
+            {taxIdError((form as any).taxId ?? '') && (
+              <div style={{ color: 'var(--bad-ink)', fontSize: 'var(--t-xs)', marginTop: -4 }}>{taxIdError((form as any).taxId ?? '')}</div>
+            )}
+            <div className="muted" style={{ fontSize: 'var(--t-xs)', marginTop: -6, marginBottom: 8 }}>
+              بيظهر على كل فاتورة مطبعة. فاتورة ضريبية بلا رقم ضريبي للبائع مش مستند سليم.
+            </div>
+            {!String((form as any).taxId ?? '').trim() && (
+              // the fact that it is missing lives here, with the field that fixes it — not as a
+              // standing banner over a list nobody was trying to print from
+              <div style={{ fontSize: 'var(--t-xs)', color: 'var(--warn-ink)', background: 'var(--warn-fill)', border: '1px solid var(--warn)', borderRadius: 6, padding: '6px 8px', marginBottom: 8 }}>
+                الرقم فاضي: زر الطباعة في فواتير المبيعات مقفول وبيقول السبب، ومش هيطلع مستند ضريبي لحد ما يتسجل هنا.
+              </div>
+            )}
             <div className="form-grid">
               <div>
                 <label className="field">العملة</label>
@@ -80,6 +114,20 @@ export function SettingsPage() {
                 <select value={form.theme} onChange={e => setForm({ ...form, theme: e.target.value as any })}>
                   <option value="light">فاتحة</option><option value="dark">ليلية</option>
                 </select>
+              </div>
+            </div>
+            <div style={{ marginTop: 12 }}>
+              <label className="field">مزوّد التحليل</label>
+              <select
+                value={(form as any).aiProvider ?? 'local'}
+                onChange={e => setForm({ ...form, aiProvider: e.target.value } as any)}
+              >
+                <option value="local">محلي — قالب بلا مزوّد (نتائج تجريبية)</option>
+                <option value="remote">مزوّد على الخادم (محتاج مفتاح على الخادم)</option>
+              </select>
+              <div style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)', marginTop: 4, lineHeight: 1.7 }}>
+                <div>محلي: التحليل بيتم بقوالب جاهزة جوّه المتصفح — مفيش نموذج ذكاء اصطناعي، والنتيجة تجريبية.</div>
+                <div>على الخادم: التحليل بيتم على مزوّد ذكاء اصطناعي حقيقي مربوط بالخادم. مفتاحه بيتظبط على الخادم، ومش بيتحفظ في المتصفح.</div>
               </div>
             </div>
             <div className="modal-actions">
@@ -113,8 +161,8 @@ export function SettingsPage() {
                     <Badge tone="green">مقفلة بكلمة مرور</Badge>
                     <Button variant="outline" onClick={clearPw}>إلغاء القفل</Button>
                   </>
-                ) : <span style={{ fontSize: 12.5, color: 'var(--soft)' }}>النظام مفتوح — عيّن كلمة مرور لطلبها عند كل تشغيل</span>}
-                <input type="password" value={pw} onChange={e => setPw(e.target.value)} placeholder="كلمة مرور جديدة" style={{ padding: '8px 10px', border: '1px solid var(--line)', borderRadius: 8 }} />
+                ) : <span style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>النظام مفتوح — عيّن كلمة مرور لطلبها عند كل تشغيل</span>}
+                <input type="password" value={pw} onChange={e => setPw(e.target.value)} placeholder="كلمة مرور جديدة" style={{ padding: '8px 10px', border: '1px solid var(--line)', borderRadius: 'var(--r-2)' }} />
                 <Button onClick={savePw}>{settings?.passwordHash ? 'تغيير' : 'تعيين'}</Button>
               </div>
             </div>
@@ -139,11 +187,11 @@ export function SettingsPage() {
       {tab === 'about' && (
         <div className="card" style={{ maxWidth: 560 }}>
           <div className="card-body">
-            <h3 style={{ fontSize: 16 }}>مدار سويت v2.6.0</h3>
+            <h3 style={{ fontSize: 'var(--t-md)' }}>مدار سويت v2.6.0</h3>
             <p style={{ color: 'var(--soft)', margin: '6px 0 16px' }}>نظام إدارة أعمال متكامل مبني بـ React + TypeScript بدون أي مكتبات إضافية.</p>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-              {counts.map(([label, count]) => (
-                <div key={label as string} className="row" style={{ justifyContent: 'space-between', background: 'var(--bg)', padding: '8px 12px', borderRadius: 8, fontSize: 12.5 }}>
+              {countRows.map(([label, count]) => (
+                <div key={label as string} className="row" style={{ justifyContent: 'space-between', background: 'var(--bg)', padding: '8px 12px', borderRadius: 'var(--r-2)', fontSize: 'var(--t-xs)' }}>
                   <span>{label}</span><b>{count as number}</b>
                 </div>
               ))}
@@ -197,14 +245,14 @@ function CloudBackups() {
     <div className="card" style={{ marginTop: 16 }}>
       <div className="card-head"><h3>النسخ الاحتياطية السحابية</h3></div>
       <div className="card-body">
-        <p style={{ fontSize: 12.5, color: 'var(--soft)' }}>تُنشأ نسخة تلقائية كل 24 ساعة عند فتح النظام من أي جهاز — ويتم الاحتفاظ بآخر 7 نسخ.</p>
+        <p style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>تُنشأ نسخة تلقائية كل 24 ساعة عند فتح النظام من أي جهاز — ويتم الاحتفاظ بآخر 7 نسخ.</p>
         <div className="row" style={{ marginBottom: 10 }}>
           <Button disabled={busy} onClick={create}>+ نسخة الآن</Button>
         </div>
-        {!items.length && <p style={{ fontSize: 12.5, color: 'var(--soft)' }}>لا توجد نسخ بعد.</p>}
+        {!items.length && <p style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>لا توجد نسخ بعد.</p>}
         {items.map(b => (
           <div key={b.id} className="row" style={{ justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid var(--line)' }}>
-            <span style={{ fontSize: 13 }}>{new Date(b.created_at).toLocaleString('ar-EG')} · {(b.size / 1024).toFixed(1)} KB</span>
+            <span style={{ fontSize: 'var(--t-xs)' }}>{dateTime(b.created_at)} · {(b.size / 1024).toFixed(1)} KB</span>
             <span className="row">
               <Button variant="outline" disabled={busy} onClick={() => restore(b.id)}>استعادة</Button>
               <Button variant="outline" disabled={busy} onClick={() => { backend.fetchBackup(b.id).then(r => { if (r?.data) download(`madar-cloud-${b.id}.json`, JSON.stringify(r.data, null, 2), 'application/json'); }); }}>تحميل</Button>
@@ -225,14 +273,14 @@ function SyncLogCard() {
     <div className="card" style={{ marginTop: 16 }}>
       <div className="card-head"><h3>سجل المزامنة</h3></div>
       <div className="card-body">
-        {!entries.length && <p style={{ fontSize: 12.5, color: 'var(--soft)' }}>لا توجد تعارضات أو أحداث مزامنة على هذا الجهاز.</p>}
+        {!entries.length && <p style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>لا توجد تعارضات أو أحداث مزامنة على هذا الجهاز.</p>}
         {entries.slice(0, 12).map((e, i) => (
-          <div key={i} className="row" style={{ gap: 8, padding: '5px 0', borderBottom: '1px solid var(--line)', fontSize: 12.5 }}>
+          <div key={i} className="row" style={{ gap: 8, padding: '5px 0', borderBottom: '1px solid var(--line)', fontSize: 'var(--t-xs)' }}>
             <Badge tone={e.kind === 'conflict' ? 'amber' : e.kind === 'restore' ? 'blue' : 'green'}>
               {e.kind === 'conflict' ? 'تعارض' : e.kind === 'restore' ? 'استعادة' : e.kind === 'backup' ? 'نسخة' : 'معلومة'}
             </Badge>
             <span style={{ flex: 1 }}>{e.msg}</span>
-            <span style={{ color: 'var(--soft)', fontSize: 11 }}>{new Date(e.at).toLocaleTimeString('ar-EG')}</span>
+            <span style={{ color: 'var(--soft)', fontSize: 'var(--t-xs)' }}>{dateTime(e.at)}</span>
           </div>
         ))}
         {!!entries.length && <Button variant="outline" onClick={() => { clearSyncLog(); setEntries([]); }}>تفريغ السجل</Button>}

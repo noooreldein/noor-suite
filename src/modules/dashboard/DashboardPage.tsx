@@ -1,12 +1,14 @@
 /** Executive dashboard — KPIs + charts + activity widgets. */
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import * as backend from '../../lib/backend';
 import { useRoute } from '../../router/router';
 import { useStore } from '../../store/AppStore';
 import { StatCard } from '../../components/ui/StatCard';
 import { BarChart } from '../../components/charts/BarChart';
 import { DonutChart } from '../../components/charts/DonutChart';
 import { Badge } from '../../components/ui/Badge';
-import { num } from '../../lib/format';
+import { money, num, CURRENCY } from '../../lib/format';
+import { incomeStatement } from '../../lib/accounting';
 import { shortId } from '../../lib/id';
 import { partnerName } from '../sales/SalesPage';
 import { lastMonths, monthKey, monthName, fmtDate } from '../../lib/dates';
@@ -16,14 +18,50 @@ export function DashboardPage() {
 
   const sales = useMemo(() => data.invoices.filter(i => i.kind === 'sale'), [data.invoices]);
   const purchases = useMemo(() => data.invoices.filter(i => i.kind === 'purchase'), [data.invoices]);
-  const revenue = sales.reduce((s, i) => s + i.total, 0);
-  const spend = purchases.reduce((s, i) => s + i.total, 0);
-  const profit = revenue - spend;
 
-  const monthly = useMemo(() => lastMonths(6).map(k => ({
-    label: monthName(k),
-    value: sales.filter(i => monthKey(i.date) === k).reduce((s, i) => s + i.total, 0),
-  })), [sales]);
+  // The browser keeps only the newest invoices, so a figure added up here would
+  // be a figure about the window, not about the business. The database answers.
+  const [figs, setFigs] = useState<any | null>(null);
+  useEffect(() => {
+    let alive = true;
+    if (backend.getMode() !== 'cloud') { setFigs(null); return; }
+    backend.dashboardFigures(6).then(r => { if (alive) setFigs(r); }).catch(() => {});
+    return () => { alive = false; };
+  }, [data.invoices.length]);
+
+  const revenue = figs ? Number(figs.revenue ?? 0) : sales.reduce((s, i) => s + i.total, 0);
+  const spend = figs ? Number(figs.spend ?? 0) : purchases.reduce((s, i) => s + i.total, 0);
+
+  // Profit is a statement about the books, so it comes from the books. This card used to
+  // print sales minus purchases and call it «صافي الربح», while the accounting page printed
+  // revenue minus expenses — salaries included — under the same name. Two screens, one word,
+  // and the optimistic one was here. Same function the accounting page uses, same call:
+  // ns_dashboard_figures carries the ledger's net (065_dashboard_net_profit.sql), and in the
+  // local demo the client-side income statement is the same computation.
+  const ledger = useMemo(() => {
+    if (figs && figs.net_profit !== undefined && figs.net_profit !== null) {
+      return { net: Number(figs.net_profit), exp: Number(figs.ledger_expenses ?? 0) };
+    }
+    if (backend.getMode() !== 'cloud') {
+      const pl = incomeStatement(data.accounts, data.journals);
+      return { net: pl.net, exp: pl.totalExp };
+    }
+    // cloud, but the database has not run the migration: say so rather than invent a number
+    return null;
+  }, [figs, data.accounts, data.journals]);
+  const unpaidCount = figs ? Number(figs.unpaid_count ?? 0) : data.invoices.filter(i => i.status === 'unpaid').length;
+
+  const monthly = useMemo(() => {
+    const keys = lastMonths(6);
+    if (figs && Array.isArray(figs.monthly)) {
+      const byMonth = new Map<string, number>(figs.monthly.map((m: any) => [m.month, Number(m.total ?? 0)]));
+      return keys.map(k => ({ label: monthName(k), value: byMonth.get(k) ?? 0 }));
+    }
+    return keys.map(k => ({
+      label: monthName(k),
+      value: sales.filter(i => monthKey(i.date) === k).reduce((s, i) => s + i.total, 0),
+    }));
+  }, [figs, sales]);
 
   const byCategory = useMemo(() => {
     const m = new Map<string, number>();
@@ -33,7 +71,15 @@ export function DashboardPage() {
 
   const lowStock = data.products.filter(p => p.stock <= p.minStock);
   const openTasks = data.tasks.filter(t => t.stage !== 'done');
-  const overdue = sales.filter(i => i.status === 'unpaid' && (Date.now() - new Date(i.date).getTime()) > 14 * 864e5);
+  const overdue: any[] = useMemo(() => {
+    if (figs && Array.isArray(figs.overdue)) {
+      return figs.overdue.map((r: any) => ({
+        id: r.id, partnerId: r.partner_id, partner: r.partner ?? null, date: r.date, total: Number(r.total ?? 0), days: Number(r.days ?? 0),
+      }));
+    }
+    return sales.filter(i => i.status === 'unpaid' && (Date.now() - new Date(i.date).getTime()) > 14 * 864e5)
+      .map(i => ({ ...i, days: Math.floor((Date.now() - new Date(i.date).getTime()) / 864e5) }));
+  }, [figs, sales]);
   const [, navigate] = useRoute();
   const isEmpty = !data.products.length && !data.invoices.length && !data.partners.length;
 
@@ -52,38 +98,57 @@ export function DashboardPage() {
 
   return (
     <>
+      {/* The row reads in one order at every width, right to left: what came in, what went
+          out in purchase invoices, what the books say is left, and what is still owed. The
+          grid keeps DOM order at 390 (two per row), so both layouts read the same way. */}
       <div className="kpis">
-        <StatCard label="إيرادات المبيعات" value={num(revenue)} sub="جنيه" tone="green" />
-        <StatCard label="المشتريات" value={num(spend)} sub="جنيه" tone="amber" />
-        <StatCard label="صافي الربح" value={num(profit)} sub="جنيه" tone={profit >= 0 ? 'primary' : 'red'} />
-        <StatCard label="فواتير غير مدفوعة" value={data.invoices.filter(i => i.status === 'unpaid').length} tone="blue" />
+        <StatCard label="إيرادات المبيعات" value={money(revenue, null)} sub="فواتير البيع" tone="primary" unit={CURRENCY} />
+        {/* invoice purchases, not the ledger's expenses: named so it is not read as total spend.
+            A cost is an ordinary cost, so it stays in ink. */}
+        <StatCard label="المشتريات" value={money(spend, null)} sub="فواتير الشراء" unit={CURRENCY} />
+        <StatCard label="صافي الربح" value={ledger ? money(ledger.net, null) : '—'}
+          sub={ledger ? `من دفتر الأستاذ — كل الفترات · مصروفات ${money(ledger.exp, CURRENCY)}` : 'يتحدّث بعد ترقية قاعدة البيانات'}
+          tone={ledger && ledger.net < -0.005 ? 'red' : 'primary'} unit={ledger ? CURRENCY : undefined} />
+        {/* the same two tones as the sales list: amber is money owed and needs chasing,
+            red is past due. Blue said nothing about the number at all */}
+        <StatCard label="فواتير غير مدفوعة" value={unpaidCount}
+          tone={Number(figs?.overdue_count ?? 0) > 0 ? 'red' : unpaidCount > 0 ? 'amber' : undefined} />
       </div>
 
       <div className="grid-2">
         <div className="card">
-          <div className="card-head"><h3>المبيعات — آخر ٦ أشهر</h3></div>
+          <div className="card-head"><h3>المبيعات — آخر 6 أشهر (ج.م)</h3></div>
           <div className="card-body"><BarChart data={monthly} /></div>
         </div>
         <div className="card">
           <div className="card-head"><h3>توزيع المخزون بالتصنيف</h3></div>
-          <div className="card-body"><DonutChart data={byCategory} /></div>
+          <div className="card-body">
+            {byCategory.some(c => c.value > 0)
+              ? <DonutChart data={byCategory} />
+              : <div className="empty">لا توجد كميات مخزون مسجّلة بعد — تُحسب من حركات المخزون وكمية كل منتج</div>}
+          </div>
         </div>
       </div>
 
       {overdue.length > 0 && (
-        <div className="card" style={{ marginTop: 16, border: '1px solid #fca5a5', background: '#fef2f2' }}>
-          <div className="card-head"><h3 style={{ color: '#b91c1c' }}>فواتير متأخرة عن السداد (أكثر من ١٤ يوم)</h3><Badge tone="red">{overdue.length}</Badge></div>
+        <div className="card" style={{ marginTop: 16, border: '1px solid var(--bad)', background: 'var(--bad-fill)' }}>
+          <div className="card-head"><h3 style={{ color: 'var(--bad-ink)' }}>فواتير متأخرة عن السداد (أكثر من 14 يوم)</h3><Badge tone="red">{figs ? num(Number(figs.overdue_count ?? overdue.length)) : overdue.length}</Badge></div>
           <div className="card-body">
             {overdue.map(i => (
-              <div key={i.id} className="row" style={{ justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid #fecaca' }}>
-                <span>#{shortId(i.id)} — {partnerName(data, i.partnerId)}</span>
+              <div key={i.id} className="row" style={{ justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--bad)' }}>
+                <span>{i.no ? i.no : '#' + shortId(i.id)} — {i.partner ?? partnerName(data, i.partnerId)}</span>
                 <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                  <b>{num(i.total)}</b>
-                  <Badge tone="red">{Math.floor((Date.now() - new Date(i.date).getTime()) / 864e5)} يوم</Badge>
+                  <b>{money(i.total, CURRENCY)}</b>
+                  <Badge tone="red">{i.days ?? Math.floor((Date.now() - new Date(i.date).getTime()) / 864e5)} يوم</Badge>
                 </span>
               </div>
             ))}
-            <button className="btn" style={{ marginTop: 12, border: '1px solid #fca5a5' }} onClick={() => navigate('sales')}>مراجعة فواتير المبيعات</button>
+            {figs && Number(figs.overdue_count) > overdue.length && (
+              <div className="muted" style={{ fontSize: 'var(--t-xs)', marginTop: 10 }}>
+                تُعرض أقدم {num(overdue.length)} فاتورة من {num(Number(figs.overdue_count))} — القائمة الكاملة في فواتير المبيعات
+              </div>
+            )}
+            <button className="btn" style={{ marginTop: 12, border: '1px solid var(--bad)' }} onClick={() => navigate('sales')}>مراجعة فواتير المبيعات</button>
           </div>
         </div>
       )}
@@ -106,7 +171,7 @@ export function DashboardPage() {
               <div key={t.id} className="row" style={{ justifyContent: 'space-between', padding: '9px 0', borderBottom: '1px solid var(--line)' }}>
                 <span style={{ flex: 1 }}>{t.title}</span>
                 <Badge tone={t.priority === 'high' ? 'red' : t.priority === 'medium' ? 'amber' : 'gray'}>{t.priority === 'high' ? 'عالية' : t.priority === 'medium' ? 'متوسطة' : 'منخفضة'}</Badge>
-                <span className="mono" style={{ color: 'var(--soft)', fontSize: 12 }}>{fmtDate(t.due)}</span>
+                <span className="mono" style={{ color: 'var(--soft)', fontSize: 'var(--t-xs)' }}>{fmtDate(t.due)}</span>
               </div>
             ))}
             {!openTasks.length && <div className="empty">لا مهام جارية</div>}

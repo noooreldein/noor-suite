@@ -1,4 +1,5 @@
 /** Dependency-free bar chart — SVG bars + crisp HTML labels/values (no distorted canvas text). */
+import { money, CURRENCY } from '../../lib/format';
 interface Datum { label: string; value: number }
 
 export function BarChart({ data, height = 200, color = 'var(--primary)' }: { data: Datum[]; height?: number; color?: string }) {
@@ -21,14 +22,14 @@ export function BarChart({ data, height = 200, color = 'var(--primary)' }: { dat
           <span key={i} style={{
             position: 'absolute', bottom: barH(d.value) + 3,
             left: `${(i + 0.5) * W}%`, transform: 'translateX(-50%)',
-            fontSize: 10, fontWeight: 700, color: 'var(--ink)',
-          }}>{d.value.toLocaleString('en-US')}</span>
+            fontSize: 'var(--t-xs)', fontWeight: 700, color: 'var(--ink)',
+          }}>{money(d.value, null)}</span>
         ))}
       </div>
       {/* labels: one column per bar, ellipsis-truncated, full name on hover */}
       <div style={{ display: 'grid', gridTemplateColumns: `repeat(${data.length}, 1fr)`, direction: 'ltr', marginTop: 4, minHeight: 42 }}>
         {data.map((d, i) => (
-          <div key={i} title={d.label} style={{ display: 'flex', justifyContent: 'center', overflow: 'hidden', fontSize: 10.5, color: 'var(--soft)', padding: '0 2px' }}>
+          <div key={i} title={d.label} style={{ display: 'flex', justifyContent: 'center', overflow: 'hidden', fontSize: 'var(--t-xs)', color: 'var(--soft)', padding: '0 2px' }}>
             <span style={{ maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{d.label}</span>
           </div>
         ))}

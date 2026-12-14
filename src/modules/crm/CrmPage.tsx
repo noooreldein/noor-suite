@@ -4,7 +4,7 @@ import { useStore } from '../../store/AppStore';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { StatCard } from '../../components/ui/StatCard';
-import { num } from '../../lib/format';
+import { money, num, pct, CURRENCY } from '../../lib/format';
 import { LeadFormModal } from './LeadFormModal';
 import { today } from '../../lib/dates';
 import { Lead } from '../../types/entities';
@@ -45,13 +45,13 @@ export function CrmPage() {
   return (
     <>
       <div className="kpis">
-        <StatCard label="قيمة الفرص المفتوحة" value={num(pipelineValue)} tone="primary" />
-        <StatCard label="فرص مغلقة" value={won.length} tone="green" />
-        <StatCard label="نسبة الإغلاق" value={`${data.leads.length ? Math.round(won.length / data.leads.length * 100) : 0}%`} />
+        <StatCard label="قيمة الفرص المفتوحة" value={money(pipelineValue, null)} tone="primary" unit={CURRENCY} />
+        <StatCard label="فرص مغلقة" value={won.length} />
+        <StatCard label="نسبة الإغلاق" value={pct(data.leads.length ? won.length / data.leads.length * 100 : 0)} />
       </div>
 
       {due.length > 0 && (
-        <div className="card" style={{ marginBottom: 14, borderColor: 'var(--amber)' }}>
+        <div className="card" style={{ marginBottom: 14, borderColor: 'var(--warn)' }}>
           <div className="card-head"><h3>⏰ متابعات مستحقة ({due.length})</h3></div>
           <div className="card-body" style={{ display: 'grid', gap: 8 }}>
             {due.map(l => (
@@ -59,7 +59,7 @@ export function CrmPage() {
                 <b>{l.name}</b>
                 <span className="mono" style={{ color: 'var(--soft)' }}>{l.phone}</span>
                 <Badge tone="amber">{Math.max(0, Math.round((Date.now() - new Date(l.nextFollowUp!).getTime()) / 86400000))} يوم تأخير</Badge>
-                <span style={{ color: 'var(--soft)', fontSize: 12 }}>{l.company}</span>
+                <span style={{ color: 'var(--soft)', fontSize: 'var(--t-xs)' }}>{l.company}</span>
                 <div className="grow" />
                 <a className="btn btn-sm" target="_blank" rel="noreferrer"
                   href={waLink(l.phone, `مرحباً ${l.name}، معكم ${data.settings?.companyName ?? ''} — نتابع معكم فرصة التعاون، هل من مستجدات؟`)}>
@@ -78,20 +78,23 @@ export function CrmPage() {
         <Button onClick={() => setEditing('new')}>+ فرصة جديدة</Button>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 12 }}>
+      <div className="board-hint">اسحب اللوحة جانبيًا لرؤية بقية المراحل ←</div>
+      <div className="kanban">
         {STAGES.map(s => {
           const items = useMemo(() => data.leads.filter(l => l.stage === s.key), [data.leads, s.key]);
           return (
             <div className="card" key={s.key} style={{ background: 'var(--bg)', padding: 12 }}>
               <div className="row" style={{ justifyContent: 'space-between', marginBottom: 10 }}>
-                <b style={{ fontSize: 13 }}>{s.label}</b>
-                <Badge tone={s.tone}>{items.length}</Badge>
+                <b style={{ fontSize: 'var(--t-xs)' }}>{s.label}</b>
+                <Badge tone="gray">{items.length}</Badge>
               </div>
               {items.map(l => (
                 <div key={l.id} className="card" style={{ padding: 12, marginBottom: 8 }}>
-                  <div style={{ fontWeight: 600, fontSize: 13 }}>{l.name}</div>
-                  <div style={{ fontSize: 11.5, color: 'var(--soft)' }}>{l.company ?? '—'}</div>
-                  <div className="mono" style={{ fontSize: 12, color: 'var(--primary)', margin: '4px 0' }}>{num(l.value)} ج.م</div>
+                  <div style={{ fontWeight: 600, fontSize: 'var(--t-xs)' }}>{l.name}</div>
+                  <div style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>{l.company ?? '—'}</div>
+                  {/* the currency goes first, the way the card reads right to left: with the
+                      number first the narrow card pushed «ج.م» past its edge and cut it */}
+                  <div className="mono" style={{ fontSize: 'var(--t-xs)', color: 'var(--primary)', margin: '4px 0' }}>{money(l.value, CURRENCY)}</div>
                   <div className="row" style={{ gap: 4 }}>
                     <Button size="sm" variant="outline" onClick={() => move(l.id, -1)}>‹</Button>
                     <Button size="sm" variant="outline" onClick={() => move(l.id, 1)}>›</Button>
@@ -121,20 +124,20 @@ export function CrmPage() {
     
       <div className="card" style={{ marginTop: 14 }}>
         <div className="card-head"><h3>مسار تحويل العملاء</h3>
-          <Badge tone="green">معدل الإغلاق: {closed ? Math.round(won.length / closed * 100) : 0}%</Badge>
+          <Badge tone="gray">معدل الإغلاق: {pct(closed ? won.length / closed * 100 : 0)}</Badge>
         </div>
         <div className="card-body" style={{ display: 'grid', gap: 6 }}>
           {STAGES.map(s => {
             const n = data.leads.filter(l => l.stage === s.key).length;
-            const pct = data.leads.length ? Math.round(n / data.leads.length * 100) : 0;
+            const share = data.leads.length ? Math.round(n / data.leads.length * 100) : 0;
             return (
               <div key={s.key} style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-                <span style={{ width: 90, fontSize: 12.5 }}>{s.label}</span>
-                <div style={{ flex: 1, background: 'var(--bg)', borderRadius: 6, height: 18 }}>
-                  <div style={{ width: pct + '%', height: '100%', borderRadius: 6,
-                    background: s.tone === 'green' ? 'var(--green)' : s.tone === 'red' ? 'var(--red)' : s.tone === 'amber' ? 'var(--amber)' : s.tone === 'blue' ? 'var(--blue)' : 'var(--soft)' }} />
+                <span style={{ width: 90, fontSize: 'var(--t-xs)' }}>{s.label}</span>
+                <div style={{ flex: 1, background: 'var(--bg)', borderRadius: 'var(--r-1)', height: 18 }}>
+                  <div style={{ width: share + '%', height: '100%', borderRadius: 'var(--r-1)',
+                    background: s.tone === 'green' ? 'var(--ok)' : s.tone === 'red' ? 'var(--bad)' : s.tone === 'amber' ? 'var(--warn)' : s.tone === 'blue' ? 'var(--primary)' : 'var(--soft)' }} />
                 </div>
-                <b style={{ width: 70, textAlign: 'left' }}>{n} ({pct}%)</b>
+                <b style={{ width: 70, textAlign: 'left' }}>{n} ({pct(share)})</b>
               </div>
             );
           })}

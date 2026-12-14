@@ -3,6 +3,7 @@ import { useStore } from '../../store/AppStore';
 import { Modal } from '../../components/ui/Modal';
 import { Button } from '../../components/ui/Button';
 import { addDays, today } from '../../lib/dates';
+import { DateField } from '../../components/ui/DateField';
 
 export function TaskModal({ id, onClose }: { id: string | null; onClose: () => void }) {
   const { data, add, update, toast } = useStore();
@@ -41,7 +42,7 @@ export function TaskModal({ id, onClose }: { id: string | null; onClose: () => v
         </div>
         <div>
           <label className="field">الاستحقاق</label>
-          <input type="date" value={form.due} onChange={e => set('due', e.target.value)} />
+          <DateField value={form.due} onChange={(iso) => set('due', iso)} />
         </div>
       </div>
       <div className="modal-actions">

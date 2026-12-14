@@ -1,0 +1,71 @@
+# Does docs/supabase-schema.sql still match the migrations?
+#
+# The schema file is a dump of a database with every migration applied, so it can
+# drift from the migrations in two ways: a migration changes the schema and the
+# dump is not regenerated, or the dump is edited by hand. Either way a fresh
+# install and an upgraded install end up with different databases, and nobody
+# finds out until a customer does. This builds both from empty and compares them.
+name: Schema Drift
+
+on:
+  push:
+    paths:
+      - 'docs/supabase-schema.sql'
+      - 'docs/merge/port/**'
+      - 'tests/sql/schema-drift.sh'
+      - 'tests/sql/purchase-order-function.sh'
+      - 'tests/sql/parent-references.sh'
+      - 'tests/sql/dead-table-refs.sh'
+      - 'tests/sql/stock-apply-contract.sh'
+      - 'tests/sql/branch-reference-guards.sh'
+      - 'tests/sql/apply-op-branch-refusal.sh'
+      - 'tests/sql/invoice-reference-fks.sh'
+      - 'tests/sql/closed-period.sh'
+      - 'tests/sql/payments.sh'
+      - 'docs/merge/port/055_payments.sql'
+      - '.github/workflows/schema-drift.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  drift:
+    name: the dump and the migrations describe one schema
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: psql and pg_dump versions
+        run: |
+          psql --version
+          pg_dump --version
+      - name: Build one database from the dump, one from the dump plus the migrations
+        run: sh tests/sql/schema-drift.sh
+      - name: The purchase order function refuses the wrong orders and keeps the right one
+        run: sh tests/sql/purchase-order-function.sh
+      - name: Deleting a parent does not orphan its children
+        run: sh tests/sql/parent-references.sh
+      - name: A closed period refuses a posting, and reopening it is recorded
+        run: sh tests/sql/closed-period.sh
+      - name: A collection lands with its entry, and the database refuses the rest
+        run: sh tests/sql/payments.sh

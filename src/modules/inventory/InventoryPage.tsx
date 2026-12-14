@@ -6,7 +6,7 @@ import { Badge } from '../../components/ui/Badge';
 import { SearchBox } from '../../components/ui/SearchBox';
 import { Table } from '../../components/ui/Table';
 import { StatCard } from '../../components/ui/StatCard';
-import { num } from '../../lib/format';
+import { money, num, dateTime, CURRENCY} from '../../lib/format';
 import { download, toCSV } from '../../lib/csv';
 import { ProductFormModal } from './ProductFormModal';
 import { StockAdjustModal } from './StockAdjustModal';
@@ -47,7 +47,7 @@ export function InventoryPage() {
     <>
       <div className="kpis">
         <StatCard label="المنتجات" value={data.products.length} />
-        <StatCard label="قيمة المخزون" value={num(stockValue)} sub="بسعر التكلفة" tone="primary" />
+        <StatCard label="قيمة المخزون" value={money(stockValue, null)} sub="بسعر التكلفة" tone="primary" unit={CURRENCY} />
         <StatCard label="تحت حد الطلب" value={low.length} tone={low.length ? 'amber' : 'green'} />
       </div>
 
@@ -67,12 +67,12 @@ export function InventoryPage() {
             <b key="n">{p.name}</b>,
             <span key="s" className="mono">{p.sku}</span>,
             <Badge key="c" tone="primary">{p.category}</Badge>,
-            <span key="p" className="mono">{num(p.price)}</span>,
-            <span key="ct" className="mono" style={{ color: 'var(--soft)' }}>{num(p.cost)}</span>,
+            <span key="p" className="mono">{money(p.price, CURRENCY)}</span>,
+            <span key="ct" className="mono" style={{ color: 'var(--soft)' }}>{money(p.cost, CURRENCY)}</span>,
             (() => { const bs = bstock(p, branch); const tot = totalStock(p);
               return (<span key="st" className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
-                {bs === 0 ? <Badge tone="red">نفد</Badge> : bs <= p.minStock ? <Badge tone="amber">{bs}</Badge> : <Badge tone="green">{bs} {p.unit}</Badge>}
-                {data.branches.length > 1 && tot !== bs && <span style={{ fontSize: 11, color: 'var(--soft)' }}>إجمالي {tot}</span>}
+                {bs === 0 ? <Badge tone="red">نفد</Badge> : bs <= p.minStock ? <Badge tone="amber">{bs}</Badge> : <Badge tone="gray">{bs} {p.unit}</Badge>}
+                {data.branches.length > 1 && tot !== bs && <span style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>إجمالي {tot}</span>}
               </span>); })(),
             <span key="m">{p.minStock}</span>,
             <div key="a" className="row">
@@ -88,11 +88,11 @@ export function InventoryPage() {
           <div style={{ maxHeight: 460, overflow: 'auto' }}>
             <Table cols={['التاريخ', 'النوع', 'الصنف', 'الكمية', 'مرجع']} rows={moves}
               render={(m: any) => [
-                <span key="d" className="mono" style={{ fontSize: 12 }}>{new Date(m.createdAt).toLocaleString('ar-EG', { dateStyle: 'short', timeStyle: 'short' })}</span>,
+                <span key="d" className="mono" style={{ fontSize: 'var(--t-xs)' }}>{dateTime(m.createdAt)}</span>,
                 <Badge key="t" tone={m.type === 'sale' ? 'red' : m.type === 'return' ? 'amber' : m.type === 'transfer' ? 'primary' : 'green'}>{MOVE_LABELS[m.type] ?? m.type}</Badge>,
                 <b key="n">{m.name}</b>,
-                <b key="q" style={{ color: m.delta < 0 ? 'var(--danger, #dc2626)' : 'green' }}>{m.delta > 0 ? '+' : ''}{m.delta}</b>,
-                <span key="r" className="mono" style={{ fontSize: 11.5, color: 'var(--soft)' }}>{m.ref ? m.ref.slice(0, 8) : '—'}</span>,
+                <b key="q" style={{ color: m.delta < 0 ? 'var(--bad)' : 'green' }}>{m.delta > 0 ? '+' : ''}{m.delta}</b>,
+                <span key="r" className="mono" style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>{m.ref ? m.ref.slice(0, 8) : '—'}</span>,
               ]} />
           </div>
         </Modal>

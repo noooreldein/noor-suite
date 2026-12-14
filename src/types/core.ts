@@ -29,7 +29,14 @@ export type Collection =
   | 'advances'
   | 'leaves'
   | 'activity'
-  | 'workOrders';
+  | 'workOrders'
+  | 'quotations'
+  | 'projects'
+  | 'files'
+  | 'reminders'
+  | 'analysisRuns'
+  | 'blueprints'
+  | 'services' | 'payments';
 
 export interface Settings {
   companyName: string;
@@ -40,6 +47,10 @@ export interface Settings {
   passwordHash?: string;
   /** Egyptian e-invoice setup: issuer registration, numbering, environment */
   etax?: import('../lib/etax/types').EtaxSettings;
+  /** The one value that decides where the analysis engine's model comes from.
+   *  'local' runs a schema-shaped stub (no model, no spend); 'remote' posts to
+   *  this deployment's ai-api service, which holds the key. Default 'local'. */
+  aiProvider?: 'local' | 'remote';
 }
 
 export interface Notification extends BaseEntity {

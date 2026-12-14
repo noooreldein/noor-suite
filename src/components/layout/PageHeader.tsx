@@ -4,8 +4,8 @@ export function PageHeader({ title, sub, actions }: { title: string; sub?: strin
   return (
     <div className="toolbar">
       <div>
-        <h1 style={{ fontSize: 17 }}>{title}</h1>
-        {sub && <div style={{ color: 'var(--soft)', fontSize: 12.5 }}>{sub}</div>}
+        <h1 style={{ fontSize: 'var(--t-lg)' }}>{title}</h1>
+        {sub && <div style={{ color: 'var(--soft)', fontSize: 'var(--t-xs)' }}>{sub}</div>}
       </div>
       <div className="grow" />
       {actions}

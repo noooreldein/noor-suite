@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  DEFAULT_COA, saleLines, purchaseLines, returnLines, adjustLines, expenseLines,
+  DEFAULT_COA, saleLines, purchaseLines, returnLines, adjustLines, expenseLines, byEntryDate,
   isBalanced, trialBalance, incomeStatement, balanceSheet, closingEntry, migrateLegacyLedger,
 } from '../accounting';
 
@@ -89,5 +89,18 @@ describe('legacy ledger migration', () => {
     // sale credited to sales account, rent debited to 5202
     expect(js[0].lines.find(l => l.code === '4101')?.credit).toBe(500);
     expect(js[1].lines.find(l => l.code === '5202')?.debit).toBe(100);
+  });
+});
+
+describe('the journal is in date order', () => {
+  it('sorts newest first, and later entries first within a day', () => {
+    const rows = [
+      { date: '2026-11-25', createdAt: '2026-12-13T00:00:01Z', id: 'a' },
+      { date: '2026-10-14', createdAt: '2026-12-13T00:00:02Z', id: 'b' },
+      { date: '2026-12-03', createdAt: '2026-12-13T00:00:03Z', id: 'c' },
+      { date: '2026-12-03', createdAt: '2026-12-13T00:00:04Z', id: 'd' },
+    ];
+    const order = [...rows].sort(byEntryDate).map(r => r.id);
+    expect(order).toEqual(['d', 'c', 'a', 'b']);
   });
 });

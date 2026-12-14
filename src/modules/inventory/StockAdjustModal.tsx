@@ -14,21 +14,24 @@ export function StockAdjustModal({ id, onClose }: { id: string; onClose: () => v
   const apply = () => {
     const jl = adjustLines(qty * (p.cost ?? 0));
     if (jl.length && cashBlocked(jl)) return;
-    runOperation(() => {
+    const done = runOperation(() => {
       update('products', id, stockAfter(p, branch, qty));
     add('stockMoves', { type: 'adjust', productId: id, name: p.name, delta: qty, ref: id });
     if (jl.length) add('journals', { date: today(), note: `تسوية مخزون — ${p.name}`, ref: id, source: 'adjust', lines: jl });
-    });
+    // the low-stock notice belongs to the same operation: if the server refuses
+    // the adjustment, no notice goes out claiming the shelf is low
     if (p.stock + qty <= p.minStock) {
       add('notifications', { title: 'مخزون منخفض', body: `${p.name} وصل لحد إعادة الطلب`, read: false });
     }
-    toast(`تمت إضافة ${qty} للمخزون ✓`);
+    });
     onClose();
+    // say it worked only after the server says it worked
+    done.then(r => { if (r.status === 'applied') toast(`تمت إضافة ${qty} للمخزون ✓`); });
   };
 
   return (
     <Modal title={`إضافة مخزون — ${p.name}`} onClose={onClose} width={420}>
-      <p style={{ color: 'var(--soft)', fontSize: 13 }}>المتوفر بفرع ({branchName(data.branches, branch)}): <b>{bstock(p, branch)}</b> — الحد: <b>{p.minStock}</b></p>
+      <p style={{ color: 'var(--soft)', fontSize: 'var(--t-xs)' }}>المتوفر بفرع ({branchName(data.branches, branch)}): <b>{bstock(p, branch)}</b> — الحد: <b>{p.minStock}</b></p>
       <label className="field">الكمية المضافة</label>
       <input type="number" min={1} value={qty} onChange={e => setQty(Number(e.target.value) || 0)} />
       <div className="modal-actions">

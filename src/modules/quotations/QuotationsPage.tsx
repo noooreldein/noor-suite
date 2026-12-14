@@ -1,0 +1,122 @@
+/** Quotations — staff only, from a service request, with a real tax line.
+ *  Rows live in the ported ns_quotations table as columns (see PORTED in
+ *  lib/backend.ts), so a quotation is one object with one shape. */
+import { useState } from 'react';
+import { useStore } from '../../store/AppStore';
+import { useOrg, activeRole } from '../../org/Org';
+import { Button } from '../../components/ui/Button';
+import { Badge } from '../../components/ui/Badge';
+import { Modal } from '../../components/ui/Modal';
+import { fmtDate } from '../../lib/dates';
+import * as backend from '../../lib/backend';
+
+const VAT = 14;
+
+
+
+export function QuotationsPage() {
+  const { data, append, update, remove, toast } = useStore();
+  const { org } = useOrg();
+  const role = activeRole();
+  const staff = role === 'owner' || role === 'manager';
+  const [open, setOpen] = useState(false);
+  const [customer, setCustomer] = useState('');
+  const [serviceRequest, setServiceRequest] = useState('');
+  const [lines, setLines] = useState<{ name: string; qty: number; price: number }[]>([{ name: '', qty: 1, price: 0 }]);
+
+  const quotes: any[] = (data as any).quotations ?? [];
+  const subtotal = lines.reduce((s, l) => s + (Number(l.qty) || 0) * (Number(l.price) || 0), 0);
+  const tax = Math.round(subtotal * VAT) / 100;
+  const total = Math.round((subtotal + tax) * 100) / 100;
+
+  const save = async () => {
+    const named = lines.filter(l => l.name.trim());
+    if (!customer.trim() || !named.length) { toast('العميل والبنود مطلوبين', 'err'); return; }
+    if (!org?.id) { toast('لا توجد شركة مفتوحة', 'err'); return; }
+    const row = await backend.createQuotation({
+      orgId: org.id, customer: customer.trim(), items: named,
+      serviceRequest: serviceRequest.trim() || undefined, vat: VAT,
+    });
+    if (!row) { toast('تعذر إنشاء عرض السعر — الموظفون فقط', 'err'); return; }
+    append('quotations' as any, {
+      id: row.id, owner_name: row.owner_name, reference: row.reference,
+      service_request_id: row.service_request_id, items: row.items,
+      subtotal: Number(row.subtotal), tax_rate: Number(row.tax_rate),
+      tax_amount: Number(row.tax_amount), total: Number(row.total),
+      currency: row.currency, status: row.status, revision: row.revision,
+      history: row.history, created_date: row.created_date,
+    });
+    setOpen(false); setCustomer(''); setServiceRequest(''); setLines([{ name: '', qty: 1, price: 0 }]);
+    toast('تم حفظ عرض السعر');
+  };
+
+  return (
+    <>
+      <div className="toolbar">
+        <span className="badge b-gray">{quotes.length} عرض سعر</span>
+        <div className="grow" />
+        {staff
+          ? <Button onClick={() => setOpen(true)}>+ عرض سعر</Button>
+          : <span className="badge b-amber">الإنشاء للموظفين فقط</span>}
+      </div>
+
+      <div className="card">
+        <table className="table">
+          <thead>
+            <tr><th>المرجع</th><th>العميل</th><th>التاريخ</th><th>قبل الضريبة</th><th>الضريبة</th><th>الإجمالي</th><th>الحالة</th><th></th></tr>
+          </thead>
+          <tbody>
+            {quotes.map(q => (
+              <tr key={q.id}>
+                <td className="mono">{q.reference}</td>
+                <td>{q.owner_name}</td>
+                <td className="mono">{fmtDate((q.created_date || q.createdAt || '').slice(0, 10))}</td>
+                <td className="mono">{Number(q.subtotal || 0).toLocaleString('en-US')}</td>
+                <td className="mono">{Number(q.tax_amount || 0).toLocaleString('en-US')}</td>
+                <td className="mono"><b>{Number(q.total || 0).toLocaleString('en-US')}</b></td>
+                <td><Badge tone={q.status === 'approved' ? 'green' : q.status === 'rejected' ? 'red' : 'gray'}>{q.status}</Badge></td>
+                <td>
+                  {staff && q.status === 'draft' && (
+                    <Button size="sm" variant="outline" onClick={() => update('quotations' as any, q.id, { status: 'sent' })}>إرسال</Button>
+                  )}
+                  {staff && <Button size="sm" variant="danger" onClick={() => remove('quotations' as any, q.id)}>✕</Button>}
+                </td>
+              </tr>
+            ))}
+            {!quotes.length && <tr><td colSpan={8} className="empty">لا عروض أسعار بعد</td></tr>}
+          </tbody>
+        </table>
+      </div>
+
+      {open && (
+        <Modal title="عرض سعر جديد" onClose={() => setOpen(false)}>
+          <label>العميل</label>
+          <input value={customer} onChange={e => setCustomer(e.target.value)} placeholder="اسم العميل" />
+          <label>طلب الخدمة (اختياري)</label>
+          <input value={serviceRequest} onChange={e => setServiceRequest(e.target.value)} placeholder="رقم طلب الخدمة" />
+          <label>البنود</label>
+          {lines.map((l, i) => (
+            <div className="row" key={i} style={{ gap: 6, marginBottom: 6 }}>
+              <input style={{ flex: 2 }} value={l.name} placeholder="البند"
+                onChange={e => setLines(ls => ls.map((x, k) => k === i ? { ...x, name: e.target.value } : x))} />
+              <input style={{ flex: 1 }} type="number" value={l.qty}
+                onChange={e => setLines(ls => ls.map((x, k) => k === i ? { ...x, qty: Number(e.target.value) } : x))} />
+              <input style={{ flex: 1 }} type="number" value={l.price}
+                onChange={e => setLines(ls => ls.map((x, k) => k === i ? { ...x, price: Number(e.target.value) } : x))} />
+            </div>
+          ))}
+          <Button size="sm" variant="outline" onClick={() => setLines(ls => [...ls, { name: '', qty: 1, price: 0 }])}>+ بند</Button>
+          <div className="row" style={{ justifyContent: 'space-between', marginTop: 12 }}>
+            <span>قبل الضريبة: <b className="mono">{subtotal.toLocaleString('en-US')}</b></span>
+            <span>ضريبة {VAT}%: <b className="mono">{tax.toLocaleString('en-US')}</b></span>
+            <span>الإجمالي: <b className="mono">{total.toLocaleString('en-US')}</b></span>
+          </div>
+          <div className="row" style={{ justifyContent: 'flex-end', marginTop: 12, gap: 8 }}>
+            <Button variant="outline" onClick={() => setOpen(false)}>إلغاء</Button>
+            <Button onClick={save}>حفظ</Button>
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}

@@ -4,7 +4,8 @@ import { I18nProvider } from './i18n/I18n';
 import { useRoute, routeTitle } from './router/router';
 import { Sidebar } from './components/layout/Sidebar';
 import { Topbar } from './components/layout/Topbar';
-import { NotificationCenter } from './modules/notifications/NotificationCenter';
+// NotificationCenter lives in the Topbar on this branch; the expiry banner is the
+// licence warning main added and it belongs above the page, where the workspace renders.
 import { ExpiryBanner } from './components/system/ExpiryBanner';
 import { DashboardPage } from './modules/dashboard/DashboardPage';
 import { PosPage } from './modules/pos/PosPage';
@@ -16,6 +17,11 @@ import { PartnersPage } from './modules/partners/PartnersPage';
 import { CrmPage } from './modules/crm/CrmPage';
 import { HrPage } from './modules/hr/HrPage';
 import { ProjectsPage } from './modules/projects/ProjectsPage';
+import { QuotationsPage } from './modules/quotations/QuotationsPage';
+import { AnalysisPage } from './modules/analysis/AnalysisPage';
+import { ServicesPage } from './modules/catalogue/ServicesPage';
+import { ClientProjectsPage } from './modules/pipeline/ClientProjectsPage';
+import { RemindersPage } from './modules/reminders/RemindersPage';
 import { WorkOrdersPage } from './modules/workshop/WorkOrdersPage';
 import { AccountingPage } from './modules/accounting/AccountingPage';
 import { BiPage } from './modules/bi/BiPage';
@@ -28,6 +34,8 @@ import { seed } from './seed/seed';
 import { Onboarding } from './components/system/Onboarding';
 import { LockScreen } from './components/system/LockScreen';
 import { AuthScreen } from './components/system/AuthScreen';
+
+import { PUBLIC_DEMO } from './lib/demoMode';
 import * as backend from './lib/backend';
 import { detectConflicts, logSync } from './lib/sync';
 import { ErrorBoundary } from './components/system/ErrorBoundary';
@@ -57,6 +65,11 @@ const pages: Record<string, () => JSX.Element> = {
   hr: HrPage,
   workshop: WorkOrdersPage,
   projects: ProjectsPage,
+  quotations: QuotationsPage,
+  analysis: AnalysisPage,
+  services: ServicesPage,
+  pipeline: ClientProjectsPage,
+  reminders: RemindersPage,
   accounting: AccountingPage,
   reports: ReportsPage,
   bi: BiPage,
@@ -66,12 +79,23 @@ const pages: Record<string, () => JSX.Element> = {
 };
 
 function Gate() {
-  const { data, ingest, enterCloud, enterLocal, toast } = useStore();
+  const { data, ingest, enterCloud, enterLocal, toast, loadFailures, setLoadFailures, reseed } = useStore();
   const { refresh: refreshOrg } = useOrg();
   const [unlocked, setUnlocked] = useState(() => !data.settings?.passwordHash);
   const [auth, setAuth] = useState<'checking' | 'out' | 'in'>('checking');
 
   useEffect(() => {
+    // A public-demo build is guest-only: no session is looked for, so the sign-in
+    // screen cannot appear, and nothing can point at a hosted project.
+    if (PUBLIC_DEMO) {
+      // The site's button promises you are inside in one click, so a visitor with
+      // nothing saved yet gets the demo company instead of the setup form. A
+      // visitor who already has local data keeps it, and nothing leaves the device.
+      if (!data.settings?.companyName) reseed();
+      enterLocal();
+      setAuth('in');
+      return;
+    }
     (async () => {
     const { data: s } = await backend.getSession();
       if (s.session) {
@@ -81,7 +105,15 @@ function Gate() {
           // multi-tenant: make sure the workspace context is loaded
           // (creates the personal org on first login), then attach org_id
           // to any legacy rows so teammates can see them
-          const loaded = await backend.loadAll();
+          // a reload can race the session restore: the first reads then go out
+          // with a token PostgREST does not accept yet and come back empty, which
+          // used to drop the user onto the setup screen. If the company did not
+          // arrive, wait for the session to settle and read once more.
+          let loaded = await backend.loadAll();
+          for (let attempt = 0; attempt < 2 && loaded && !loaded.settings?.companyName; attempt++) {
+            await new Promise(r => setTimeout(r, 1200));
+            loaded = (await backend.loadAll()) ?? loaded;
+          }
           if (loaded) await refreshOrg();
           // seed the chart of accounts after the org context exists, so the
           // rows belong to the company rather than to a legacy null org
@@ -113,7 +145,13 @@ function Gate() {
               ingest(backend.mergeLocal(data, fresh ?? remote));
               if (rep.failed > 0) toast(`ترحيل البيانات: نجح ${rep.ok} — فشل ${rep.failed} (سيُعاد تلقائيًا)`, 'err');
               else toast(`تم ترحيل ${rep.ok} سجل إلى حسابك السحابي ✓`);
-            } else ingest(remote);
+            } else {
+              ingest(remote);
+              // say which collections could not be read; the screen keeps the
+              // rows it already had for them
+              const failed = backend.getLoadFailures();
+              setLoadFailures(failed.map(c => backend.FAILURE_LABELS[c] ?? c));
+            }
           }
         } catch { toast('تعذر تحميل البيانات السحابية — حاول التحديث', 'err'); }
         setAuth('in');
@@ -123,27 +161,37 @@ function Gate() {
   }, []); // eslint-disable-line
 
   if (auth === 'checking') return null;
-  if (auth === 'out') return <AuthScreen onDone={() => location.reload()} onGuest={() => { localStorage.setItem('ns_guest', '1'); enterLocal(); setAuth('in'); }} />;
-  if (!data.settings?.companyName) return <Onboarding />;
-  if (data.settings?.passwordHash && !unlocked) return <LockScreen onUnlock={() => setUnlocked(true)} />;
+  if (auth === 'out' && !PUBLIC_DEMO) return <AuthScreen onDone={() => location.reload()} onGuest={() => { localStorage.setItem('ns_guest', '1'); enterLocal(); setAuth('in'); }} />;
+  // the demo build never asks for anything on the way in: no setup form, no lock
+  if (!PUBLIC_DEMO) {
+    if (!data.settings?.companyName) return <Onboarding />;
+    if (data.settings?.passwordHash && !unlocked) return <LockScreen onUnlock={() => setUnlocked(true)} />;
+  }
   return <Shell />;
 }
 
 function Shell() {
+  const { loadFailures } = useStore();
   const [route, navigate] = useRoute();
   const title = useMemo(() => routeTitle(route), [route]);
   const Page = pages[route] ?? DashboardPage;
   return (
+    <>
+      {loadFailures.length > 0 && (
+        <div className="load-failures" role="status">
+          تعذر تحميل: {loadFailures.join('، ')} — ما تراه من هذه الأقسام هو آخر ما وصل، وليس فارغًا في الحقيقة.
+        </div>
+      )}
     <div className="shell">
       <Sidebar route={route} onNavigate={navigate} />
       <main className="main-area">
         <Topbar title={title} />
         <div style={{ padding: '0 16px' }}><ExpiryBanner /></div>
-        <div style={{ position: 'fixed', top: 14, insetInlineEnd: 256, zIndex: 60 }}><NotificationCenter /></div>
         {moduleAllowed(route) ? <Page /> : <ModuleLock route={route} title={title} />}
         <Toasts />
       </main>
     </div>
+    </>
   );
 }
 

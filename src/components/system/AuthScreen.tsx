@@ -34,7 +34,7 @@ export function AuthScreen({ onDone, onGuest }: { onDone: () => void; onGuest: (
           <input value={email} onChange={e => setEmail(e.target.value)} placeholder="البريد الإلكتروني" type="email" />
           <input value={pw} onChange={e => setPw(e.target.value)} placeholder="كلمة المرور" type="password"
             onKeyDown={e => e.key === 'Enter' && submit()} />
-          {err && <div style={{ color: '#dc2626', fontSize: 12 }}>{err}</div>}
+          {err && <div style={{ color: 'var(--bad)', fontSize: 'var(--t-xs)' }}>{err}</div>}
         </div>
 
         <button className="btn btn-primary onb-cta" disabled={busy || !email || pw.length < 6} onClick={submit}>

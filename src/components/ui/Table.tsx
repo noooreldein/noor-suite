@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { EmptyState } from './EmptyState';
 
 interface Props<T> {
@@ -9,11 +9,35 @@ interface Props<T> {
   /** Optional column widths (CSS) — enables a fixed grid so headers and cells always align.
    * Use '' for a column that should absorb the remaining width. */
   widths?: string[];
+  /** An optional full-width note rendered under one row — a refusal belongs under the row it
+   *  was refused from, not at the foot of a list the person has to scroll back down. */
+  noteFor?: (row: T) => React.ReactNode | null;
 }
 
-export function Table<T>({ cols, rows, render, empty, widths }: Props<T>) {
+export function Table<T>({ cols, rows, render, empty, widths, noteFor }: Props<T>) {
+  const wrap = useRef<HTMLDivElement>(null);
+  const [wide, setWide] = useState(false);
+  // only claim the table scrolls when it actually does: a short table on a phone
+  // must not carry a hint about columns that are all already visible
+  useEffect(() => {
+    const el = wrap.current;
+    if (!el) return;
+    const check = () => setWide(el.scrollWidth > el.clientWidth + 2);
+    check();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(check) : null;
+    ro?.observe(el);
+    window.addEventListener('resize', check);
+    return () => { ro?.disconnect(); window.removeEventListener('resize', check); };
+  }, [rows.length]);
   if (!rows.length) return <EmptyState msg={empty} />;
   return (
+    // on a phone a wide table is wider than the card: the wrapper scrolls and the
+    // visible scrollbar says so, rather than cutting a figure off at the edge
+    <>
+    {/* above the table, not below it: the cut column is at eye level, and a hint
+        under a tall table is only found by someone already scrolling */}
+    {wide && <div className="tbl-hint">اسحب الجدول جانبيًا لرؤية بقية الأعمدة ←</div>}
+    <div className={`tbl-scroll${wide ? ' is-scrollable' : ''}`} ref={wrap}>
     <table className={widths ? 'fixed' : undefined}>
       {widths && (
         <colgroup>
@@ -22,14 +46,26 @@ export function Table<T>({ cols, rows, render, empty, widths }: Props<T>) {
       )}
       <thead><tr>{cols.map(c => <th key={c}>{c}</th>)}</tr></thead>
       <tbody>
-        {rows.map((r, i) => (
-          <tr key={(r as any).id ?? i}>
-            {render(r, i).map((cell, ci) => (
-              <td key={ci}>{cell}</td>
-            ))}
-          </tr>
-        ))}
+        {rows.map((r, i) => {
+          const note = noteFor?.(r);
+          return (
+            <React.Fragment key={(r as any).id ?? i}>
+              <tr>
+                {render(r, i).map((cell, ci) => {
+                  // a cell can ask for a class of its own: the actions cell is pinned to the
+                  // scroll edge on a phone, and pinning has to be on the cell, not on a div
+                  // inside it — sticky on a flex child in a table cell does nothing
+                  const own = React.isValidElement(cell) ? (cell.props as any)?.className : undefined;
+                  return <td key={ci} className={typeof own === 'string' ? own : undefined}>{cell}</td>;
+                })}
+              </tr>
+              {note ? <tr className="row-note"><td colSpan={cols.length}>{note}</td></tr> : null}
+            </React.Fragment>
+          );
+        })}
       </tbody>
     </table>
+    </div>
+    </>
   );
 }

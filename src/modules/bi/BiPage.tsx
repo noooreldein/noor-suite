@@ -5,7 +5,7 @@ import { StatCard } from '../../components/ui/StatCard';
 import { Badge } from '../../components/ui/Badge';
 import { BarChart } from '../../components/charts/BarChart';
 import { LineChart } from '../../components/charts/LineChart';
-import { num } from '../../lib/format';
+import { money, num, CURRENCY} from '../../lib/format';
 import { lastMonths, monthKey, monthName, today } from '../../lib/dates';
 
 const daysBetween = (a: string, b: string) => Math.round((new Date(b).getTime() - new Date(a).getTime()) / 86400000);
@@ -100,19 +100,19 @@ export function BiPage() {
     const has = (...words: string[]) => words.some(w => s.includes(w));
     if (has('مبيعاً', 'مبيعا', 'الأكثر', 'اكتر', 'أكثر', 'مبيعات', 'مبيع')) {
       const top = profitability[0];
-      a = top ? `أكثر منتج مبيعاً وربحاً: ${top.name} — بيع ${top.qty} وحدة بربح ${num(top.profit)} جنيه.` : 'لا توجد مبيعات مسجلة بعد.';
+      a = top ? `أكثر منتج مبيعاً هامشاً: ${top.name} — بيع ${top.qty} وحدة بهامش ${money(top.profit, CURRENCY)}.` : 'لا توجد مبيعات مسجلة بعد.';
     } else if (has('متأخر', 'مديون', 'مستحق', 'السداد', 'ديون', 'تحصيل')) {
       a = latePayers.length
-        ? latePayers.slice(0, 3).map(r => `${r.name}: ${num(r.amount)} جنيه متأخرة بمقدار ${r.oldest} يوم`).join(' — ')
+        ? latePayers.slice(0, 3).map(r => `${r.name}: ${money(r.amount, CURRENCY)} متأخرة بمقدار ${r.oldest} يوم`).join(' — ')
         : 'لا توجد مستحقات متأخرة — جميع الفواتير مسددة.';
     } else if (has('توقع', 'الشهر', 'قادم', 'الجاي', 'مستقبل')) {
-      a = `متوسط مبيعاتك الشهري ${num(monthlyAvg)} جنيه والمشتريات ${num(purchasesMonthly)} جنيه — الصافي المتوقع ${netFlow >= 0 ? '+' : ''}${num(netFlow)} جنيه شهرياً، إضافة إلى مستحقات قيمتها ${num(outstanding)} جنيه إذا تم تحصيلها.`;
+      a = `متوسط مبيعاتك الشهري ${money(monthlyAvg, CURRENCY)} والمشتريات ${money(purchasesMonthly, CURRENCY)} — الفرق المتوقع ${netFlow >= 0 ? '+' : ''}${money(netFlow, CURRENCY)} شهرياً، إضافة إلى مستحقات قيمتها ${money(outstanding, CURRENCY)} إذا تم تحصيلها.`;
     } else if (has('هتخلص', 'مخزون', 'مخازن', 'ينتهي', 'نواقص', 'تنفد', 'نفد', 'ناقص')) {
       a = stockNeeds.length
         ? `${stockNeeds.length} منتج يحتاج إعادة طلب: ${stockNeeds.slice(0, 3).map(r => `${r.p.name} (${r.p.stock} ${r.p.unit})`).join('، ')}`
         : 'المخزون في حالة جيدة — لا نواقص متوقعة.';
     } else if (has('ربح', 'هامش')) {
-      a = profitability.slice(0, 3).map(r => `${r.name}: ربح ${num(r.profit)}`).join(' — ') || 'لا توجد بيانات ربح بعد.';
+      a = profitability.slice(0, 3).map(r => `${r.name}: هامش ${money(r.profit, CURRENCY)}`).join(' — ') || 'لا توجد بيانات هامش بعد.';
     }
     setAnswer(a);
   };
@@ -120,9 +120,9 @@ export function BiPage() {
   return (
     <>
       <div className="kpis">
-        <StatCard label="متوسط المبيعات الشهري" value={num(monthlyAvg)} sub="جنيه" tone="primary" />
-        <StatCard label="التدفق الصافي المتوقع" value={`${netFlow >= 0 ? '+' : ''}${num(netFlow)}`} sub="شهرياً" tone={netFlow >= 0 ? 'green' : 'red'} />
-        <StatCard label="مستحقات لم تُحصل" value={num(outstanding)} sub="جنيه" tone="amber" />
+        <StatCard label="متوسط المبيعات الشهري" value={money(monthlyAvg, null)} tone="primary" unit={CURRENCY} />
+        <StatCard label="التدفق الصافي المتوقع" value={`${netFlow >= 0 ? '+' : ''}${money(netFlow, null)}`} sub="شهرياً" tone={netFlow >= 0 ? 'green' : 'red'} unit={CURRENCY} />
+        <StatCard label="مستحقات لم تُحصل" value={money(outstanding, null)} tone="amber" unit={CURRENCY} />
         <StatCard label="منتجات تحتاج إعادة طلب" value={stockNeeds.length} tone={stockNeeds.length ? 'red' : 'green'} />
       </div>
 
@@ -140,7 +140,7 @@ export function BiPage() {
               placeholder='اكتب سؤالاً مثل: أكثر منتج مبيعاً؟ — من المتأخر في السداد؟ — ما توقعات الشهر القادم؟' />
             <button className="btn" onClick={ask}>اسأل</button>
           </div>
-          {answer && <div style={{ marginTop: 10, background: 'var(--bg)', borderRadius: 8, padding: 12 }}>
+          {answer && <div style={{ marginTop: 10, background: 'var(--bg)', borderRadius: 'var(--r-2)', padding: 12 }}>
             <b>{answer}</b>
           </div>}
         </div>
@@ -149,7 +149,7 @@ export function BiPage() {
       <div className="grid-2">
         <div className="card"><div className="card-head"><h3>توقع التدفق النقدي التراكمي</h3></div>
           <div className="card-body"><LineChart data={forecastSeries} /></div></div>
-        <div className="card"><div className="card-head"><h3>الربحية بالمنتج (أعلى 8)</h3></div>
+        <div className="card"><div className="card-head"><h3>هامش الربح بالمنتج (أعلى 8) — ج.م</h3></div>
           <div className="card-body"><BarChart data={profitability.slice(0, 8).map(r => ({ label: r.name, value: r.profit }))} /></div></div>
       </div>
 
@@ -176,14 +176,14 @@ export function BiPage() {
             {latePayers.length ? latePayers.map(r => (
               <div key={r.name} className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
                 <b>{r.name}</b>
-                <span>{num(r.amount)} جنيه</span>
+                <span>{money(r.amount, CURRENCY)}</span>
                 <Badge tone={r.oldest > 30 ? 'red' : r.oldest > 14 ? 'amber' : 'gray'}>{r.oldest} يوم ({r.count} فاتورة)</Badge>
               </div>
             )) : <span style={{ color: 'var(--soft)' }}>لا توجد متأخرات ✓</span>}
             {marginDrops.length > 0 && (
-              <div style={{ marginTop: 8, borderTop: '1px solid var(--border)', paddingTop: 8 }}>
-                <b style={{ color: 'var(--red)' }}>هبوط هامش ربح:</b>
-                {marginDrops.map(r => <div key={r.name} style={{ fontSize: 12.5, color: 'var(--soft)' }}>{r.name}: من {num(r.firstPrice)} إلى {num(r.lastPrice)}</div>)}
+              <div style={{ marginTop: 8, borderTop: '1px solid var(--line)', paddingTop: 8 }}>
+                <b style={{ color: 'var(--bad)' }}>هبوط هامش ربح:</b>
+                {marginDrops.map(r => <div key={r.name} style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>{r.name}: من {money(r.firstPrice, CURRENCY)} إلى {money(r.lastPrice, CURRENCY)}</div>)}
               </div>
             )}
           </div>

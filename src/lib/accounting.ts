@@ -23,12 +23,16 @@ export const DEFAULT_COA: Acct[] = [
   { id: 'acc_1103', code: '1103', name: 'المخزون', type: 'asset', parent: '11' },
   { id: 'acc_1104', code: '1104', name: 'العملاء (مدينون)', type: 'asset', parent: '11' },
   { id: 'acc_1105', code: '1105', name: 'سلف الموظفين', type: 'asset', parent: '11' },
+  // VAT paid on purchases is money the company can claim back, so it is an asset of its
+  // own and not part of what the goods cost. Inventory at net, VAT here.
+  { id: 'acc_1106', code: '1106', name: 'ض.ق.م مشتريات (مدخلات)', type: 'asset', parent: '11' },
   { id: 'acc_12', code: '12', name: 'الأصول الثابتة', type: 'asset', parent: '1', isGroup: true },
   { id: 'acc_1201', code: '1201', name: 'أثاث ومفروشات', type: 'asset', parent: '12' },
   { id: 'acc_1202', code: '1202', name: 'أجهزة ومعدات', type: 'asset', parent: '12' },
   { id: 'acc_2', code: '2', name: 'الخصوم', type: 'liability', isGroup: true },
   { id: 'acc_2101', code: '2101', name: 'الموردون (دائنون)', type: 'liability', parent: '2' },
-  { id: 'acc_2102', code: '2102', name: 'ضريبة القيمة المضافة', type: 'liability', parent: '2' },
+  // VAT charged on sales is money the company holds for the tax authority, never revenue.
+  { id: 'acc_2102', code: '2102', name: 'ض.ق.م مستحقة (مخرجات)', type: 'liability', parent: '2' },
   { id: 'acc_2103', code: '2103', name: 'قروض', type: 'liability', parent: '2' },
   { id: 'acc_3', code: '3', name: 'حقوق الملكية', type: 'equity', isGroup: true },
   { id: 'acc_3101', code: '3101', name: 'رأس المال', type: 'equity', parent: '3' },
@@ -46,6 +50,7 @@ export const DEFAULT_COA: Acct[] = [
 
 export const CODES = {
   CASH: '1101', BANK: '1102', INVENTORY: '1103', RECEIVABLE: '1104',
+  INPUT_VAT: '1106', OUTPUT_VAT: '2102',
   PAYABLE: '2101', RETAINED: '3102', SALES: '4101', OTHER_INCOME: '4102',
   COGS: '5101', OTHER_EXPENSE: '5204',
 };
@@ -94,6 +99,17 @@ export function cashIssue(accounts: Acct[], journals: Journal[], lines: JLine[])
   return null;
 }
 
+/** Journal order: newest first, and chronological within a day.
+ *
+ * The screen used to compare with `a.date < b.date ? 1 : ... : 1`, which returns 1 for
+ * both directions, so the list kept whatever order the rows arrived in — 14/10 sat
+ * between 3/12 and 25/11. This is a function rather than an inline sort so a test can
+ * catch the sign, which is the only thing that was ever wrong with it.
+ */
+export function byEntryDate(a: { date: string; createdAt?: string }, b: { date: string; createdAt?: string }): number {
+  return b.date.localeCompare(a.date) || (b.createdAt ?? '').localeCompare(a.createdAt ?? '');
+}
+
 export interface TrialRow { code: string; name: string; type: AccountType; opening: number; debit: number; credit: number; closing: number }
 
 export function trialBalance(accounts: Acct[], journals: Journal[], from?: string, to?: string) {
@@ -109,7 +125,11 @@ export function trialBalance(accounts: Acct[], journals: Journal[], from?: strin
 export interface PLRow { code: string; name: string; amount: number }
 
 export function incomeStatement(accounts: Acct[], journals: Journal[], from?: string, to?: string) {
-  const mv = movements(journals, from, to);
+  return incomeStatementFromMv(accounts, movements(journals, from, to));
+}
+
+/** The same statement, from per-account movements the database summed. */
+export function incomeStatementFromMv(accounts: Acct[], mv: Map<string, { debit: number; credit: number }>) {
   const revenues: PLRow[] = [], expenses: PLRow[] = [];
   accounts.filter(a => !a.isGroup).forEach(a => {
     const m = mv.get(a.code) ?? { debit: 0, credit: 0 };
@@ -124,8 +144,12 @@ export function incomeStatement(accounts: Acct[], journals: Journal[], from?: st
 }
 
 export function balanceSheet(accounts: Acct[], journals: Journal[], to?: string) {
-  const mv = movements(journals, undefined, to);
-  const pl = incomeStatement(accounts, journals, undefined, to);
+  return balanceSheetFromMv(accounts, movements(journals, undefined, to));
+}
+
+/** The same balance sheet, from movements the database summed. */
+export function balanceSheetFromMv(accounts: Acct[], mv: Map<string, { debit: number; credit: number }>) {
+  const pl = incomeStatementFromMv(accounts, mv);
   const assets = accounts.filter(a => !a.isGroup && a.type === 'asset')
     .map(a => ({ code: a.code, name: a.name, amount: balanceOf(a, mv) })).filter(r => Math.abs(r.amount) > 0.001);
   const liabilities = accounts.filter(a => !a.isGroup && a.type === 'liability')

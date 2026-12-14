@@ -14,8 +14,8 @@ export function AttendancePanel({ onMark }: { onMark: (empId: string, s: 'presen
         return (
           <div key={e.id} className="row" style={{ justifyContent: 'space-between', padding: '12px 18px', borderBottom: '1px solid var(--line)' }}>
             <div>
-              <b style={{ fontSize: 13 }}>{e.name}</b>
-              <div style={{ fontSize: 11.5, color: 'var(--soft)' }}>{e.role}</div>
+              <b style={{ fontSize: 'var(--t-xs)' }}>{e.name}</b>
+              <div style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>{e.role}</div>
             </div>
             <div className="row">
               {rec && (rec.status === 'present' ? <Badge tone="green">حاضر</Badge>

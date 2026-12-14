@@ -1,0 +1,35 @@
+name: Design Gate
+
+# The token block is a published interface: the restaurant ERP carries a copy of it and
+# fails its own gate when this hash moves. The layout tools are here because a token
+# substitution has to move no layout, and that is only checkable by comparing snapshots.
+
+on:
+  push:
+    paths:
+      - 'src/**'
+      - 'scripts/tokens-hash.mjs'
+      - 'scripts/design-gate.mjs'
+      - 'public/fonts/**'
+      - 'src/lib/printFonts.ts'
+      - 'tests/e2e/layout-snapshot.mjs'
+      - 'tests/e2e/layout-diff.mjs'
+      - '.github/workflows/design-gate.yml'
+
+jobs:
+  tokens:
+    name: Token block
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: The token block matches its published hash
+        run: node scripts/tokens-hash.mjs
+      - name: Radii, shadows, type, gradients and tracking are inside the closed sets
+        run: node scripts/design-gate.mjs
+      - name: Install
+        run: npm ci
+      - name: Every font file exists, and the print documents name the same ones
+        run: npx vitest run src/lib/printFonts.test.ts

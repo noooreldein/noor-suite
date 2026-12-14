@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useStore } from '../../store/AppStore';
 import { Modal } from '../../components/ui/Modal';
 import { Button } from '../../components/ui/Button';
+import { DateField } from '../../components/ui/DateField';
 
 export function LeadFormModal({ id, onClose }: { id: string | null; onClose: () => void }) {
   const { data, add, update, toast } = useStore();
@@ -27,7 +28,7 @@ export function LeadFormModal({ id, onClose }: { id: string | null; onClose: () 
           </select>
         </div>
         <div><label className="field">ملاحظات</label><input value={form.notes} onChange={e => set('notes', e.target.value)} /></div>
-        <div><label className="field">متابعة تالية (تاريخ)</label><input type="date" value={form.nextFollowUp} onChange={e => set('nextFollowUp', e.target.value)} /></div>
+        <div><label className="field">متابعة تالية (تاريخ)</label><DateField value={form.nextFollowUp} onChange={(iso) => set('nextFollowUp', iso)} /></div>
       </div>
       <div className="modal-actions">
         <Button variant="outline" onClick={onClose}>إلغاء</Button>

@@ -1,29 +1,95 @@
 /** Sales & Purchases invoices list (shared, kind-driven). */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useStore } from '../../store/AppStore';
+import { fromGross } from '../../lib/vat';
 import { Button } from '../../components/ui/Button';
+import * as backend from '../../lib/backend';
 import { Badge } from '../../components/ui/Badge';
 import { SearchBox } from '../../components/ui/SearchBox';
 import { Table } from '../../components/ui/Table';
 import { Tabs } from '../../components/ui/Tabs';
 import { StatCard } from '../../components/ui/StatCard';
-import { num } from '../../lib/format';
+import { money, num, CURRENCY } from '../../lib/format';
 import { shortId } from '../../lib/id';
+import { enqueue, markAttempt, removeQueued, loadQueue, isStuck, MAX_ATTEMPTS, type QueuedStockDoc } from '../../lib/stockQueue';
 import { download, toCSV } from '../../lib/csv';
 import { printHTML } from '../../lib/print';
-import { fmtDate } from '../../lib/dates';
+import { fmtDate, today } from '../../lib/dates';
 import { InvoiceFormModal } from './InvoiceFormModal';
 import { ReturnModal } from './ReturnModal';
+import { CollectModal } from './CollectModal';
+import { RecordHistory } from '../../components/RecordHistory';
+import { RowMenu, type RowAction } from '../../components/ui/RowMenu';
+import { taxInvoiceGate } from '../../lib/etax/issuer';
+
+/** The three figures a printed invoice shows, taken from the document itself.
+ *
+ * The paper used to compute VAT on top of the invoice total while the record treated
+ * that total as what the customer paid, so a 64,000 invoice printed 72,960 due. The
+ * document's own subtotal and VAT are the source now; only a row written before the
+ * columns existed falls back to splitting its total.
+ */
+/** What the status cell says, and how loudly.
+ *  Plain until the invoice is due, amber once it is worth chasing, red only when the due date
+ *  has passed — otherwise every fresh invoice arrives in the problem colour and the colour
+ *  stops meaning anything. */
+export function paymentState(inv: any, todayIso: string): { label: string; tone: 'gray' | 'amber' | 'red' } {
+  if (inv?.status === 'paid') return { label: 'مدفوعة', tone: 'gray' };
+  const label = inv?.status === 'partial' ? 'جزئي' : 'غير مدفوعة';
+  const due = String(inv?.dueDate ?? '');
+  if (!due) return { label, tone: 'gray' };
+  if (due < todayIso) return { label: `${label} — فات ميعادها`, tone: 'red' };
+  const days = Math.round((Date.parse(due) - Date.parse(todayIso)) / 86400000);
+  if (days <= 3) return { label: `${label} — تستحق ${fmtDate(due)}`, tone: 'amber' };
+  return { label, tone: 'gray' };
+}
+
+function figuresOf(inv: any, rate: number): { net: number; vat: number; total: number; legacy: boolean } {
+  const total = Number(inv.total) || 0;
+  if (inv.subtotal != null && inv.vat != null && Math.abs(Number(inv.subtotal) + Number(inv.vat) - total) < 0.005) {
+    return { net: Number(inv.subtotal), vat: Number(inv.vat), total, legacy: false };
+  }
+  const split = fromGross(total, rate);
+  return { ...split, legacy: true };
+}
 
 export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
-  const { data, update, toast } = useStore();
+  const { data, update, add, toast, appendMany } = useStore();
   const [tab, setTab] = useState('all');
   const [q, setQ] = useState('');
   const [creating, setCreating] = useState(false);
   const [retId, setRetId] = useState<string | null>(null);
+  const [historyId, setHistoryId] = useState<string | null>(null);
   const [printing, setPrinting] = useState<string | null>(null);
+  const [collectId, setCollectId] = useState<string | null>(null);
+  // collections that could not reach the server, kept with the id they were born with so a
+  // replay is the same payment and the server answers it as a duplicate
+  const [queued, setQueued] = useState<QueuedStockDoc[]>(() => loadQueue().filter(e => e.kind === 'payment'));
+  // the reason a print was refused, shown in the row it was refused from — once, when the
+  // person presses, rather than as a sentence repeated on every row in advance
+  const [refusedPrint, setRefusedPrint] = useState<{ id: string; reason: string } | null>(null);
+  // on a phone the first columns have to be the ones a person scans for: what it is, who it
+  // is for, what it is worth, and whether it needs chasing. The date and the line count are
+  // behind the swipe.
+  const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 560px)').matches);
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 560px)');
+    const on = () => setNarrow(mq.matches);
+    mq.addEventListener('change', on);
+  return () => mq.removeEventListener('change', on);
+  }, []);
 
+  const [loadingMore, setLoadingMore] = useState(false);
   const all = useMemo(() => data.invoices.filter(i => kind === 'sale' ? (i.kind === 'sale' || i.kind === 'return') : i.kind === kind), [data.invoices, kind]);
+
+  /** The list holds the newest page. This asks the server for the one before it. */
+  const loadOlder = async () => {
+    setLoadingMore(true);
+    const page = await backend.invoicesPage(data.invoices.length, 100);
+    setLoadingMore(false);
+    if (!page.length) { toast('لا فواتير أقدم'); return; }
+    appendMany('invoices', page);
+  };
   const rows = useMemo(() => all.filter(i =>
     (tab === 'all' || i.status === tab) &&
     (q === '' || partnerName(data, i.partnerId).includes(q) || i.id.includes(q))
@@ -31,23 +97,27 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
 
   const sum = all.reduce((s, i) => s + i.total, 0);
   const unpaid = all.filter(i => i.status === 'unpaid');
+  // the same function the rows use, so the card and the list cannot disagree about one date
+  const overdue = unpaid.filter(i => paymentState(i, today()).tone === 'red');
+
+  const taxGate = taxInvoiceGate(data.settings as any);
 
   const doShare = (id: string) => {
     const inv = data.invoices.find(i => i.id === id)!;
     const st = data.settings;
     const p = data.partners.find(x => x.id === inv.partnerId);
-    const sub = inv.items.reduce((s: number, it: any) => s + it.qty * it.price, 0);
-    const vat = Math.round(sub * (st?.vatRate ?? 0)) / 100;
+    const fig = figuresOf(inv, st?.vatRate ?? 0);
+    const partner = (data.partners ?? []).find((x: any) => x.id === inv.partnerId);
     const lines = [
       `*${st?.companyName ?? ''}*`,
-      `${kind === 'sale' ? 'فاتورة مبيعات' : 'فاتورة مشتريات'} #${shortId(inv.id)} — ${fmtDate(inv.date)}`,
+      `${kind === 'sale' ? 'فاتورة مبيعات' : 'فاتورة مشتريات'} ${inv.no ?? '#' + shortId(inv.id)} — ${fmtDate(inv.date)}`,
       `${kind === 'sale' ? 'العميل' : 'المورد'}: ${partnerName(data, inv.partnerId)}`,
       '',
       ...inv.items.map((it: any) => `- ${it.name} × ${it.qty} = ${num(it.qty * it.price)}`),
       '',
-      `الإجمالي قبل الضريبة: ${num(sub)}`,
-      `الضريبة (${st?.vatRate ?? 0}%): ${num(vat)}`,
-      `*الإجمالي: ${num(sub + vat)} ${st?.currency ?? ''}*`,
+      `الإجمالي قبل الضريبة: ${money(fig.net, CURRENCY)}`,
+      `الضريبة (${st?.vatRate ?? 0}%): ${money(fig.vat, CURRENCY)}`,
+      `*الإجمالي: ${money(fig.total, CURRENCY)} ${st?.currency ?? ''}*`,
       inv.status === 'unpaid' ? '\nالحالة: غير مدفوعة — برجاء السداد' : '\nالحالة: مدفوعة ✓',
     ].join('\n');
     const url = p?.phone
@@ -59,46 +129,120 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
   const doPrint = (id: string) => {
     const inv = data.invoices.find(i => i.id === id)!;
     const st = data.settings;
-    const sub = inv.items.reduce((s: number, it: any) => s + it.qty * it.price, 0);
-    const vat = Math.round(sub * (st?.vatRate ?? 0)) / 100;
+    // a document that calls itself a tax invoice without the seller's registration is the
+    // lie, not the missing field: it does not print at all
+    const gate = taxInvoiceGate(st as any);
+    if (!gate.ok) { setRefusedPrint({ id, reason: gate.reason }); return; }
+    setRefusedPrint(null);
+    const fig = figuresOf(inv, st?.vatRate ?? 0);
+    const partner = (data.partners ?? []).find((x: any) => x.id === inv.partnerId);
     printHTML('فاتورة', `
       <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #4f46e5;padding-bottom:14px">
         <div>
           <h1 style="margin:0">${st?.companyName ?? ''}</h1>
-          <div class="muted">نظام إدارة الأعمال المتكامل</div>
+          ${(() => { const id = st?.etax?.issuer?.id ?? (st as any)?.taxId ?? ''; return id
+            ? `<div class="muted">الرقم الضريبي: ${id}</div>`
+            : `<div class="muted" style="color:#b45309">الرقم الضريبي: غير مُسجَّل — أضفه من الإعدادات، فاتورة ضريبية بلا رقم ضريبي للبائع مش مستند سليم</div>`; })()}
         </div>
         <div style="text-align:left">
-          <div style="font-size:20px;font-weight:800;color:#4f46e5">${kind === 'sale' ? 'فاتورة مبيعات' : 'فاتورة مشتريات'}</div>
-          <div class="mono muted" style="font-size:12px">#${shortId(inv.id)}</div>
+          <div style="font-size: var(--t-xl);font-weight:800;color:#4f46e5">${kind === 'sale' ? 'فاتورة مبيعات' : 'فاتورة مشتريات'}</div>
+          <div class="mono muted" style="font-size: var(--t-xs)">${inv.no ?? 'بدون رقم'}</div>
           <div class="muted">${fmtDate(inv.date)}</div>
         </div>
       </div>
       <table style="margin-top:16px;border:none"><tr>
-        <td style="border:none;padding:4px 0"><b>${kind === 'sale' ? 'العميل' : 'المورد'}:</b> ${partnerName(data, inv.partnerId)}</td>
+        <td style="border:none;padding:4px 0"><b>${kind === 'sale' ? 'العميل' : 'المورد'}:</b> ${partnerName(data, inv.partnerId)}${partner ? `<div class="muted">${[partner.taxId ? `الرقم الضريبي: ${partner.taxId}` : 'الرقم الضريبي: غير مُسجَّل', partner.address ?? ''].filter(Boolean).join(' — ')}</div>` : ''}</td>
         <td style="border:none;padding:4px 0;text-align:left"><b>الحالة:</b> <span style="color:${inv.status === 'paid' ? '#059669' : '#dc2626'};font-weight:700">${inv.status === 'paid' ? 'مدفوعة ✓' : 'غير مدفوعة'}</span></td>
       </tr></table>
-      <table><thead><tr><th>م</th><th>الصنف</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th></tr></thead>
-      <tbody>${inv.items.map((it: any, i: number) => `<tr><td>${i + 1}</td><td>${it.name}</td><td>${it.qty}</td><td>${num(it.price)}</td><td>${num(it.qty * it.price)}</td></tr>`).join('')}</tbody></table>
+      <table><thead><tr><th>م</th><th>الصنف</th><th>الكمية</th><th>سعر الوحدة (شامل الضريبة)</th><th>الإجمالي (شامل الضريبة)</th></tr></thead>
+      <tbody>${inv.items.map((it: any, i: number) => `<tr><td>${i + 1}</td><td>${it.name}</td><td>${it.qty}</td><td>${money(it.price, CURRENCY)}</td><td>${money(it.qty * it.price, CURRENCY)}</td></tr>`).join('')}</tbody></table>
       <div style="display:flex;justify-content:flex-end;margin-top:16px">
         <table style="width:280px;border:none">
-          <tr><td style="border:none;padding:4px 0">الإجمالي قبل الضريبة</td><td style="border:none;padding:4px 0;text-align:left" class="mono">${num(sub)}</td></tr>
-          <tr><td style="border:none;padding:4px 0">ضريبة (${st?.vatRate ?? 0}%)</td><td style="border:none;padding:4px 0;text-align:left" class="mono">${num(vat)}</td></tr>
-          <tr style="font-weight:800;font-size:15px"><td style="border:none;border-top:2px solid #4f46e5;padding:8px 0;color:#4f46e5">الإجمالي المستحق</td><td style="border:none;border-top:2px solid #4f46e5;padding:8px 0;text-align:left" class="mono">${num(sub + vat)} ${st?.currency ?? ''}</td></tr>
+          <tr><td style="border:none;padding:4px 0">الإجمالي قبل الضريبة (${st?.currency ?? ''})</td><td style="border:none;padding:4px 0;text-align:left" class="mono">${money(fig.net, CURRENCY)}</td></tr>
+          <tr><td style="border:none;padding:4px 0">ضريبة (${st?.vatRate ?? 0}%) (${st?.currency ?? ''})</td><td style="border:none;padding:4px 0;text-align:left" class="mono">${money(fig.vat, CURRENCY)}</td></tr>
+          <tr style="font-weight:800;font-size: var(--t-md)"><td style="border:none;border-top:2px solid #4f46e5;padding:8px 0;color:#4f46e5">${inv.status === 'paid' ? 'الإجمالي' : 'الإجمالي المستحق'} (${st?.currency ?? ''})</td><td style="border:none;border-top:2px solid #4f46e5;padding:8px 0;text-align:left" class="mono">${money(fig.total, CURRENCY)}</td></tr>
         </table>
       </div>
       <div style="display:flex;justify-content:space-between;margin-top:48px">
-        <div style="border-top:1px solid #999;padding-top:6px;width:180px;text-align:center;font-size:12px" class="muted">توقيع المستلم</div>
-        <div style="border-top:1px solid #999;padding-top:6px;width:180px;text-align:center;font-size:12px" class="muted">الختم والاعتماد</div>
+        <div style="border-top:1px solid #999;padding-top:6px;width:180px;text-align:center;font-size: var(--t-xs)" class="muted">توقيع المستلم</div>
+        <div style="border-top:1px solid #999;padding-top:6px;width:180px;text-align:center;font-size: var(--t-xs)" class="muted">الختم والاعتماد</div>
       </div>`, '');
     setPrinting(null);
   };
 
+  /** Send a queued collection again: the same payment id, so a collection that already landed
+   *  answers as a duplicate instead of collecting twice. */
+  const replay = async (entry: QueuedStockDoc) => {
+    const payment = entry.doc.payment;
+    const lines = entry.doc.lines ?? [];
+    const saved = await backend.savePayment(payment, lines);
+    if (!saved.ok) {
+      setQueued(markAttempt(entry.id, 'الخادم رفض التحصيل تاني'));
+      return toast('لسه مرفوض — التحصيل فضل محفوظ بسببه', 'err');
+    }
+    setQueued(removeQueued(entry.id));
+    const inv = data.invoices.find((x: any) => x.id === payment.invoiceId);
+    if (inv) update('invoices', inv.id, {
+      collected: saved.collected ?? (Number(inv.collected) || 0) + payment.amount,
+      status: saved.status ?? inv.status,
+    });
+    toast(saved.duplicate ? 'التحصيل كان اتسجل — مفيش حاجة اتضاعفت' : 'التحصيل وصل — الخادم سجله مرة واحدة');
+  };
+
+  // one list of actions, used by the button row and by the phone menu: two renderings,
+  // one definition, so they cannot drift apart
+  const rowActions = (i: any): (RowAction & { primary?: boolean; muted?: boolean })[] => [
+    ...(i.status !== 'paid' && i.kind !== 'return'
+      ? [{ label: 'تحصيل', onClick: () => setCollectId(i.id), primary: true }] : []),
+    { label: 'طباعة', onClick: () => doPrint(i.id), muted: !taxGate.ok,
+      title: taxGate.ok ? 'طباعة الفاتورة' : taxGate.reason },
+    { label: 'واتساب', onClick: () => doShare(i.id), title: 'مشاركة عبر واتساب' },
+    { label: 'سجل', onClick: () => setHistoryId(i.id), title: 'سجل المستند' },
+    ...(kind === 'sale' && i.kind !== 'return'
+      ? [{ label: 'مرتجع', onClick: () => setRetId(i.id), dangerous: true }] : []),
+  ];
+
   return (
     <>
+      {queued.length > 0 && (
+        <div className="card" style={{ padding: 12, marginBottom: 12, border: '1px solid var(--warn)', background: 'var(--warn-fill)' }}>
+          <b style={{ fontSize: 'var(--t-sm)', color: 'var(--warn-ink)' }}>{queued.length} تحصيل لم يصل للخادم</b>
+          <div style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)', marginTop: 2 }}>
+            محفوظ بنفس رقم التحصيل، فلما يتعاد مش هيتحسب مرتين. اللي فشل {MAX_ATTEMPTS} مرات بيتقفل ويفضل هنا بسببه لحد ما حد يراجعه.
+          </div>
+          {queued.map(q => {
+            const pay = q.doc?.payment ?? {};
+            const inv = data.invoices.find((x: any) => x.id === pay.invoiceId);
+            return (
+              <div key={q.id} className="row" style={{ justifyContent: 'space-between', fontSize: 'var(--t-xs)', marginTop: 4 }}>
+                <span>
+                  <b>{money(pay.amount ?? 0, CURRENCY)}</b> على فاتورة{' '}
+                  <b className="mono">{inv?.no ?? shortId(pay.invoiceId ?? '')}</b>
+                  {' — '}{partnerName(data, inv?.partnerId ?? pay.partnerId)}
+                </span>
+                <span>محاولات: {q.attempts}{isStuck(q) ? ' · متوقف' : ''}</span>
+                <span style={{ color: 'var(--soft)' }}>{q.lastError ?? ''}</span>
+                <button className="btn btn-ghost btn-sm" onClick={() => replay(q)}>إعادة المحاولة</button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
       <div className="kpis">
-        <StatCard label={kind === 'sale' ? 'إجمالي المبيعات' : 'إجمالي المشتريات'} value={num(sum)} sub="جنيه" tone="primary" />
+        {/* a total is a fact, not emphasis: it stays in ink */}
+        <StatCard label={kind === 'sale' ? 'إجمالي المبيعات' : 'إجمالي المشتريات'} value={money(sum, null)} unit={CURRENCY} />
         <StatCard label="عدد الفواتير" value={all.length} />
-        <StatCard label="غير مدفوعة" value={unpaid.length} tone={unpaid.length ? 'red' : 'green'} />
+        {/* the card reads the same function the rows read, and says which number it is:
+            «1 غير مدفوعة» while nothing is late, «1 فات ميعادها» when something is. One
+            invoice, one reading, whichever surface you look at. */}
+        <StatCard label={overdue.length ? 'فات ميعادها' : 'غير مدفوعة'}
+          value={overdue.length || unpaid.length}
+          sub={overdue.length ? `من ${unpaid.length} غير مدفوعة` : undefined}
+          // amber while it is only money owed and needs chasing, red once something is past
+          // due: the same two tones the dashboard uses, so one product cannot say «needs
+          // chasing» in two colours
+          tone={overdue.length ? 'red' : unpaid.length ? 'amber' : undefined} />
       </div>
 
       <div className="toolbar">
@@ -108,29 +252,114 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
           { key: 'unpaid', label: `غير مدفوعة (${unpaid.length})` },
         ]} />
         <SearchBox value={q} onChange={setQ} />
-        <Button variant="outline" onClick={() => download(`${kind}s.csv`, toCSV(all.map((i: any) => ({ id: shortId(i.id), date: i.date, partner: partnerName(data, i.partnerId), total: i.total, status: i.status }))))}>CSV</Button>
+        <Button variant="outline" onClick={() => download(`${kind}s.csv`, toCSV(all.map((i: any) => ({ id: i.no ?? shortId(i.id), date: i.date, partner: partnerName(data, i.partnerId), total: i.total, status: i.status }))))}>CSV</Button>
+        <Button variant="outline" disabled={loadingMore} onClick={loadOlder}>{loadingMore ? '…' : 'فواتير أقدم'}</Button>
         <Button onClick={() => setCreating(true)}>+ فاتورة</Button>
       </div>
 
       <div className="card">
-        <Table cols={['الرقم', 'الجهة', 'التاريخ', 'الأصناف', 'الإجمالي', 'الحالة', '']} rows={rows}
+        <Table cols={narrow
+          ? ['الجهة', 'الإجمالي', 'الحالة', '']
+          : ['الرقم', 'الجهة', 'التاريخ', 'الأصناف', 'الإجمالي', 'الحالة', '']}
+          widths={narrow ? ['36%', '25%', '15%', '24%'] : undefined} rows={rows}
+          noteFor={(i: any) => {
+            if (!refusedPrint || refusedPrint.id !== i.id) return null;
+            return (
+              <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
+                <span style={{ fontSize: 'var(--t-xs)', color: 'var(--warn-ink)' }}>{refusedPrint.reason}</span>
+                <button className="btn btn-ghost btn-sm" onClick={() => setRefusedPrint(null)}>إغلاق</button>
+              </div>
+            );
+          }}
           render={i => [
-            <span key="id" className="mono">{shortId(i.id)}</span>,
-            <b key="p">{partnerName(data, i.partnerId)}</b>,
-            <span key="d" className="mono">{fmtDate(i.date)}</span>,
-            <span key="c">{i.items.length}</span>,
-            <b key="t" className="mono">{num(i.total)}</b>,
-            <Badge key="s" tone={i.kind === 'return' ? 'amber' : i.status === 'paid' ? 'green' : i.status === 'partial' ? 'amber' : 'red'}>{i.kind === 'return' ? 'مرتجع' : i.status === 'paid' ? 'مدفوعة' : i.status === 'partial' ? 'جزئي' : 'غير مدفوعة'}</Badge>,
-            <div key="a" className="row">
-              {i.status === 'unpaid' && <Button size="sm" onClick={() => { update('invoices', i.id, { status: 'paid' }); toast('تم تحصيل الفاتورة'); }}>تحصيل</Button>}
-              {kind === 'sale' && i.kind !== 'return' && <Button size="sm" variant="outline" onClick={() => setRetId(i.id)}>مرتجع</Button>}
-              <Button size="sm" variant="outline" onClick={() => doPrint(i.id)}>طباعة</Button>
-              <Button size="sm" variant="outline" title="مشاركة عبر واتساب" onClick={() => doShare(i.id)}>واتساب</Button>
+            ...(narrow ? [
+              // on a phone the row is one thing: who it is for, with the document's own
+              // number under the name, then what it is worth and whether it needs chasing
+              <span key="id" style={{ display: 'block' }}>
+                <b>{partnerName(data, i.partnerId)}</b>
+                <span className="mono" style={{ display: 'block', fontSize: 'var(--t-xs)', color: 'var(--soft)' }}>{i.no ?? shortId(i.id)}</span>
+              </span>,
+            ] : [
+              <span key="id" className="mono">{i.no ?? shortId(i.id)}</span>,
+              <b key="p">{partnerName(data, i.partnerId)}</b>,
+            ]),
+            ...(narrow ? [] : [
+              <span key="d" className="mono">{fmtDate(i.date)}</span>,
+              <span key="c">{i.items.length}</span>,
+            ]),
+            <b key="t" className="mono">{money(i.total, CURRENCY)}</b>,
+            (() => {
+              if (i.kind === 'return') return <Badge key="s" tone="amber">مرتجع</Badge>;
+              // paid is where an invoice is supposed to end up, so it is plain ink: colour
+              // marks a problem, and being paid is not one
+              if (i.status === 'paid') return <Badge key="s" tone="gray">مدفوعة</Badge>;
+              // An invoice issued last week and not yet paid is normal, not a problem. Colour
+              // marks a problem and nothing else: plain until it is due, amber once it needs
+              // chasing, red only after the due date has passed.
+              const d = paymentState(i, today());
+              return <Badge key="s" tone={d.tone}>{d.label}</Badge>;
+            })(),
+            // the actions are one list: a row of buttons where there is room, one «⋯»
+            // menu on a phone, where a row of five is either clipped or behind a swipe
+            // that nobody reads as a control
+            <div key="a" className="row actions-cell" style={{ gap: 4, flexWrap: 'wrap' }}>
+              {narrow
+                ? <RowMenu actions={rowActions(i)} heading={`${i.no ?? shortId(i.id)} · ${partnerName(data, i.partnerId)}`} />
+                : rowActions(i).map(a => (
+                  <Button key={a.label} size="sm" variant={a.primary ? undefined : 'outline'}
+                    disabled={a.disabled} title={a.title} onClick={a.onClick}
+                    style={a.muted ? { opacity: 0.45, borderStyle: 'dashed' } : undefined}>{a.label}</Button>
+                ))}
             </div>,
           ]} />
       </div>
       {creating && <InvoiceFormModal kind={kind} onClose={() => setCreating(false)} />}
       {retId && <ReturnModal invoiceId={retId} onClose={() => setRetId(null)} />}
+      {historyId && (
+        <RecordHistory recordId={historyId} title="المستند"
+          onClose={() => setHistoryId(null)} />
+      )}
+      {collectId && (() => {
+        const inv = data.invoices.find((x: any) => x.id === collectId);
+        if (!inv) return null;
+        const forInvoice = (data.payments ?? []).filter((p: any) => p.invoiceId === inv.id);
+        return (
+          <CollectModal
+            invoice={{ id: inv.id, no: inv.no, total: inv.total, partnerId: inv.partnerId }}
+            payments={forInvoice}
+            onClose={() => setCollectId(null)}
+            onCollect={async ({ payment, lines, status, outstanding: left }) => {
+              // the server writes the payment, its entry and the invoice's collected amount in
+              // one call, against the invoice's own balance under a lock; nothing is applied
+              // here until it has accepted, so a refusal cannot leave a screen showing money
+              // the ledger never heard about
+              const saved = await backend.savePayment(payment, lines);
+              if (!saved.ok) {
+                setQueued(enqueue({ id: payment.id, kind: 'payment', orderId: inv.id, doc: { payment, lines } }));
+                setQueued(markAttempt(payment.id, 'الخادم رفض التحصيل'));
+                return { ok: false, message: 'الخادم رفض التحصيل — غالباً المتبقي اتغير على جهاز تاني. مفيش حاجة اتسجلت هنا.' };
+              }
+              setQueued(removeQueued(payment.id));
+              const after = saved.collected ?? (Number(inv.collected) || 0) + payment.amount;
+              const st = saved.status ?? status;
+              const rest = saved.outstanding ?? Math.max(0, (Number(inv.total) || 0) - after);
+              add('payments', payment);
+              add('journals', {
+                date: payment.date,
+                note: `تحصيل فاتورة ${inv.no ?? '#' + shortId(inv.id)}`,
+                ref: inv.id,
+                source: 'payment',
+                lines,
+              });
+              update('invoices', inv.id, { status: st, collected: after });
+              toast(saved.duplicate
+                ? 'التحصيل ده كان اتسجل قبل كده — مفيش حاجة اتضاعفت'
+                : rest > 0 ? `تم تسجيل ${money(payment.amount, CURRENCY)} — المتبقي ${money(rest, CURRENCY)}` : 'تم تسجيل التحصيل — الفاتورة مسددة');
+              return { ok: true };
+            }}
+          />
+        );
+      })()}
     </>
   );
 }

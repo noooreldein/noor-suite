@@ -5,7 +5,7 @@ body {
   font-family: 'IBM Plex Sans Arabic', system-ui, -apple-system, sans-serif;
   background: var(--bg);
   color: var(--ink);
-  font-size: 14px;
+  font-size: var(--t-sm);
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
 }
@@ -14,21 +14,41 @@ button { font-family: inherit; cursor: pointer; }
 
 input, select, textarea {
   font-family: inherit;
-  font-size: 13.5px;
+  font-size: var(--t-sm);
   padding: 9px 12px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--r-1);
   background: var(--card);
   color: var(--ink);
   width: 100%;
 }
-input:focus, select:focus, textarea:focus { outline: 2px solid var(--primary-soft); border-color: var(--primary); }
+/* Focus is one 2px ring on the element itself, on everything a keyboard can reach:
+   buttons, links, sidebar links, tabs, chips, inputs. :focus-visible only, so a mouse
+   click does not paint it, and a browser without :focus-visible drops the second rule
+   whole and keeps its own ring, so no browser is left with an invisible focus.
+
+   The ring has to be visible on the surface it lands on, and this app has two kinds of
+   surface in both themes: the light page and the near-black sidebar. --primary on the
+   page is 6.29:1 against a card and 5.82:1 against the page; on the sidebar it is
+   2.82:1, which is not a ring. So the sidebar takes the inverse ring at 8.90:1, and the
+   dark theme takes --primary-text, 7.34:1 against a dark card. */
+:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+[data-theme='dark'] :focus-visible { outline-color: var(--primary-text); }
+.sidebar :focus-visible { outline-color: var(--ring-inverse); }
+:focus:not(:focus-visible) { outline: none; }
+input:focus, select:focus, textarea:focus { border-color: var(--primary); }
 
 table { width: 100%; border-collapse: collapse; background: var(--card); }
 table.fixed { table-layout: fixed; }
 table.fixed td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-th { font-size: 11.5px; color: var(--soft); font-weight: 600; text-align: start; padding: 11px 14px; border-bottom: 1px solid var(--line); background: transparent; white-space: nowrap; }
-td { padding: 11px 14px; border-bottom: 1px solid var(--line); font-size: 13px; vertical-align: middle; }
+/* A number that is cut off is a wrong number: a trial balance reading "...188,263.35"
+   is unusable. Text cells may still ellipsize; cells that hold a figure take the width
+   they need, and the card scrolls sideways rather than hiding the value. */
+table.fixed td .mono, table.fixed td.num { overflow: visible; text-overflow: clip; }
+table.fixed { min-width: 100%; }
+.card table.fixed, .card .tbl-scroll { overflow-x: auto; display: block; }
+th { font-size: var(--t-xs); color: var(--soft); font-weight: 600; text-align: start; padding: 11px 14px; border-bottom: 1px solid var(--line); background: transparent; white-space: nowrap; }
+td { padding: 11px 14px; border-bottom: 1px solid var(--line); font-size: var(--t-xs); vertical-align: middle; }
 tbody tr:hover td { background: var(--primary-soft); }
 
 a { color: inherit; text-decoration: none; }
@@ -36,10 +56,23 @@ a { color: inherit; text-decoration: none; }
 ::selection { background: var(--primary); color: var(--primary-ink); }
 ::-webkit-scrollbar { width: 9px; height: 9px; }
 ::-webkit-scrollbar-track { background: var(--bg); }
-::-webkit-scrollbar-thumb { background: var(--line); border-radius: 5px; }
+::-webkit-scrollbar-thumb { background: var(--line); border-radius: var(--r-1); }
 
 .mt { margin-top: 16px; }
 .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .grow { flex: 1; }
 
 @keyframes sk { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+
+/* The shimmer is the only animated gradient allowed, and only while motion is welcome. */
+@media (prefers-reduced-motion: reduce) {
+  .skeleton { animation: none !important; background: var(--line) !important; }
+}
+
+/* A failed read says so. Quiet enough not to shout, permanent enough that nobody
+   mistakes an unreadable collection for an empty company. */
+.load-failures {
+  position: relative; z-index: 70; text-align: center;
+  padding: 6px 14px; font-size: var(--t-xs);
+  background: var(--warn-fill); color: var(--warn-ink); border-bottom: 1px solid var(--warn);
+}

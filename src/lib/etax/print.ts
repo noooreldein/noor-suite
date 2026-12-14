@@ -1,10 +1,15 @@
 /** A4 printout / PDF of an issued e-invoice, with the QR ETA expects on paper. */
+import { printFontFacesCSS } from '../printFonts';
 import { qrMatrix, qrSvg } from './qr';
 import { invoiceQrContent, receiptQrContent } from './document';
 import { STATUS_LABEL } from './lifecycle';
 import type { EtaxRecord, EtaxSettings } from './types';
 
-const money = (n: number): string => (Number(n) || 0).toLocaleString('en-EG', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+import { money as fmtMoney, CURRENCY } from '../format';
+
+// A printed document names its currency once, on the grand total, and the figures above
+// carry none. Both paths go through the one formatter; neither builds a unit of its own.
+const money = (n: number): string => fmtMoney(Number(n) || 0, null);
 
 export function qrForRecord(record: EtaxRecord, settings?: EtaxSettings): string {
   const id = record.uuid ?? record.contentHash ?? record.serial;
@@ -101,7 +106,7 @@ export function invoiceBodyHtml(record: EtaxRecord, opts: PrintOptions = {}): st
         <tr><td>الخصم</td><td class="n">${money(doc.totalDiscountAmount)}</td></tr>
         <tr><td>الصافي قبل الضريبة</td><td class="n">${money(doc.netAmount)}</td></tr>
         ${taxRows}
-        <tr class="grand"><td>الإجمالي</td><td class="n">${money(doc.totalAmount)} ج.م</td></tr>
+        <tr class="grand"><td>الإجمالي</td><td class="n">${fmtMoney(doc.totalAmount, CURRENCY)}</td></tr>
       </table>
     </div>
 
@@ -112,6 +117,18 @@ export function invoiceBodyHtml(record: EtaxRecord, opts: PrintOptions = {}): st
     </div>
   </div>`;
 }
+
+/**
+ * The type floor for anything that reaches paper.
+ *
+ * 10.5px is 7.9pt at the 96dpi CSS assumes, and 8pt is the smallest an invoice can be
+ * set in and still be read on a printout by someone who is not looking for it: a tax
+ * inspector, a customer at a counter, an accountant filing it. Below that the numbers
+ * are technically present and practically not. Everything that prints is at or above
+ * this floor — the unit test reads this stylesheet and fails on any size under it, so
+ * the rule cannot quietly drift as styles are added.
+ */
+export const PRINT_TYPE_FLOOR_PX = 10.5;
 
 export const INVOICE_STYLES = `
   @page { size: A4; margin: 12mm 10mm; }
@@ -127,7 +144,7 @@ export const INVOICE_STYLES = `
   .serial { font-size: 13px; font-weight: 700; }
   .parties { display: flex; justify-content: space-between; gap: 18px; margin: 12px 0 8px; }
   .parties .state { text-align: left; flex: 0 0 auto; }
-  .label { font-size: 10px; color: #64748b; text-transform: uppercase; letter-spacing: .04em; }
+  .label { font-size: 10.5px; color: #64748b; text-transform: uppercase; letter-spacing: .04em; }
   table { width: 100%; border-collapse: collapse; }
   table.lines { table-layout: fixed; margin-top: 4px; }
   th, td { padding: 6px 6px; text-align: right; border-bottom: 1px solid #e2e8f0; font-size: 11.5px; vertical-align: top; }
@@ -137,7 +154,7 @@ export const INVOICE_STYLES = `
   .code { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 10.5px; word-break: break-all; }
   .desc { word-break: break-word; }
   .muted { color: #64748b; font-size: 10.5px; }
-  .tiny { font-size: 9px; }
+  .tiny { font-size: 10.5px; }
   .hash { word-break: break-all; text-align: center; }
   .mono { font-family: 'JetBrains Mono', ui-monospace, monospace; }
   .foot { display: flex; gap: 16px; margin-top: 12px; align-items: flex-start; }
@@ -156,6 +173,6 @@ function escapeHtml(s: string): string {
 /** Standalone HTML page — used for the PDF export and for previews. */
 export function invoicePageHtml(record: EtaxRecord, opts: PrintOptions = {}): string {
   return `<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="UTF-8">
-  <title>${escapeHtml(record.serial)}</title><style>${INVOICE_STYLES}</style></head>
+  <title>${escapeHtml(record.serial)}</title><style>${printFontFacesCSS()}${INVOICE_STYLES}</style></head>
   <body>${invoiceBodyHtml(record, opts)}</body></html>`;
 }

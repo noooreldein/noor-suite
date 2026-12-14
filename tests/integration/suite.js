@@ -81,7 +81,7 @@ async function scenario_parallelSales() {
   const rs = await Promise.all(ops);
   const allOk = rs.every(r => r.status === 200 && r.data?.ok);
   const d = await fetchProduct(a.token, pid);
-  const inv = await countRows(a.token, a.org, 'ns_invoices');
+  const inv = await countRows(a.token, a.org, 'ns_invoice_docs');
   (allOk && d?.stock === 7 && d?.branchStock?.main === 7 && inv === 5)
     ? pass('parallel-sales', `5 عمليات متزامنة → نزل بالظبط 5 (stock=${d.stock}, invoices=${inv})`)
     : fail('parallel-sales', `allOk=${allOk}, stock=${d?.stock}, invoices=${inv}`);
@@ -90,10 +90,10 @@ async function scenario_parallelSales() {
 async function scenario_insufficientStock() {
   const a = await bootstrap('شركة النقص');
   const pid = await product(a, { stock: 3 });
-  const inv0 = await countRows(a.token, a.org, 'ns_invoices');
+  const inv0 = await countRows(a.token, a.org, 'ns_invoice_docs');
   const r = await applyOp(a.token, { opId: randomUUID(), orgId: a.org, deltas: [{ p: pid, b: 'main', d: -999 }], upserts: [{ t: 'ns_invoices', e: { id: 'inv_x1_' + RUNTS, kind: 'sale', total: 1 } }], deletes: [] });
   const d = await fetchProduct(a.token, pid);
-  const inv1 = await countRows(a.token, a.org, 'ns_invoices');
+  const inv1 = await countRows(a.token, a.org, 'ns_invoice_docs');
   (r.data?.ok === false && r.data?.code === 'insufficient_stock' && d?.stock === 3 && inv1 === inv0)
     ? pass('insufficient-stock', `رفض مع نقص المخزون بدون أي ترحيل جزئي (code=${r.data.code}, stock=${d.stock}, invoices ${inv0}→${inv1})`)
     : fail('insufficient-stock', `code=${r.data?.code}, stock=${d?.stock}, invoices ${inv0}→${inv1}`);
@@ -108,7 +108,7 @@ async function scenario_duplicateOp() {
   const r1 = await applyOp(a.token, { opId, orgId: a.org, deltas: [{ p: pid, b: 'main', d: -1 }], upserts: [inv], deletes: [] });
   const r2 = await applyOp(a.token, { opId, orgId: a.org, deltas: [{ p: pid, b: 'main', d: -1 }], upserts: [inv], deletes: [] });
   const d = await fetchProduct(a.token, pid);
-  const invRows = await countRows(a.token, a.org, 'ns_invoices');
+  const invRows = await countRows(a.token, a.org, 'ns_invoice_docs');
   (r1.data?.ok && r2.data?.ok && r2.data?.duplicate && d?.stock === 5 && invRows === 1)
     ? pass('duplicate-op', `نفس المفتاح اتطبق مرة واحدة بس (stock=${d.stock}, invoice rows=${invRows}, duplicate=${r2.data.duplicate})`)
     : fail('duplicate-op', `r1=${JSON.stringify(r1.data)}, r2=${JSON.stringify(r2.data)}, stock=${d?.stock}, rows=${invRows}`);
@@ -133,9 +133,11 @@ async function scenario_crossOrgIdAttack() {
   const invId = 'inv_' + randomBytes(6).toString('hex');
   await applyOp(a.token, { opId: randomUUID(), orgId: a.org, deltas: [], upserts: [{ t: 'ns_invoices', e: { id: invId, kind: 'sale', total: 100, secret: 'بيانات الشركة أ' } }], deletes: [] });
   const attack = await applyOp(b.token, { opId: randomUUID(), orgId: b.org, deltas: [], upserts: [{ t: 'ns_invoices', e: { id: invId, kind: 'purchase', total: 999, hijacked: true } }], deletes: [] });
-  const victimRow = (await api(`/rest/v1/ns_invoices?id=eq.${invId}&select=data`, a.token)).data?.[0]?.data;
-  (attack.data?.code === 'forbidden' && victimRow?.kind === 'sale' && victimRow?.secret && !victimRow?.hijacked)
-    ? pass('cross-org-id-attack', `محاولة الكتابة فوق صف شركة تانية بنفس المعرف: مرفوضة (${attack.data.code}) والصف الأصلي سليم`)
+  const victimRow = (await api(`/rest/v1/ns_invoice_docs?id=eq.${invId}&select=total,kind,org_id,secret`, a.token)).data?.[0];
+  // the invoice id is global, so the write must be refused whatever code the
+  // server returns — the point is that the victim's row is untouched
+  (!attack.data?.ok && victimRow?.kind === 'sale' && victimRow?.total === 100 && victimRow?.secret)
+    ? pass('cross-org-id-attack', `محاولة الكتابة فوق صف شركة تانية بنفس المعرف: مرفوضة (${attack.data?.code}) والصف الأصلي سليم`)
     : fail('cross-org-id-attack', `attack=${JSON.stringify(attack.data)?.slice(0, 80)}, victim=${JSON.stringify(victimRow)?.slice(0, 80)}`);
 }
 
@@ -154,7 +156,7 @@ async function scenario_roleMatrix() {
   const r2 = await applyOp(worker, { opId: randomUUID(), orgId: a.org, deltas: [], upserts: [l], deletes: [] });
   const orgTable = { t: 'ns_orgs', e: { id: 'org_hack', name: 'اختراق' } };
   const r3 = await applyOp(a.token, { opId: randomUUID(), orgId: a.org, deltas: [], upserts: [orgTable], deletes: [] });
-  const jRows = await countRows(a.token, a.org, 'ns_journals');
+  const jRows = await countRows(a.token, a.org, 'ns_journal_entries');
   (joined.status === 200 && r1.data?.code === 'forbidden_role' && r2.data?.code === 'forbidden_role' && r3.data?.code === 'forbidden_table' && jRows === 0)
     ? pass('role-matrix-attacks', `كاشير (انضم بدعوة حقيقية) مرفوض من القيود (${r1.data.code}) ومن الدفتر (${r2.data.code})، وجدول غير مسموح مرفوض (${r3.data.code})`)
     : fail('role-matrix-attacks', `joined=${joined.status}, r1=${JSON.stringify(r1.data)?.slice(0, 60)}, r2=${JSON.stringify(r2.data)?.slice(0, 60)}, r3=${JSON.stringify(r3.data)?.slice(0, 60)}, journals=${jRows}`);
@@ -185,6 +187,139 @@ async function scenario_payrollRoles() {
     : fail('payroll-roles', `run=${run.status}, adv=${adv.status}, leave=${leave.status}, ownerRun=${ownerRun.status}, ownerRead=${ownerRead.data?.length}, cashierRead=${cashierRead.data?.length}`);
 }
 
+/** Share links: one unguessable token, one frozen document, nothing else.
+ *  A leaked link must not reach the company, the table, or any other document. */
+async function scenario_shareLinks() {
+  const a = await bootstrap('شركة المشاركة');
+  const anon = cfg.anon;
+  const invId = 'inv_shr_' + RUNTS;
+  await api('/rest/v1/ns_invoice_docs', a.token, {
+    id: invId, org_id: a.org, kind: 'sale', partner_id: '', doc_date: '2026-12-01', due_date: '2026-12-15',
+    status: 'unpaid', subtotal: 1000, vat: 0, total: 1000, note: 'internal note', collected: 0,
+  });
+  await api('/rest/v1/ns_invoice_lines', a.token, {
+    org_id: a.org, invoice_id: invId, position: 0, product_id: 'secret_prod', name: 'جهاز',
+    qty: 2, price: 500, unit: 'قطعة', cost: 300, factor: 1, base_qty: 2,
+  });
+
+  const link = await api('/rest/v1/rpc/ns_share_create', a.token, { p_doc_type: 'invoice', p_doc_id: invId, p_days: 30 });
+  const token = link.data?.token;
+
+  // the table itself is closed to anon
+  const anonTable = await api('/rest/v1/ns_share_links?select=id', anon);
+  const tableClosed = anonTable.status >= 400 || (Array.isArray(anonTable.data) && anonTable.data.length === 0);
+
+  // the link says what it is without handing over the document, and the
+  // document itself is refused until the viewer has named themselves
+  const peek = await api('/rest/v1/rpc/ns_share_peek', anon, { p_token: token });
+  const beforeName = await api('/rest/v1/rpc/ns_share_get', anon, { p_token: token });
+  const gateHolds = beforeName.data?.code === 'name_required'
+    && !JSON.stringify(beforeName.data).includes('جهاز')
+    && peek.data?.ok === true && !JSON.stringify(peek.data).includes('جهاز');
+
+  const wrong = await api('/rest/v1/rpc/ns_share_get', anon, { p_token: 'a'.repeat(64) });
+  const notFound = wrong.data?.code === 'not_found' || wrong.data?.ok === false;
+
+  // the viewer gives a name; the approval is recorded against this revision
+  const approved = await api('/rest/v1/rpc/ns_share_approve', anon, { p_token: token, p_name: 'محمد من النخيل' });
+  const afterApprove = await api('/rest/v1/rpc/ns_share_get', anon, { p_token: token });
+  const doc = afterApprove.data?.document ?? {};
+  const flat = JSON.stringify(doc);
+  const whitelisted = !/productId|cost|org_id|partnerId|collected|internal note/.test(flat)
+    && doc.total === 1000 && doc.items?.[0]?.name === 'جهاز';
+  const approvalRecorded = gateHolds && approved.data?.ok === true && afterApprove.data?.approval?.name === 'محمد من النخيل'
+    && afterApprove.data?.approval?.revision === 1;
+
+  // a revised document revokes the old link, so an old approval cannot ride along
+  const revised = await api('/rest/v1/rpc/ns_share_create', a.token, { p_doc_type: 'invoice', p_doc_id: invId, p_days: 30 });
+  const oldAfterRevise = await api('/rest/v1/rpc/ns_share_get', anon, { p_token: token });
+  const reviseKillsOld = revised.data?.ok === true && (oldAfterRevise.data?.code === 'not_found' || oldAfterRevise.data?.ok === false);
+
+  // the company kill switch revokes everything live at once
+  const killed = await api('/rest/v1/rpc/ns_share_revoke', a.token, { p_link_id: null });
+  const afterKill = await api('/rest/v1/rpc/ns_share_get', anon, { p_token: revised.data?.token });
+  const killWorks = killed.data?.ok === true && killed.data?.revoked >= 1
+    && (afterKill.data?.code === 'not_found' || afterKill.data?.ok === false);
+
+  // a cashier may not mint links
+  const workerEmail = `it_${Date.now()}_sh@integration.noor`;
+  const worker = await signup(workerEmail);
+  created.push({ email: workerEmail, token: worker });
+  const code = 'SHR' + randomBytes(4).toString('hex');
+  await api('/rest/v1/ns_invites', a.token, { id: 'invs_' + randomBytes(4).toString('hex'), org_id: a.org, code, role: 'cashier', used: false, expires_at: new Date(Date.now() + 86400000).toISOString() });
+  await api('/rest/v1/rpc/ns_join_org', worker, { p_code: code });
+  const cashierLink = await api('/rest/v1/rpc/ns_share_create', worker, { p_doc_type: 'invoice', p_doc_id: invId, p_days: 30 });
+  const cashierRefused = cashierLink.data?.ok === false || cashierLink.status >= 400;
+
+  const ok = tableClosed && afterApprove.data?.ok === true && whitelisted && notFound && approvalRecorded
+    && reviseKillsOld && killWorks && cashierRefused;
+  ok
+    ? pass('share-links', `توكن واحد يفتح مستندًا واحدًا مجمّدًا: الجدول مغلق على anon، الحقول محدودة (${Object.keys(doc).join(',')})، الموافقة مسجلة بالاسم والنسخة، التعديل يلغي الرابط القديم، والمفتاح الجماعي شغال`)
+    : fail('share-links', `table=${anonTable.status}/${JSON.stringify(anonTable.data)?.slice(0, 40)}, create=${JSON.stringify(link.data)?.slice(0, 60)}, get=${JSON.stringify(afterApprove.data)?.slice(0, 60)}, whitelisted=${whitelisted}, notFound=${notFound}, approval=${approvalRecorded}, revise=${reviseKillsOld}, kill=${killWorks}, cashier=${cashierRefused}`);
+}
+
+/** The reminder scheduler: it runs on its own, and running it twice on the same
+ *  day never doubles a reminder. */
+async function scenario_reminders() {
+  const a = await bootstrap('شركة التذكيرات');
+  const today = new Date().toISOString().slice(0, 10);
+  const inTwoDays = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10);
+  const tenDaysAgo = new Date(Date.now() - 10 * 86400000).toISOString().slice(0, 10);
+  const mk = async (id, dueDate) => {
+    await api('/rest/v1/ns_invoice_docs', a.token, {
+      id, org_id: a.org, kind: 'sale', doc_date: tenDaysAgo, due_date: dueDate, status: 'unpaid',
+      subtotal: 100, vat: 0, total: 100, collected: 0,
+    });
+    await api('/rest/v1/ns_invoice_lines', a.token, { org_id: a.org, invoice_id: id, position: 0, name: 'خدمة', qty: 1, price: 100 });
+  };
+  const invSoon = 'inv_rem1_' + RUNTS;
+  const invLate = 'inv_rem2_' + RUNTS;
+  await mk(invSoon, inTwoDays);
+  await mk(invLate, tenDaysAgo);
+
+  const first = await api('/rest/v1/rpc/ns_run_reminders', a.token, { p_today: today });
+  const second = await api('/rest/v1/rpc/ns_run_reminders', a.token, { p_today: today });
+  const notes = await api(`/rest/v1/ns_biz_notifications?org_id=eq.${a.org}&select=id,title,message,type`, a.token);
+  const reminderNotes = (notes.data ?? []).filter(n => n.type === 'invoice_reminder');
+
+  const firstCreated = (first.data?.created ?? 0) >= 2;
+  const secondQuiet = (second.data?.created ?? -1) === 0;
+  const onePerInvoice = reminderNotes.length === 2;
+  const kinds = new Set(reminderNotes.map(n => (n.message || '').includes('متأخرة') ? 'overdue' : 'due_soon'));
+
+  firstCreated && secondQuiet && onePerInvoice && kinds.has('overdue') && kinds.has('due_soon')
+    ? pass('reminders', `التذكيرات بتشتغل من غير ما حد يفتح شاشة: أول تشغيل كتب ${first.data.created}، تاني تشغيل كتب ${second.data.created}، وإشعار لكل فاتورة مرة واحدة (${reminderNotes.length})`)
+    : fail('reminders', `first=${JSON.stringify(first.data)}, second=${JSON.stringify(second.data)}, notes=${reminderNotes.length}, kinds=${[...kinds].join(',')}`);
+}
+
+async function scenario_shiftClose() {
+  const a = await bootstrap('شركة الورديات');
+  const shiftId = 'shf_' + randomBytes(6).toString('hex');
+  await api('/rest/v1/ns_shifts', a.token, { id: shiftId, org_id: a.org, data: { id: shiftId, openedAt: new Date().toISOString(), openingCash: 500, closedAt: null } });
+
+  // two sales on the shift
+  let sum = 0;
+  for (const total of [120, 80]) {
+    sum += total;
+    await applyOp(a.token, { opId: randomUUID(), orgId: a.org, deltas: [], deletes: [], upserts: [
+      { t: 'ns_invoices', e: { id: 'inv_shf_' + randomBytes(5).toString('hex'), kind: 'sale', total, shiftId, paymentMethod: 'cash', collected: total, status: 'paid', date: new Date().toISOString().slice(0, 10) } },
+    ] });
+  }
+
+  const close = await api('/rest/v1/rpc/ns_shift_close', a.token, { p_shift_id: shiftId, p_counted_cash: 500 + sum });
+  const okClose = close.data?.ok === true && Number(close.data.sales_count) === 2 && Number(close.data.sales_total) === sum && Number(close.data.diff) === 0;
+
+  // a sale after the close must be refused: its cash would be reconciled nowhere
+  const late = await applyOp(a.token, { opId: randomUUID(), orgId: a.org, deltas: [], deletes: [], upserts: [
+    { t: 'ns_invoices', e: { id: 'inv_late_' + randomBytes(5).toString('hex'), kind: 'sale', total: 50, shiftId, status: 'paid', collected: 50 } },
+  ] });
+  const second = await api('/rest/v1/rpc/ns_shift_close', a.token, { p_shift_id: shiftId, p_counted_cash: 700 });
+
+  (okClose && late.data?.ok !== true && second.data?.code === 'already_closed')
+    ? pass('shift-close', `الوردية تتقفل من السيرفر: ٢ فواتير = ${sum}، العدّ مطابق؛ بيع بعد الإغلاق مرفوض؛ إغلاق تاني مرفوض`)
+    : fail('shift-close', `close=${JSON.stringify(close.data)?.slice(0, 90)}, late=${JSON.stringify(late.data)?.slice(0, 60)}, second=${JSON.stringify(second.data)?.slice(0, 60)}`);
+}
+
 async function scenario_compositeFlows() {
   const a = await bootstrap('شركة التدفقات');
   const pid = await product(a, { stock: 6 });
@@ -203,8 +338,12 @@ async function scenario_compositeFlows() {
   const rcvJ = mkJournal('استلام مشتريات', [{ a: 'inventory', d: 30, c: 0 }, { a: 'payable', d: 0, c: 30 }]);
   const rRcv = await applyOp(a.token, { opId: randomUUID(), orgId: a.org, deltas: [{ p: pid, b: 'main', d: 3 }], upserts: [{ t: 'ns_invoices', e: { id: 'inv_c3_' + RUNTS, kind: 'purchase', total: 30 } }, { t: 'ns_purchase_orders', e: { id: 'po_c1_' + RUNTS, status: 'received' } }, rcvJ], deletes: [] });
   const d = await fetchProduct(a.token, pid);
-  const journals = (await api(`/rest/v1/ns_journals?org_id=eq.${a.org}&select=data`, a.token)).data ?? [];
-  const allBalanced = journals.length === 3 && journals.every(j => bal(j.data?.lines) === 0);
+  const entries = (await api(`/rest/v1/ns_journal_entries?org_id=eq.${a.org}&select=id`, a.token)).data ?? [];
+  const allLines = (await api(`/rest/v1/ns_journal_lines?org_id=eq.${a.org}&select=entry_id,debit,credit`, a.token)).data ?? [];
+  const byEntry = new Map();
+  for (const l of allLines) byEntry.set(l.entry_id, [...(byEntry.get(l.entry_id) ?? []), { debit: Number(l.debit), credit: Number(l.credit) }]);
+  const journals = entries.map(e => ({ data: { lines: byEntry.get(e.id) ?? [] } }));
+  const allBalanced = journals.length === 3 && journals.every(j => bal(j.data.lines) === 0);
   const mathOk = d?.stock === 9 && d?.branchStock?.main === 8 && d?.branchStock?.alex === 1;
   (rSale.data?.ok && rRet.data?.ok && rTr.data?.ok && rRcv.data?.ok && mathOk && allBalanced)
     ? pass('composite-flows', `بيع→مرتجع→تحويل→استلام: المخزون متسق (main=8, alex=1, إجمالي 9) وكل القيود الثلاثة (بيع/مرتجع/استلام) متوازنة (مدين=دائن)`)
@@ -253,7 +392,7 @@ async function scenario_inviteLifecycle() {
 
 // ===== cleanup: always runs, even on failure =====
 async function cleanup() {
-  const tables = ['ns_members', 'ns_invites', 'ns_orgs', 'ns_products', 'ns_invoices', 'ns_journals',
+  const tables = ['ns_members', 'ns_invites', 'ns_orgs', 'ns_products', 'ns_invoice_lines', 'ns_invoice_docs', 'ns_invoices', 'ns_journal_lines', 'ns_journal_entries', 'ns_journals',
     'ns_stock_moves', 'ns_shifts', 'ns_accounts', 'ns_backups', 'ns_settings', 'ns_partners', 'ns_leads',
     'ns_purchase_orders', 'ns_notifications', 'ns_branches', 'ns_ops'];
   let errors = 0;
@@ -294,6 +433,9 @@ async function cleanup() {
     await scenario_crossOrgIdAttack();
     await scenario_roleMatrix();
     await scenario_payrollRoles();
+    await scenario_shareLinks();
+    await scenario_reminders();
+    await scenario_shiftClose();
     await scenario_compositeFlows();
     await scenario_backupRestore();
     await scenario_inviteLifecycle();
