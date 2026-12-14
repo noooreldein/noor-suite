@@ -66,7 +66,7 @@ export function Onboarding() {
         <button className="btn btn-primary onb-cta" disabled={busy || (!name.trim())} onClick={() => finish(false)}>
           {lang === 'ar' ? 'إنشاء النظام والبدء' : 'Create and start'}
         </button>
-        <button className="onb-demo" disabled={busy} onClick={() => { setSettings({ companyName: 'مؤسسة الأفق التجارية', currency: 'ج.م', vatRate: 14, lang, theme: 'light' } as any); reseed(); }}>
+        <button className="onb-seed" disabled={busy} onClick={() => { setSettings({ companyName: 'مؤسسة الأفق التجارية', currency: 'ج.م', vatRate: 14, lang, theme: 'light' } as any); reseed(); }}>
           {lang === 'ar' ? 'استكشاف سريع ببيانات تجريبية' : 'Explore with demo data'}
         </button>
         <p className="onb-note">{lang === 'ar' ? 'بياناتك تُخزن على جهازك — تصدير واستيراد كامل من الإعدادات' : 'Data stays on your device — full export/import from settings'}</p>

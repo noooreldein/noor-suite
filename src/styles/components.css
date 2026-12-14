@@ -121,8 +121,10 @@ label.field { font-size: var(--t-xs); font-weight: 600; color: var(--soft); disp
 .onb-row { display: flex; gap: 12px; }
 .onb-row > div { flex: 1; }
 .onb-cta { width: 100%; justify-content: center; margin-top: 22px; padding: 12px; font-size: var(--t-sm); }
-.onb-demo { margin-top: 10px; background: none; border: none; color: var(--soft); font-size: var(--t-xs); text-decoration: underline; cursor: pointer; font-family: inherit; }
-.onb-demo:hover { color: var(--primary); }
+/* two different buttons that shared one class: the sign-in screen's guest mode and the setup
+   screen's demo seed. A capture script clicked the first and read the result as the second. */
+.onb-guest, .onb-seed { margin-top: 10px; background: none; border: none; color: var(--soft); font-size: var(--t-xs); text-decoration: underline; cursor: pointer; font-family: inherit; }
+.onb-guest:hover, .onb-seed:hover { color: var(--primary); }
 .onb-note { margin-top: 16px; font-size: var(--t-xs); color: color-mix(in srgb, var(--soft) 70%, transparent); }
 
 /* ===== Empty states ===== */

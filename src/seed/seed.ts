@@ -70,6 +70,12 @@ export function seed(): db.DBData {
   const vatRate = Number(d.settings?.vatRate ?? 0);
   const grossUp = (net: number) => Math.round(net * (1 + vatRate / 100) * 100) / 100;
   const costOf = new Map(catalogue.map((p: any) => [p.id, Number(p.cost) || 0]));
+  // What this shop actually sells. Picking uniformly from the catalogue made boxed hardware
+  // 85-92% of every month's cost of sales, which is a reseller who would not survive a bad
+  // quarter. A shop with a counter sells the keyboard, the cable and the cartridge with the
+  // laptop, so those carry more weight in the mix: the prices and the costs are untouched, only
+  // how often each is sold changes.
+  const MIX_WEIGHT: Record<string, number> = { 'ملحقات': 6, 'قطع غيار': 4, 'إلكترونيات': 1 };
   const priceOf = new Map(catalogue.map((p: any) => [p.id, Number(p.price) || 0]));
 
   // Purchases first, because they are what the sales can draw on: a shop cannot sell stock
@@ -111,13 +117,13 @@ export function seed(): db.DBData {
     t.setUTCMonth(t.getUTCMonth() - back, 1);
     return t.toISOString().slice(0, 7);
   };
-  const MONTH_PLAN = [22, 22, 22, 24, 24];
+  const MONTH_PLAN = [32, 32, 34, 34, 36];
   const saleInvoices: any[] = [];
   let seq = 0;
   // The current month carries a full month of documents dated inside the days that have
   // happened. A demo opened on the 2nd otherwise shows a month with two invoices beside five
   // full months, and the dashboard reads as a business that just collapsed.
-  const plan = [...MONTH_PLAN, Math.max(8, Math.round(24 * Math.min(1, dayOfMonth / 14)))];
+  const plan = [...MONTH_PLAN, Math.max(12, Math.round(36 * Math.min(1, dayOfMonth / 14)))];
   plan.forEach((count, idx) => {
   avail = freshShelf();
   const month = monthStartOf(plan.length - 1 - idx);
@@ -127,11 +133,14 @@ export function seed(): db.DBData {
     const date = `${month}-${String(Math.min(day, lastDay)).padStart(2, '0')}`;
     const items: any[] = [];
     let total = 0;
-    const lines = 1 + Math.floor(rnd() * 3);
+    const lines = 2 + Math.floor(rnd() * 3);
     for (let j = 0; j < lines; j++) {
       const sellable = catalogue.filter((p: any) => (avail[p.id] ?? 0) >= 1);
       if (!sellable.length) break;
-      const prd = pick(sellable);
+      // weighted by category, so the mix is a shop's mix rather than a uniform draw
+      const pool: any[] = [];
+      for (const p of sellable) for (let w = 0; w < (MIX_WEIGHT[p.category] ?? 1); w++) pool.push(p);
+      const prd = pick(pool);
       const qty = Math.min(1 + Math.floor(rnd() * 3), avail[prd.id]);
       avail[prd.id] -= qty;
       items.push({ productId: prd.id, name: prd.name, qty, price: priceOf.get(prd.id) });

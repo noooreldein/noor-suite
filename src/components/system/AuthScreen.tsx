@@ -40,7 +40,7 @@ export function AuthScreen({ onDone, onGuest }: { onDone: () => void; onGuest: (
         <button className="btn btn-primary onb-cta" disabled={busy || !email || pw.length < 6} onClick={submit}>
           {busy ? 'لحظة…' : tab === 'in' ? 'تسجيل الدخول' : 'إنشاء الحساب'}
         </button>
-        <button className="onb-demo" disabled={busy} onClick={onGuest}>وضع الزائر — بيانات محلية على الجهاز فقط</button>
+        <button className="onb-guest" disabled={busy} onClick={onGuest}>وضع الزائر — بيانات محلية على الجهاز فقط</button>
         <p className="onb-note">حساب جديد؟ بياناتك المحلية الحالية تترفع تلقائياً لحسابك عند أول دخول</p>
       </div>
     </div>
