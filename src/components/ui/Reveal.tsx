@@ -45,7 +45,12 @@ export function Reveal({ children, when = true, className = '' }: {
     if (typeof IntersectionObserver === 'undefined') { setEntered(true); return; }
     const io = new IntersectionObserver(([entry]) => {
       if (entry.isIntersecting) { setEntered(true); io.disconnect(); }
-    }, { threshold: 0.15 });
+    // 15% of the element has to be on screen before it shows - except when the element is taller
+    // than the viewport, where 15% can never be on screen at once. The sales table at 390 is
+    // 11,669px tall and 218 rows deep, so 15% of it was 1,750px and the observer never fired:
+    // data-shown stayed 0, the wrapper stayed at opacity 0, and the screen was blank. A sliver is
+    // all a tall element can ever give, so that is the threshold for one.
+    }, { threshold: el.offsetHeight > window.innerHeight ? 0 : 0.15 });
     io.observe(el);
     return () => io.disconnect();
   }, [when]);
