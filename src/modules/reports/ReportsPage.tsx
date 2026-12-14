@@ -23,7 +23,10 @@ export function ReportsPage() {
   const [tab, setTab] = useState('sales');
   const [asOf, setAsOf] = useState(today());
   const [openClient, setOpenClient] = useState<string | null>(null);
-  const localAging = useMemo(() => agingReport(data.invoices, data.partners, asOf), [data.invoices, data.partners, asOf]);
+  // the aging report reads the payment rows: a customer who paid is not chased because a stored
+  // field was never patched
+  const owedCtx = useMemo(() => ({ payments: data.payments ?? [], vatRate: data.settings?.vatRate ?? 0 }), [data.payments, data.settings?.vatRate]);
+  const localAging = useMemo(() => agingReport(data.invoices, data.partners, asOf, undefined, owedCtx), [data.invoices, data.partners, asOf, owedCtx]);
 
   // The browser only holds the most recent invoices now, so the ageing report
   // asks the database, which sees all of them. The shape is mapped onto the one
@@ -164,7 +167,7 @@ export function ReportsPage() {
                     {openClient === c.partnerId ? 'إغلاق' : 'الفواتير'}
                   </Button>
                   <Button size="sm" variant="outline" onClick={() => {
-                    const st = statementFor(data.invoices, c.partnerId);
+                    const st = statementFor(data.invoices, c.partnerId, owedCtx);
                     printHTML('كشف حساب', `
                       <h1>كشف حساب — ${c.partnerName}</h1>
                       <div class="muted">${data.settings.companyName} · بتاريخ ${asOf}</div>

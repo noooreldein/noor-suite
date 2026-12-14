@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { dueDateFor, daysLate, bucketOf, outstandingOf, agingReport, statementFor } from '../receivables';
+import { dueDateFor, daysLate, bucketOf, outstandingOf, owedOf, agingReport, statementFor } from '../receivables';
 
 const partners = [{ id: 'c1', name: 'مؤسسة النخيل' }, { id: 'c2', name: 'شركة الأمل' }];
 const inv = (over: any) => ({ id: 'i' + Math.random().toString(36).slice(2, 6), kind: 'sale', date: '2026-01-01', total: 1000, status: 'unpaid', partnerId: 'c1', ...over });
@@ -63,5 +63,15 @@ describe('receivables', () => {
     const s = statementFor(invoices, 'c1');
     expect(s.rows).toHaveLength(3);
     expect(s.balance).toBe(1300);
+  });
+
+  it('derives what is owed from the payment rows, not from the stored collected field', () => {
+    // a document whose collected field was never patched: the payment row is the truth
+    const inv = { id: 'i1', kind: 'sale', status: 'unpaid', collected: 0, total: 1140, items: [{ qty: 1, price: 1140 }], date: '2026-12-01' };
+    const payments = [{ id: 'p1', invoiceId: 'i1', amount: 1140 }];
+    expect(owedOf(inv, { payments, vatRate: 14 })).toEqual({ owed: 0, source: 'payments' });
+    expect(outstandingOf(inv, { payments, vatRate: 14 })).toBe(0);
+    // and with no rows handed in, the stored fields are the only truth it has, and it says so
+    expect(owedOf(inv)).toEqual({ owed: 1140, source: 'stored' });
   });
 });

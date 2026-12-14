@@ -8,6 +8,13 @@
  *  0-30 / 31-60 / 61-90 / 90+ counted from the due date, not from the issue date.
  */
 import { addDays } from './dates';
+import { figuresFromLines } from './invoiceMath';
+import { outstanding as paidOf } from './payments';
+
+/** What the reader has to hand when it asks what is owed: the payment rows, and the VAT rate the
+ *  document's total is derived at. Both are optional so a caller with only the stored document
+ *  still works, and the answer says which it used. */
+export interface OwedContext { payments?: any[]; vatRate?: number }
 
 export const DEFAULT_TERMS_DAYS = 14;
 
@@ -61,26 +68,52 @@ export function bucketOf(late: number): keyof AgingBuckets {
   return 'd90';
 }
 
-/** What is still owed on an invoice: the total minus what was collected.
+/** What is still owed on an invoice, from the payment rows.
+ *
+ *  This used to be total minus `collected`, two stored fields subtracted: the same shadow the
+ *  dashboard and the sales list had. A payment recorded without the field being patched left the
+ *  aging report chasing a customer who had paid, and the report is the thing the owner rings
+ *  people from. So the paid figure comes from the rows, through the same outstanding() the
+ *  dashboard uses, and the total comes from the lines.
+ *
+ *  With no payment rows handed in, the document's own fields are the only truth it has - a
+ *  legacy row, or a caller that has not been taught to pass them - and `source` says which.
+ */
+export function owedOf(inv: any, ctx?: OwedContext): { owed: number; source: 'payments' | 'stored' } {
+  const payments = ctx?.payments;
+  if (!payments) {
+    const total = n(inv?.total);
+    if (total <= 0) return { owed: 0, source: 'stored' };
+    if (inv?.status === 'paid' || inv?.status === 'returned') return { owed: 0, source: 'stored' };
+    return { owed: round2(Math.max(0, total - n(inv?.collected))), source: 'stored' };
+  }
+  if (inv?.status === 'cancelled' || inv?.kind === 'return') return { owed: 0, source: 'payments' };
+  const total = figuresFromLines(inv, ctx?.vatRate ?? 0).total;
+  if (total <= 0) return { owed: 0, source: 'payments' };
+  // outstanding() already answers what is still owed: total minus the rows recorded against it
+  return { owed: round2(Math.max(0, paidOf(total, payments, inv?.id))), source: 'payments' };
+}
+
+/** What is still owed on an invoice: the total minus what the payment rows say was collected.
  *  Paid and zero invoices fall out, and so does anything not yet issued. */
-export function outstandingOf(inv: any): number {
-  const total = n(inv?.total);
-  if (total <= 0) return 0;
-  if (inv?.status === 'paid' || inv?.status === 'returned') return 0;
-  const collected = n(inv?.collected);
-  return round2(Math.max(0, total - collected));
+export function outstandingOf(inv: any, ctx?: OwedContext): number {
+  return owedOf(inv, ctx).owed;
 }
 
 /** The aging report. `invoices` are sale invoices, `partners` resolve names. */
-export function agingReport(invoices: any[], partners: any[], asOf: string, termsFor?: (inv: any) => number): AgingReport {
+export function agingReport(invoices: any[], partners: any[], asOf: string, termsFor?: (inv: any) => number, ctx?: OwedContext): AgingReport {
   const rows: AgingRow[] = [];
   const buckets: AgingBuckets = { d0: 0, d31: 0, d61: 0, d90: 0 };
 
   invoices
     .filter(inv => inv?.kind === 'sale')
     .forEach(inv => {
-      const outstanding = outstandingOf(inv);
+      const owed = owedOf(inv, ctx);
+      const outstanding = owed.owed;
       if (outstanding <= 0) return;
+      // the total the report prints comes from the same place the owed figure does, so the two
+      // columns of a row cannot be derived from different things
+      const totalOf = owed.source === 'payments' ? figuresFromLines(inv, ctx?.vatRate ?? 0).total : round2(n(inv.total));
       const due = inv.dueDate || dueDateFor(inv.date, termsFor ? termsFor(inv) : DEFAULT_TERMS_DAYS);
       if (String(due) > asOf) {
         // not due yet: it belongs to the report, with zero days late
@@ -88,7 +121,7 @@ export function agingReport(invoices: any[], partners: any[], asOf: string, term
           invoiceId: inv.id, partnerId: inv.partnerId ?? '',
           partnerName: partners.find(p => p.id === inv.partnerId)?.name ?? '—',
           ref: String(inv.number ?? inv.ref ?? inv.id).slice(0, 24),
-          date: inv.date, dueDate: due, total: round2(n(inv.total)), paid: round2(n(inv.total) - outstanding),
+          date: inv.date, dueDate: due, total: totalOf, paid: round2(totalOf - outstanding),
           outstanding, daysLate: 0, bucket: 'd0',
         });
         return;
@@ -98,7 +131,7 @@ export function agingReport(invoices: any[], partners: any[], asOf: string, term
         invoiceId: inv.id, partnerId: inv.partnerId ?? '',
         partnerName: partners.find(p => p.id === inv.partnerId)?.name ?? '—',
         ref: String(inv.number ?? inv.ref ?? inv.id).slice(0, 24),
-        date: inv.date, dueDate: due, total: round2(n(inv.total)), paid: round2(n(inv.total) - outstanding),
+        date: inv.date, dueDate: due, total: totalOf, paid: round2(totalOf - outstanding),
         outstanding, daysLate: Math.max(0, late), bucket: bucketOf(late),
       });
     });
@@ -126,12 +159,13 @@ export function agingReport(invoices: any[], partners: any[], asOf: string, term
 }
 
 /** A customer statement: every invoice and its balance, oldest first. */
-export function statementFor(invoices: any[], partnerId: string) {
+export function statementFor(invoices: any[], partnerId: string, ctx?: OwedContext) {
   const rows = invoices
     .filter(inv => inv.kind === 'sale' && inv.partnerId === partnerId)
     .map(inv => ({
       id: inv.id, date: inv.date, dueDate: inv.dueDate ?? dueDateFor(inv.date),
-      total: round2(n(inv.total)), outstanding: outstandingOf(inv),
+      total: ctx?.payments ? figuresFromLines(inv, ctx.vatRate ?? 0).total : round2(n(inv.total)),
+      outstanding: outstandingOf(inv, ctx),
       status: inv.status,
     }))
     .sort((a, b) => (a.date < b.date ? -1 : 1));
