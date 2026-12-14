@@ -374,7 +374,15 @@ export function SalesPage({ kind }: { kind: 'sale' | 'purchase' }) {
                   style={a.muted ? { opacity: 0.45, borderStyle: 'dashed' } : undefined}>{a.label}</Button>
               ))}
               <RowMenu actions={narrow ? rowActions(i) : rowActions(i).filter(a => !a.primary && a.label !== 'طباعة')}
-                heading={`${i.no ?? shortId(i.id)} · ${partnerName(data, i.partnerId)}`} />
+                // Two lines, no separator: the number on one, the name under it. A «·» between
+                // a Latin document number and an Arabic name is the first thing to wrap, and
+                // it left the dot hanging at the end of the first line with «م.» under it,
+                // which reads as a stray half currency symbol. A separator only earns its
+                // place when both sides stay on one line, and at 168px they do not.
+                heading={<>
+                  <bdi>{i.no ?? shortId(i.id)}</bdi>
+                  {partnerName(data, i.partnerId) ? <div><bdi>{partnerName(data, i.partnerId)}</bdi></div> : null}
+                </>} />
             </div>,
           ]} />
       </div>

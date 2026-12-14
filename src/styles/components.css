@@ -91,6 +91,9 @@ label.field { font-size: var(--t-xs); font-weight: 600; color: var(--soft); disp
 .toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
 /* The filter sheet: the bottom half of a phone screen, over a dimmed page. It exists because a
    toolbar of tabs, a search box and four buttons is taller than the first rows of the list. */
+.rowmenu-head { font-size: var(--t-xs); color: var(--soft); padding: 4px 8px 6px; border-bottom: 1px solid var(--line); margin-bottom: 2px; line-height: 1.5; }
+.rowmenu-head bdi { white-space: nowrap; }
+.rowmenu-head > div { margin-top: 1px; }
 .sheet-backdrop { position: fixed; inset: 0; background: rgb(0 0 0 / 45%); z-index: 90; display: flex; align-items: flex-end; }
 .sheet { width: 100%; max-height: 82vh; overflow-y: auto; background: var(--card); border-top-left-radius: var(--r-3);
   border-top-right-radius: var(--r-3); padding: 14px 14px calc(14px + env(safe-area-inset-bottom)); box-shadow: var(--shadow-float); }

@@ -4,7 +4,7 @@
  *  edge looks like a table with no actions at all. This puts them behind «⋯» where a thumb
  *  already goes, and it is one component so every table answers the same way.
  */
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 export interface RowAction {
   label: string;
@@ -15,7 +15,7 @@ export interface RowAction {
   dangerous?: boolean;
 }
 
-export function RowMenu({ actions, label = 'إجراءات الصف', heading }: { actions: RowAction[]; label?: string; heading?: string }) {
+export function RowMenu({ actions, label = 'إجراءات الصف', heading }: { actions: RowAction[]; label?: string; heading?: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [at, setAt] = useState<{ top: number; left: number } | null>(null);
   const box = useRef<HTMLDivElement | null>(null);
@@ -70,9 +70,7 @@ export function RowMenu({ actions, label = 'إجراءات الصف', heading }:
           {/* the record the actions belong to: a menu floats over other rows, and an
               action that moves money must name its own subject */}
           {heading && (
-            <div style={{ fontSize: 'var(--t-xs)', color: 'var(--soft)', padding: '4px 8px 6px', borderBottom: '1px solid var(--line)', marginBottom: 2 }}>
-              {heading}
-            </div>
+            <div className="rowmenu-head">{heading}</div>
           )}
           {ordered.map((a, i) => (
             <button key={a.label} role="menuitem" className="btn btn-ghost btn-sm" disabled={a.disabled}
